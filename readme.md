@@ -2,7 +2,6 @@
 
 A first-person 3D sci-fi horror game built with **Three.js**, inspired by *Alien* (1979) and *Alien: Isolation*.
 
-**Play Live:** [https://alien-516806.firebaseapp.com/](https://alien-516806.firebaseapp.com/)
 
 ## Campaign Levels (*USCSS Nostromo*)
 
