@@ -5553,6 +5553,7 @@ function restartLevel() {
     if (nostromoShipGroup) nostromoShipGroup.visible = true;
     if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
     if (nostromoBoomLight) nostromoBoomLight.intensity = 0;
+    if (scene && scene.fog) scene.fog.density = 0.03;
     l5ShuttleDoorOpen = 1;
     l5LockerOpen = false;
     l5FlightT = 0;
@@ -5951,6 +5952,7 @@ function resetLevel3Train() {
   if (nostromoShipGroup) nostromoShipGroup.visible = true;
   if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
   if (nostromoBoomLight) nostromoBoomLight.intensity = 0;
+  if (scene && scene.fog) scene.fog.density = 0.03;
   l5ShuttleDoorOpen = 1;
   l5LockerOpen = false;
   l5FlightT = 0;
@@ -6520,6 +6522,7 @@ function updateLevel5(dt) {
       toast('ALIEN FRIED — TURNING AROUND TO WATCH NOSTROMO!');
     }
   } else if (l5Step === 'turning') {
+    if (scene && scene.fog) scene.fog.density = 0.0025;
     l5TurnT += dt;
     const u = smooth(l5TurnT, 0, 2.4);
     const ang = Math.PI * u;
@@ -6541,6 +6544,7 @@ function updateLevel5(dt) {
       toast('USCSS NOSTROMO — SELF-DESTRUCT IMMINENT...');
     }
   } else if (l5Step === 'boom') {
+    if (scene && scene.fog) scene.fog.density = 0.0025;
     l5BoomT += dt;
     if (l5BoomT >= 3.0) {
       const bt = l5BoomT - 3.0;
@@ -7802,7 +7806,7 @@ function boot() {
   scene.fog = new THREE.FogExp2(0x07080b, 0.03);
   try { scene.environment = buildEnvironment(); } catch (e) { /* glossy shell still renders */ }
 
-  camera = new THREE.PerspectiveCamera(68, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 80);
+  camera = new THREE.PerspectiveCamera(68, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 260);
   scene.add(camera);
   flash = new THREE.SpotLight(0xfff1d6, 2.5, 22, 0.52, 0.42, 1.2);
   flash.castShadow = true;
