@@ -226,6 +226,15 @@ let l5StowawayT = 0;
 let l5BlowT = 0;
 let l5LaunchT = 0;
 let l5ScreechT = 0;
+let l5TurnT = 0;
+let l5BoomT = 0;
+let l5TurnYaw0 = 0;
+let l5TurnLx0 = 0;
+let l5TurnLz0 = 0;
+let nostromoShipGroup = null;
+let nostromoBoomGroup = null;
+let nostromoBoomLight = null;
+let nostromoShockwave = null;
 const l5Lights = [];
 const SURV_X = 70;
 const SURV_Y = 0;
@@ -4534,6 +4543,59 @@ function buildLevel5Narcissus(y3) {
   l5ThrusterGroup.add(l5ThrusterLight);
 
   buildTarget = prevL5Target;
+
+  // Exterior USCSS Nostromo ship silhouette & detonation fireball in deep space
+  nostromoShipGroup = new THREE.Group();
+  nostromoShipGroup.position.set(-16, y3 + 7.5, -87.0);
+  nostromoShipGroup.scale.setScalar(1.45);
+  addObj(nostromoShipGroup);
+  const nHullMat = new THREE.MeshStandardMaterial({ color: 0x6b7684, metalness: 0.65, roughness: 0.38, emissive: 0x161d28, emissiveIntensity: 0.65 });
+  const nTowerMat = new THREE.MeshStandardMaterial({ color: 0x8a96a6, metalness: 0.55, roughness: 0.42, emissive: 0x1c2430, emissiveIntensity: 0.6 });
+  const nEngMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveIntensity: 2.0 });
+  const nWinMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffe29a, emissiveIntensity: 1.5 });
+  const nBeaconMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.8 });
+  const nMainHull = new THREE.Mesh(new THREE.BoxGeometry(22.0, 4.2, 11.0), nHullMat);
+  const nBridgeTower = new THREE.Mesh(new THREE.BoxGeometry(6.5, 4.6, 5.2), nTowerMat);
+  nBridgeTower.position.set(4.5, 4.2, 0);
+  const nMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 4.5, 8), nTowerMat);
+  nMast.position.set(4.5, 8.2, 0);
+  const nDeckStrip = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.35, 11.15), nWinMat);
+  nDeckStrip.position.set(-1.0, 0.4, 0);
+  const nBridgeWin = new THREE.Mesh(new THREE.BoxGeometry(6.65, 0.6, 3.8), nWinMat);
+  nBridgeWin.position.set(4.5, 5.1, 0);
+  const nProngL = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.2, 2.8), nHullMat);
+  nProngL.position.set(-14.5, -0.4, -3.4);
+  const nProngR = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.2, 2.8), nHullMat);
+  nProngR.position.set(-14.5, -0.4, 3.4);
+  const nTipL = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), nBeaconMat);
+  nTipL.position.set(-20.1, -0.4, -3.4);
+  const nTipR = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), nBeaconMat);
+  nTipR.position.set(-20.1, -0.4, 3.4);
+  nostromoShipGroup.add(nMainHull, nBridgeTower, nMast, nDeckStrip, nBridgeWin, nProngL, nProngR, nTipL, nTipR);
+  for (const ez of [-3.2, 0, 3.2]) {
+    const eng = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 1.6, 12), nEngMat);
+    eng.rotation.z = Math.PI / 2;
+    eng.position.set(11.2, 0, ez);
+    nostromoShipGroup.add(eng);
+  }
+  const nShipLight = new THREE.PointLight(0xd8ecff, 6.0, 120, 1.0);
+  nShipLight.position.set(18, 12, 16);
+  nostromoShipGroup.add(nShipLight);
+
+  nostromoBoomGroup = new THREE.Group();
+  nostromoBoomGroup.position.set(-16, y3 + 7.5, -87.0);
+  nostromoBoomGroup.visible = false;
+  addObj(nostromoBoomGroup);
+  const bCore = new THREE.Mesh(new THREE.SphereGeometry(2.4, 20, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 }));
+  const bMid = new THREE.Mesh(new THREE.SphereGeometry(3.6, 20, 16), new THREE.MeshBasicMaterial({ color: 0xff8a1a, transparent: true, opacity: 0.78 }));
+  const bOut = new THREE.Mesh(new THREE.SphereGeometry(4.8, 20, 16), new THREE.MeshBasicMaterial({ color: 0xff3210, transparent: true, opacity: 0.45 }));
+  nostromoShockwave = new THREE.Mesh(
+    new THREE.RingGeometry(3.5, 5.2, 36),
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  nostromoShockwave.rotation.y = Math.PI / 2;
+  nostromoBoomLight = new THREE.PointLight(0xff9a3a, 0, 240, 1.0);
+  nostromoBoomGroup.add(bCore, bMid, bOut, nostromoShockwave, nostromoBoomLight);
 }
 
 function buildEnvironment() {
@@ -5260,6 +5322,8 @@ function updateHud() {
   else if (level5Active && l5Step === 'stowaway') need.textContent = (player.pos.z < -89.55 && !l5LockerOpen) ? 'HIDDEN IN LOCKER — Wait for alien to pass, then blow airlock!' : 'STOWAWAY! Hide in Locker or pull Airlock Blowout lever!';
   else if (level5Active && l5Step === 'blown') need.textContent = 'Stowaway clinging outside stern — Fire engines at console!';
   else if (level5Active && l5Step === 'launching') need.textContent = 'ENGINES FIRING — Watch the back window!';
+  else if (level5Active && l5Step === 'turning') need.textContent = 'TURNING AROUND — Look out the front windshield!';
+  else if (level5Active && l5Step === 'boom') need.textContent = 'USCSS NOSTROMO SELF-DESTRUCT DETONATION!';
   else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to override Special Order 937';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
@@ -5484,8 +5548,11 @@ function restartLevel() {
     level5Active = true;
     l5Step = 'bay';
     l5ShuttleOffsetX = 0;
-    if (narcissusGroup) narcissusGroup.position.x = 0;
+    if (narcissusGroup) { narcissusGroup.position.set(0, 0, 0); narcissusGroup.rotation.y = 0; }
     if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
+    if (nostromoShipGroup) nostromoShipGroup.visible = true;
+    if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
+    if (nostromoBoomLight) nostromoBoomLight.intensity = 0;
     l5ShuttleDoorOpen = 1;
     l5LockerOpen = false;
     l5FlightT = 0;
@@ -5493,6 +5560,8 @@ function restartLevel() {
     l5StowawayT = 0;
     l5BlowT = 0;
     l5LaunchT = 0;
+    l5TurnT = 0;
+    l5BoomT = 0;
     l5ScreechT = 0;
     if (l5ShuttleDoorMesh) l5ShuttleDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
     if (l5LockerDoorMesh) l5LockerDoorMesh.position.set(0.0, LEVEL3_Y + 1.17, -89.8 - 0.05);
@@ -5877,8 +5946,11 @@ function resetLevel3Train() {
   level5Active = false;
   l5Step = 'bay';
   l5ShuttleOffsetX = 0;
-  if (narcissusGroup) narcissusGroup.position.x = 0;
+  if (narcissusGroup) { narcissusGroup.position.set(0, 0, 0); narcissusGroup.rotation.y = 0; }
   if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
+  if (nostromoShipGroup) nostromoShipGroup.visible = true;
+  if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
+  if (nostromoBoomLight) nostromoBoomLight.intensity = 0;
   l5ShuttleDoorOpen = 1;
   l5LockerOpen = false;
   l5FlightT = 0;
@@ -5886,6 +5958,8 @@ function resetLevel3Train() {
   l5StowawayT = 0;
   l5BlowT = 0;
   l5LaunchT = 0;
+  l5TurnT = 0;
+  l5BoomT = 0;
   l5ScreechT = 0;
   if (l5ShuttleDoorMesh) l5ShuttleDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
   if (l5LockerDoorMesh) l5LockerDoorMesh.position.set(0.0, LEVEL3_Y + 1.17, -89.8 - 0.05);
@@ -6434,7 +6508,61 @@ function updateLevel5(dt) {
       }
     }
     if (trainRumbleSnd && !trainRumbleSnd.paused) trainRumbleSnd.volume = 0.9;
-    if (l5LaunchT >= 3.8) finishWin();
+    if (l5LaunchT >= 3.6) {
+      l5Step = 'turning';
+      l5TurnT = 0;
+      l5TurnYaw0 = yaw;
+      l5TurnLx0 = player.pos.x - l5ShuttleOffsetX;
+      l5TurnLz0 = player.pos.z + 87.0;
+      if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
+      if (l5Alien) l5Alien.root.visible = false;
+      stopClip(fireBurningSnd);
+      toast('ALIEN FRIED — TURNING AROUND TO WATCH NOSTROMO!');
+    }
+  } else if (l5Step === 'turning') {
+    l5TurnT += dt;
+    const u = smooth(l5TurnT, 0, 2.4);
+    const ang = Math.PI * u;
+    if (narcissusGroup) {
+      narcissusGroup.rotation.y = ang;
+      narcissusGroup.position.set(l5ShuttleOffsetX + 87 * Math.sin(ang), 0, 87 * Math.cos(ang) - 87);
+    }
+    const lx = lerp(l5TurnLx0, 1.6, u);
+    const lz = lerp(l5TurnLz0, 0.0, u);
+    player.pos.x = l5ShuttleOffsetX + lx * Math.cos(ang) + lz * Math.sin(ang);
+    player.pos.z = -87.0 + (-lx * Math.sin(ang) + lz * Math.cos(ang));
+    yaw = lerpAngle(l5TurnYaw0, Math.PI / 2, u);
+    pitch = lerp(pitch, -0.02, 1 - Math.exp(-dt * 4));
+    if (l5TurnT >= 2.4) {
+      l5Step = 'boom';
+      l5BoomT = 0;
+      if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(0.5); }
+      if (nostromoBoomLight) nostromoBoomLight.intensity = 0;
+      toast('USCSS NOSTROMO — SELF-DESTRUCT IMMINENT...');
+    }
+  } else if (l5Step === 'boom') {
+    l5BoomT += dt;
+    if (l5BoomT >= 3.0) {
+      const bt = l5BoomT - 3.0;
+      if (nostromoBoomGroup && !nostromoBoomGroup.visible) {
+        nostromoBoomGroup.visible = true;
+        noiseBurst(2.2, 0.72, 130);
+        blip(36, 1.8, 'sine', 0.35);
+        toast('USCSS NOSTROMO DETONATING!');
+      }
+      if (bt > 1.8 && nostromoShipGroup) nostromoShipGroup.visible = false;
+      if (nostromoBoomGroup) {
+        const sc = 0.5 + bt * 2.2;
+        nostromoBoomGroup.scale.setScalar(sc);
+        if (nostromoShockwave) nostromoShockwave.scale.setScalar(1 + bt * 0.9);
+      }
+      if (nostromoBoomLight) nostromoBoomLight.intensity = Math.max(0, 18 * (1 - bt / 5.5));
+      roll = Math.sin(bt * 22) * 0.024 * Math.max(0, 1 - bt / 3.2);
+    }
+    if (l5BoomT >= 8.8) {
+      roll = 0;
+      finishWin();
+    }
   }
 }
 
