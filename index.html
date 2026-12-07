@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Perfect Organism</title>
+<link rel="icon" type="image/png" href="alien-pic.png">
+<style>
+  :root {
+    --amber: #e6b15a;
+    --amber-dim: #a67c3d;
+    --paper: #e7e1d6;
+    --danger: #ff4d3a;
+    --ok: #7dffa8;
+    --bg: #07080a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--paper);
+    font-family: "Avenir Next Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+  #vignette, #grain {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+  }
+  #vignette {
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.62) 100%);
+  }
+  #grain { opacity: 0.18; mix-blend-mode: overlay; z-index: 3; }
+  #hud {
+    position: fixed; top: 22px; left: 26px; z-index: 4; pointer-events: none;
+    letter-spacing: 0.16em; font-size: 15px; line-height: 1.55; color: var(--amber);
+    text-shadow: 0 1px 2px #000; opacity: 0;
+  }
+  #hud .hud-title { font-size: 13px; color: var(--paper); letter-spacing: 0.28em; margin-bottom: 6px; }
+  #hud b { font-weight: 600; color: var(--paper); }
+  #exit-state.ready { color: var(--ok); }
+  #inv { color: var(--ok); font-size: 13px; letter-spacing: 0.16em; margin-top: 2px; }
+  #need { color: #c9c2b4; letter-spacing: 0.08em; font-size: 13px; margin-top: 4px; }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
+    transform: translate(-50%, -50%); z-index: 4; pointer-events: none; opacity: 0;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(240, 220, 180, 0.9);
+  }
+  #crosshair::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 0; height: 1px; width: 100%; transform: translateY(-50%); }
+  #prompt, #toast, #look-hint {
+    position: fixed; left: 50%; z-index: 4; transform: translateX(-50%);
+    pointer-events: none; letter-spacing: 0.18em; text-align: center;
+    text-shadow: 0 1px 2px #000;
+  }
+  #prompt { top: 58%; color: var(--amber); font-size: 15px; min-height: 1.2em; opacity: 0; }
+  #toast {
+    top: 28%; color: var(--paper); font-size: 22px; letter-spacing: 0.22em;
+    opacity: 0; transition: opacity 0.2s linear;
+  }
+  #toast.on { opacity: 1; }
+  #look-hint {
+    bottom: 28px; color: #b7b1a6; font-size: 13px; letter-spacing: 0.2em; opacity: 0;
+  }
+  #flame-hint {
+    position: fixed; left: 50%; bottom: 68px; z-index: 4; transform: translateX(-50%);
+    pointer-events: none; text-align: center; opacity: 0;
+    color: #ffb84d; font-size: 18px; font-weight: 700; letter-spacing: 0.2em;
+    padding: 10px 20px; background: rgba(7, 8, 10, 0.78);
+    border: 1px solid rgba(255, 160, 50, 0.7); text-shadow: 0 2px 8px #000;
+  }
+  body.playing.has-flame #flame-hint { opacity: 1; }
+  body.playing.has-flame.flame-urgent #flame-hint {
+    bottom: auto; top: 38%; transform: translate(-50%, -50%);
+    color: #ff6a3a; font-size: 26px; letter-spacing: 0.22em;
+    padding: 12px 24px; border-color: rgba(255, 77, 58, 0.8);
+  }
+  body.playing #hud, body.playing #crosshair, body.playing #prompt { opacity: 1; }
+  body.playing.unlocked #look-hint { opacity: 1; }
+  body.dying #crosshair, body.dying #prompt, body.dying #look-hint { opacity: 0; }
+  body.dying.can-flee #prompt {
+    opacity: 1;
+    color: var(--danger);
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    padding: 12px 24px;
+    background: rgba(7, 8, 10, 0.72);
+    border: 1px solid rgba(255, 77, 58, 0.65);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+  }
+  #menu, #end {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+    background: radial-gradient(ellipse at center, rgba(8,9,12,0.55), rgba(4,4,6,0.88));
+  }
+  #menu.hidden, #end { display: none; }
+  #end.show { display: grid; z-index: 12; }
+  .card {
+    width: min(640px, calc(100% - 48px));
+    border: 1px solid rgba(230, 177, 90, 0.45);
+    background: rgba(7, 8, 10, 0.78);
+    padding: 36px 40px 32px;
+    box-shadow: 0 20px 80px rgba(0,0,0,0.45);
+  }
+  .menu-head { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
+  .menu-icon {
+    width: 72px; height: 72px; object-fit: cover; flex: none;
+    border-radius: 10px; border: 1px solid rgba(230, 177, 90, 0.55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  }
+  .menu-head h1 { margin: 0; }
+  .kicker { margin: 0 0 8px; letter-spacing: 0.32em; font-size: 13px; color: var(--amber); }
+  h1, h2 { margin: 0 0 16px; font-weight: 600; letter-spacing: 0.14em; font-size: 42px; }
+  h2 { font-size: 36px; }
+  .card p { margin: 0 0 12px; font-size: 18px; line-height: 1.45; letter-spacing: 0.04em; color: #ddd6ca; }
+  .rules { color: var(--paper); }
+  .controls { color: #b7b1a6; font-size: 14px !important; letter-spacing: 0.12em !important; margin-top: 16px !important; }
+  button {
+    margin-top: 12px; background: transparent; color: var(--amber);
+    border: 1px solid var(--amber); padding: 12px 22px; letter-spacing: 0.22em;
+    font: inherit; font-size: 16px; cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover { background: rgba(230, 177, 90, 0.12); }
+  .play-primary { width: 100%; margin-top: 10px; font-weight: 600; font-size: 17px; padding: 14px 22px; }
+  .level-jump {
+    margin-top: 20px; padding-top: 16px;
+    border-top: 1px solid rgba(230, 177, 90, 0.22);
+  }
+  .jump-label {
+    margin: 0 0 10px !important; font-size: 12px !important;
+    letter-spacing: 0.26em !important; color: var(--amber-dim) !important;
+  }
+  .jump-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  .jump-btn {
+    margin-top: 0; padding: 9px 12px; font-size: 13px; letter-spacing: 0.14em;
+    text-align: left; border-color: rgba(230, 177, 90, 0.4); color: var(--paper);
+  }
+  .jump-btn:hover { background: rgba(230, 177, 90, 0.14); border-color: var(--amber); }
+  .jump-btn b { color: var(--amber); font-weight: 600; margin-right: 4px; }
+  .jump-btn.accent-ok { border-color: rgba(125, 255, 168, 0.45); }
+  .jump-btn.accent-ok b { color: var(--ok); }
+  .jump-btn.accent-ok:hover { background: rgba(125, 255, 168, 0.12); border-color: var(--ok); }
+  .jump-btn.accent-cyan { border-color: rgba(78, 240, 255, 0.45); }
+  .jump-btn.accent-cyan b { color: #4ef0ff; }
+  .jump-btn.accent-cyan:hover { background: rgba(78, 240, 255, 0.12); border-color: #4ef0ff; }
+  .end-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+  #end-lvl-btn { display: none; border-color: var(--ok); color: var(--ok); }
+  #end-lvl-btn:hover { background: rgba(125, 255, 168, 0.12); }
+  #blood, #drool, #redflash, #blackout { position: fixed; inset: 0; pointer-events: none; }
+  #blood, #drool { z-index: 5; }
+  #blood i {
+    position: absolute; display: block; border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, rgba(176, 12, 12, 0.92), rgba(90, 0, 0, 0.28) 62%, transparent 74%);
+    opacity: 0;
+  }
+  #drool i {
+    position: absolute; display: block; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(215, 240, 200, 0.22) 0%, rgba(195, 232, 175, 0.68) 70%, rgba(235, 255, 225, 0.85) 100%);
+    box-shadow: inset 1px 0 2px rgba(255, 255, 255, 0.45);
+    opacity: 0;
+  }
+  #redflash {
+    z-index: 7; opacity: 0;
+    background: radial-gradient(circle at center, rgba(180,0,0,0.15), rgba(120,0,0,0.85));
+  }
+  #blackout { z-index: 8; background: #000; opacity: 0; }
+  #test-out {
+    position: fixed; left: 8px; bottom: 8px; z-index: 20; margin: 0;
+    color: #b6ffb0; background: rgba(0,0,0,0.72); font: 12px/1.4 ui-monospace, monospace;
+    white-space: pre-wrap; max-width: 50vw; display: none;
+  }
+  body.selftest #test-out { display: block; }
+  #motion-tracker {
+    position: fixed; left: 26px; bottom: 26px; z-index: 5; pointer-events: none;
+    display: none; border-radius: 50%;
+    box-shadow: 0 0 24px rgba(57, 255, 136, 0.25), inset 0 0 18px rgba(0, 0, 0, 0.85);
+    border: 2px solid rgba(57, 255, 136, 0.55);
+    background: rgba(2, 14, 8, 0.86);
+  }
+  body.playing.survivor-mode #motion-tracker { display: block; }
+  .jump-btn.accent-red { border-color: rgba(255, 77, 58, 0.55); }
+  .jump-btn.accent-red b { color: var(--danger); }
+  .jump-btn.accent-red:hover { background: rgba(255, 77, 58, 0.14); border-color: var(--danger); }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="hud">
+  <div class="hud-title">USCSS NOSTROMO // DECK C</div>
+  <div>POWER CELLS <b id="score">0</b> / 3</div>
+  <div>OPENED <b id="opened">0</b></div>
+  <div id="exit-state">AIRLOCK SEALED</div>
+  <div id="inv"></div>
+  <div id="need">0/3 power cells</div>
+</div>
+<div id="crosshair"></div>
+<div id="prompt"></div>
+<div id="toast"></div>
+<div id="look-hint">CLICK THE HALL TO LOOK · ARROWS TURN</div>
+<div id="flame-hint">FLAMETHROWER: HOLD F OR RIGHT-CLICK TO FIRE</div>
+<div id="menu">
+  <div class="card">
+    <div class="menu-head">
+      <img class="menu-icon" src="alien-pic.png" alt="The Perfect Organism">
+      <div>
+        <p class="kicker">USCSS NOSTROMO // DECK C</p>
+        <h1>THE PERFECT ORGANISM</h1>
+      </div>
+    </div>
+    <p class="rules">Six compartments. Three on each side. Five hold an emergency power cell. One does not.</p>
+    <p>The Cargo Bay airlock stays sealed until you recover 3 power cells. Open them at random and you get out half the time.</p>
+    <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK OPENS · SHIFT RUNS</p>
+    <button id="play" class="play-primary" type="button">ENTER THE HALL</button>
+    <div class="level-jump">
+      <p class="jump-label">JUMP TO LEVEL</p>
+      <div class="jump-grid">
+        <button id="play-l1" class="jump-btn" type="button"><b>L1</b> CORRIDOR</button>
+        <button id="play-l2" class="jump-btn" type="button"><b>L2</b> UPPER DECK</button>
+        <button id="play-l3" class="jump-btn accent-ok" type="button"><b>L3</b> SPACE SUBWAY</button>
+        <button id="play-l4" class="jump-btn accent-ok" type="button"><b>L4</b> MU-TH-UR 6000</button>
+        <button id="play-pod" class="jump-btn accent-cyan" type="button"><b>L5</b> ESCAPE POD</button>
+      </div>
+    </div>
+    <div class="level-jump">
+      <p class="jump-label">BONUS // SURVIVOR MODE</p>
+      <div class="jump-grid">
+        <button id="play-basement" class="jump-btn accent-red" type="button"><b>THE BASEMENT</b> EVADE ALIEN VS CLOCK</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="end" class="card">
+  <p class="kicker" id="end-kicker">DECK C-17</p>
+  <h2 id="end-title"></h2>
+  <p id="end-body"></p>
+  <p id="end-score"></p>
+  <div class="end-actions">
+    <button id="end-lvl-btn" type="button">RESTART LEVEL</button>
+    <button id="end-btn" type="button">TRY AGAIN</button>
+  </div>
+</div>
+<div id="blood" aria-hidden="true"></div>
+<div id="drool" aria-hidden="true"></div>
+<div id="redflash"></div>
+<div id="blackout"></div>
+<canvas id="motion-tracker" width="156" height="156"></canvas>
+<pre id="test-out"></pre>
+<script src="vendor/three.min.js"></script>
+<script src="game.js?v=8"></script>
+</body>
+</html>
