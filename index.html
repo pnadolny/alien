@@ -186,6 +186,32 @@
   .jump-btn.accent-red { border-color: rgba(255, 77, 58, 0.55); }
   .jump-btn.accent-red b { color: var(--danger); }
   .jump-btn.accent-red:hover { background: rgba(255, 77, 58, 0.14); border-color: var(--danger); }
+  #dallas-id-card {
+    position: fixed; inset: 0; z-index: 15; display: none; place-items: center;
+    background: rgba(4, 6, 9, 0.72); cursor: pointer;
+  }
+  #dallas-id-card.show { display: grid; }
+  .id-badge {
+    width: min(460px, calc(100% - 36px));
+    background: linear-gradient(160deg, #161d24 0%, #0b1016 100%);
+    border: 2px solid #4ef0ff; border-radius: 10px; padding: 20px 24px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.85), 0 0 28px rgba(78, 240, 255, 0.2);
+    font-family: ui-monospace, monospace; color: #e7e1d6;
+  }
+  .id-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(78, 240, 255, 0.4); padding-bottom: 8px; margin-bottom: 14px;
+    font-size: 12px; letter-spacing: 0.18em; color: #4ef0ff;
+  }
+  .id-body { display: flex; gap: 18px; align-items: center; }
+  #dallas-portrait {
+    width: 112px; height: 136px; flex: none;
+    border: 1px solid rgba(78, 240, 255, 0.55); background: #071218;
+  }
+  .id-fields { font-size: 13px; line-height: 1.65; letter-spacing: 0.06em; }
+  .id-fields b { color: #ffd26a; }
+  .id-status { color: #ff5248; font-weight: 700; margin-top: 4px; }
+  .id-close { margin-top: 14px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #8ef5ff; opacity: 0.85; }
 </style>
 </head>
 <body>
@@ -222,6 +248,7 @@
       <p class="jump-label">JUMP TO LEVEL</p>
       <div class="jump-grid">
         <button id="play-l1" class="jump-btn" type="button"><b>L1</b> CORRIDOR</button>
+        <button id="play-l1-maint" class="jump-btn" type="button"><b>L1-1</b> MAINTENANCE</button>
         <button id="play-l2" class="jump-btn" type="button"><b>L2</b> UPPER DECK</button>
         <button id="play-l3" class="jump-btn accent-ok" type="button"><b>L3</b> SPACE SUBWAY</button>
         <button id="play-l4" class="jump-btn accent-ok" type="button"><b>L4</b> MU-TH-UR 6000</button>
@@ -250,6 +277,22 @@
 <div id="drool" aria-hidden="true"></div>
 <div id="redflash"></div>
 <div id="blackout"></div>
+<div id="dallas-id-card">
+  <div class="id-badge">
+    <div class="id-header"><span>WEYLAND-YUTANI CORP</span><span>USCSS NOSTROMO</span></div>
+    <div class="id-body">
+      <canvas id="dallas-portrait" width="112" height="136"></canvas>
+      <div class="id-fields">
+        <div id="id-name"><b>NAME:</b> DALLAS, ARTHUR</div>
+        <div id="id-rank"><b>RANK:</b> CAPTAIN // COMMANDER</div>
+        <div id="id-no"><b>ID NO:</b> WY-180924609</div>
+        <div id="id-deck"><b>DECK:</b> BRIDGE // FLIGHT OPS</div>
+        <div class="id-status" id="id-status">STATUS: DECEASED (CHEST TRAUMA)</div>
+      </div>
+    </div>
+    <div class="id-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
+  </div>
+</div>
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
