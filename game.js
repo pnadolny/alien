@@ -40,7 +40,7 @@ const UPPER_EXIT_X = -6.8;
 const TUNNEL_END_Z = 24.0;
 const ELEV2_X = -18.0;
 const ELEV2_Z = 22.8;
-const ELEV2_DUR = 6.0;
+const ELEV2_DUR = 2.2;
 const LEVEL3_Y = ELEV_RISE * 2;
 const ALIEN_UPPER_SPEED = 2.65;
 const CLOSET_D = 2.45;
@@ -312,6 +312,19 @@ let opKeysGroup = null;
 let messDoorOpen = false;
 let messDoorLift = 0;
 let messDoorMesh = null;
+let engDoorOpen = false;
+let engDoorLift = 0;
+let engDoorMesh = null;
+const engDripDrops = [];
+const engSteamPuffs = [];
+let brettNpcGroup = null;
+let brettSceneState = 'idle';
+let brettSceneT = 0;
+const brettCamStart = new THREE.Vector3();
+let brettYaw0 = 0, brettPitch0 = 0;
+let engAlien = null;
+let brettFloorBlood = null;
+const brettBloodDrips = [];
 let messSceneState = 'idle';
 let messSceneT = 0;
 let kaneGroup = null;
@@ -643,7 +656,15 @@ function inside(x, z) {
         const inRightPath = z >= 21.6 + R && z <= TUNNEL_END_Z - R && x >= -20.3 + R && x <= -5.6 - R;
         return inTunnel || inRightPath;
       }
-      return false;
+      if (x > -8.98 - R) return engDoorLift > 0.85 && Math.abs(z + 6.3) <= 0.80 - R;
+      if (x < -22.0 + R || z < -12.5 + R || z > -0.5 - R) return false;
+      if (Math.hypot(x + 14.5, z + 6.3) < 1.55 + R) return false;
+      for (const [cx, cz] of [[-12.2, -9.2], [-12.2, -3.4], [-16.8, -9.2], [-16.8, -3.4]]) {
+        if (Math.hypot(x - cx, z - cz) < 0.68 + R) return false;
+      }
+      if (x > -21.4 - R && x < -18.8 + R && z > -10.2 - R && z < -7.8 + R) return false;
+      if (x > -21.4 - R && x < -18.8 + R && z > -4.8 - R && z < -2.4 + R) return false;
+      return true;
     }
     if (z > UPPER_Z_FAR + R + 0.12) {
       if (x < -5.4) {
@@ -2585,7 +2606,26 @@ function buildUpperDeck() {
     box(0.18, UPPER_H - 3.9, len, wx, y0 + 3.9 + (UPPER_H - 3.9) / 2, midZ, wallMat, false);
     box(0.18, 2.8, 4.2, wx, y0 + 2.5, BAY_END + 2.1, wallMat, false);
     if (sx < 0) {
-      box(0.18, 2.8, 4.2, wx, y0 + 2.5, -6.3, wallMat, false);
+      box(0.18, 2.8, 1.28, wx, y0 + 2.5, -7.76, wallMat, false);
+      box(0.18, 2.8, 1.28, wx, y0 + 2.5, -4.84, wallMat, false);
+      box(0.18, 1.56, 1.64, wx, y0 + 3.12, -6.3, wallMat, false);
+      engDoorMesh = box(0.08, 2.34, 1.6, -8.74, y0 + 1.17, -6.3, opDoorMat, true);
+      engDoorMesh.userData.kind = 'engDoor';
+      interactables.push(engDoorMesh);
+      const engTex = makeCanvas(512, 128, (g, w, h) => {
+        g.fillStyle = '#0a1214'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#ff9a3a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+        g.fillStyle = '#ffd69a'; g.font = '700 44px ui-monospace, monospace';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('ENGINE ROOM', w / 2, h / 2);
+      });
+      const engSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.4, 0.34),
+        new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: engTex, emissiveIntensity: 1.25 })
+      );
+      engSign.position.set(-UPPER_HALF_W + 0.02, y0 + 2.68, -6.3);
+      engSign.rotation.y = Math.PI / 2;
+      addObj(engSign);
     } else {
       box(0.18, 2.8, 1.28, wx, y0 + 2.5, -7.76, wallMat, false);
       box(0.18, 2.8, 1.28, wx, y0 + 2.5, -4.84, wallMat, false);
@@ -2761,6 +2801,7 @@ function buildUpperDeck() {
   buildOperatingRoom(y0);
   buildMessHall(y0);
   buildBridge(y0);
+  buildEngineRoom(y0);
   buildEscapeTunnel(y0);
 }
 
@@ -3827,7 +3868,7 @@ function buildScienceLab(y0) {
   ashHeadGroup.rotation.y = Math.PI / 2;
   addObj(ashHeadGroup);
   const synSkin = new THREE.MeshStandardMaterial({ color: 0xcfc4b6, roughness: 0.52, metalness: 0.06 });
-  const synHair = new THREE.MeshStandardMaterial({ color: 0x8e9296, roughness: 0.72 });
+  const synHair = new THREE.MeshStandardMaterial({ color: 0x9ea4aa, roughness: 0.70 });
   const synLineMat = new THREE.MeshStandardMaterial({ color: 0x9b8f82, roughness: 0.65 });
   const synEyeMat = new THREE.MeshStandardMaterial({ color: 0x101418, emissive: 0x4ef0ff, emissiveIntensity: 0.4 });
   const neckStump = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.09, 12), milkMat);
@@ -3838,17 +3879,20 @@ function buildScienceLab(y0) {
   cranium.position.set(0, 0.19, 0);
   cranium.castShadow = true;
   ashHeadGroup.add(cranium);
-  // Receding grey hair cap + grey side-temple tufts + grey eyebrows
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.138, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), synHair);
-  hairCap.scale.set(0.88, 1.02, 0.96);
-  hairCap.position.set(0, 0.215, -0.025);
-  hairCap.rotation.x = -0.22;
+  // Fuller silver-grey hair cap + back fringe + side-temple tufts + grey eyebrows
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.144, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), synHair);
+  hairCap.scale.set(0.92, 1.16, 1.02);
+  hairCap.position.set(0, 0.205, -0.018);
+  hairCap.rotation.x = -0.26;
   ashHeadGroup.add(hairCap);
+  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.05), synHair);
+  hairBack.position.set(0, 0.17, -0.105);
+  ashHeadGroup.add(hairBack);
   for (const sx of [-1, 1]) {
-    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.075, 0.08), synHair);
-    temple.position.set(sx * 0.112, 0.22, -0.01);
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.095, 0.10), synHair);
+    temple.position.set(sx * 0.114, 0.215, -0.015);
     ashHeadGroup.add(temple);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.018), synHair);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.013, 0.018), synHair);
     brow.position.set(sx * 0.042, 0.232, 0.118);
     brow.rotation.z = sx * -0.08;
     ashHeadGroup.add(brow);
@@ -4447,29 +4491,18 @@ function buildOperatingRoom(y0) {
   opKeysGroup = new THREE.Group();
   opKeysGroup.position.set(deskX + 0.28, y0 + 0.795, deskZ - 0.1);
   addObj(opKeysGroup);
-  const brassKeyMat = new THREE.MeshStandardMaterial({ color: 0xe6b84a, emissive: 0x5c3e08, emissiveIntensity: 0.55, metalness: 0.85, roughness: 0.25 });
-  const silverKeyMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, emissive: 0x20262c, emissiveIntensity: 0.35, metalness: 0.88, roughness: 0.22 });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.01, 8, 20), brassKeyMat);
-  ring.rotation.x = Math.PI / 2;
-  opKeysGroup.add(ring);
-  for (let k = 0; k < 5; k++) {
-    const ang = -0.7 + k * 0.35;
-    const keyMat = k % 2 === 0 ? brassKeyMat : silverKeyMat;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.16), keyMat);
-    blade.position.set(Math.sin(ang) * 0.11, 0.006, -Math.cos(ang) * 0.11);
-    blade.rotation.y = -ang;
-    opKeysGroup.add(blade);
-    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.008, 8), keyMat);
-    bow.position.set(Math.sin(ang) * 0.055, 0.006, -Math.cos(ang) * 0.055);
-    opKeysGroup.add(bow);
-  }
-  const keyTag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.075, 0.012, 0.045),
-    new THREE.MeshStandardMaterial({ color: 0xff4433, emissive: 0xff3322, emissiveIntensity: 0.7 })
+  const medCardMat = new THREE.MeshStandardMaterial({
+    color: 0xff4d3a, emissive: 0xb82218, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.4
+  });
+  const medCardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.14), medCardMat);
+  medCardMesh.rotation.y = -0.28;
+  opKeysGroup.add(medCardMesh);
+  const medStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.20, 0.014, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0x111518, emissive: 0x4ef0ff, emissiveIntensity: 0.6 })
   );
-  keyTag.position.set(-0.08, 0.008, 0.06);
-  keyTag.rotation.y = 0.4;
-  opKeysGroup.add(keyTag);
+  medStripe.position.set(0, 0.002, -0.03); medStripe.rotation.y = -0.28;
+  opKeysGroup.add(medStripe);
   const keyHit = new THREE.Mesh(
     new THREE.BoxGeometry(0.45, 0.35, 0.45),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
@@ -4563,6 +4596,229 @@ function buildOperatingRoom(y0) {
   mtScr.rotation.y = Math.PI;
   addObj(mtScr);
   box(0.06, 0.14, 0.06, mtX, y0 + 0.97, mtZ + 0.14, steelMat, false);
+}
+
+function buildEngineRoom(y0) {
+  const erH = 6.4;
+  const erFloor = repeatedMat(sharedFloorTex, 8, 8, 0.82, 0.25);
+  const erWall = repeatedMat(sharedWallTex, 8, 4, 0.80, 0.22);
+  const erCeil = repeatedMat(sharedCeilTex, 8, 8, 0.88, 0.10);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.72, roughness: 0.36 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0x8c5a3c, metalness: 0.78, roughness: 0.34 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x7e8892, metalness: 0.85, roughness: 0.26 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.68, roughness: 0.32, emissive: 0x2a1c04, emissiveIntensity: 0.25 });
+  const treadMat = new THREE.MeshStandardMaterial({ color: 0x181a1d, roughness: 0.85, metalness: 0.2 });
+  const coreGlowMat = new THREE.MeshStandardMaterial({ color: 0x052838, emissive: 0x4ef0ff, emissiveIntensity: 1.75, roughness: 0.15 });
+  const steamMat = new THREE.MeshStandardMaterial({ color: 0xd8e8f0, transparent: true, opacity: 0.28, roughness: 0.9, depthWrite: false });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x9ee8ff, transparent: true, opacity: 0.75, roughness: 0.1 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xd99a26, roughness: 0.45, metalness: 0.25 });
+
+  // Main Engine Room + connected Engineering/Garage Bay: x in [-22.0, -8.80], z in [-12.5, -0.5]
+  box(13.2, 0.24, 12.0, -15.4, y0 - 0.12, -6.5, erFloor, false);
+  box(13.2, 0.18, 12.0, -15.4, y0 + erH + 0.09, -6.5, erCeil, false);
+  box(0.18, erH, 12.0, -22.0 - 0.09, y0 + erH / 2, -6.5, erWall, false);
+  box(13.2, erH, 0.18, -15.4, y0 + erH / 2, -12.5 - 0.09, erWall, false);
+  box(13.2, erH, 0.18, -15.4, y0 + erH / 2, -0.5 + 0.09, erWall, false);
+  box(0.18, erH, 5.0, -8.89, y0 + erH / 2, -10.0, erWall, false);
+  box(0.18, erH, 5.0, -8.89, y0 + erH / 2, -3.0, erWall, false);
+  box(0.18, erH - 2.34, 2.0, -8.89, y0 + 2.34 + (erH - 2.34) / 2, -6.3, erWall, false);
+
+  for (const [lx, lz] of [[-11.5, -6.3], [-14.5, -9.5], [-14.5, -3.1], [-19.5, -6.3]]) {
+    const el = new THREE.PointLight(0xffb86a, 1.35, 14, 1.6);
+    el.position.set(lx, y0 + erH - 0.6, lz);
+    addObj(el);
+  }
+  const coreLight = new THREE.PointLight(0x4ef0ff, 2.4, 12, 1.5);
+  coreLight.position.set(-14.5, y0 + 2.4, -6.3);
+  addObj(coreLight);
+
+  // 1) Nuclear Fusion Reactor Core (-14.5, y0, -6.3) with glowing vertical columns, shielding & coolant override console
+  const rx = -14.5, rz = -6.3;
+  const rBase = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.70, 0.72, 16), trimMat);
+  rBase.position.set(rx, y0 + 0.36, rz); addObj(rBase);
+  const rCrown = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.45, 0.85, 16), trimMat);
+  rCrown.position.set(rx, y0 + erH - 0.45, rz); addObj(rCrown);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, erH - 1.2, 14), coreGlowMat);
+    col.position.set(rx + Math.cos(a) * 0.72, y0 + erH / 2, rz + Math.sin(a) * 0.72); addObj(col);
+  }
+  for (const ry of [1.6, 3.0, 4.4]) {
+    const shield = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.14, 10, 20), steelMat);
+    shield.rotation.x = Math.PI / 2; shield.position.set(rx, y0 + ry, rz); addObj(shield);
+  }
+  box(0.65, 1.05, 1.15, rx + 1.42, y0 + 0.525, rz, trimMat, true);
+  const sdTex = makeCanvas(256, 128, (g, w, h) => {
+    g.fillStyle = '#04140c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(5, 5, w - 10, h - 10);
+    g.fillStyle = '#ffd27a'; g.font = '700 20px ui-monospace, monospace'; g.fillText('COOLANT OVERRIDE', 14, 42);
+    g.fillStyle = '#4ef0ff'; g.fillText('CORE TEMP: NOMINAL', 14, 88);
+  });
+  const sdScr = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.36), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: sdTex, emissiveIntensity: 1.1 }));
+  sdScr.position.set(rx + 1.76, y0 + 1.12, rz); sdScr.rotation.y = Math.PI / 2; addObj(sdScr);
+
+  // 2) Canberra Bomber Jet Engines: 4 massive coppery-steel vertical support columns
+  for (const [cx, cz] of [[-12.2, -9.2], [-12.2, -3.4], [-16.8, -9.2], [-16.8, -3.4]]) {
+    const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.64, erH, 18), copperMat);
+    casing.position.set(cx, y0 + erH / 2, cz); casing.castShadow = true; addObj(casing);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.56, 1.1, 16), steelMat);
+    cone.position.set(cx, y0 + 0.55, cz); addObj(cone);
+    for (const fy of [1.4, 2.6, 3.8, 5.0]) {
+      const flange = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 18), trimMat);
+      flange.rotation.x = Math.PI / 2; flange.position.set(cx, y0 + fy, cz); addObj(flange);
+    }
+  }
+
+  // 3) Gold-Painted Earthmovers & Salvage Rigs in the connected Garage Bay (x ~ -20.1)
+  function addGoldCrawler(gx, gz, isDozer) {
+    const cg = new THREE.Group();
+    cg.position.set(gx, y0, gz); cg.rotation.y = Math.PI / 2; addObj(cg);
+    for (const tx of [-0.75, 0.75]) {
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 2.1), treadMat);
+      tr.position.set(tx, 0.24, 0); tr.castShadow = true; cg.add(tr);
+    }
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.75, 1.75), goldMat);
+    body.position.set(0, 0.72, -0.08); body.castShadow = true; cg.add(body);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.85), trimMat);
+    cab.position.set(0, 1.38, -0.25); cg.add(cab);
+    if (isDozer) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.72, 0.16), goldMat);
+      blade.position.set(0, 0.42, 1.25); blade.rotation.x = -0.18; cg.add(blade);
+    } else {
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 1.65), goldMat);
+      boom.position.set(0, 1.48, 0.75); boom.rotation.x = -0.45; cg.add(boom);
+    }
+  }
+  addGoldCrawler(-20.1, -9.0, true);
+  addGoldCrawler(-20.1, -3.6, false);
+
+  // 4) Catwalks, metal grilles, overhead dripping pipes, pressure valves & venting steam
+  for (const cz of [-11.5, -1.5]) {
+    box(12.6, 0.12, 1.6, -15.4, y0 + 2.85, cz, steelMat, false);
+    box(12.6, 0.05, 0.05, -15.4, y0 + 3.78, cz + (cz < -6 ? 0.75 : -0.75), yellowMat, false);
+    for (let px = -21; px <= -10; px += 2.2) {
+      box(0.05, 0.92, 0.05, px, y0 + 3.31, cz + (cz < -6 ? 0.75 : -0.75), trimMat, false);
+    }
+  }
+  for (const pz of [-8.4, -6.3, -4.2]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 12.8, 10), steelMat);
+    pipe.rotation.z = Math.PI / 2; pipe.position.set(-15.4, y0 + erH - 0.55, pz); addObj(pipe);
+    const valve = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 12), new THREE.MeshStandardMaterial({ color: 0xc4281c, roughness: 0.4 }));
+    valve.position.set(-12.8, y0 + erH - 0.85, pz); addObj(valve);
+  }
+  for (let i = 0; i < 6; i++) {
+    const dx = -11.5 - (i % 3) * 1.4, dz = -8.4 + Math.floor(i / 3) * 4.2;
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 5), waterMat);
+    drop.scale.set(0.75, 1.6, 0.75); drop.position.set(dx, y0 + erH - 0.65, dz); addObj(drop);
+    engDripDrops.push({ mesh: drop, topY: y0 + erH - 0.65, botY: y0 + 0.05, phase: i * 0.19 });
+  }
+  for (let s = 0; s < 4; s++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), steamMat);
+    puff.position.set(-11.8 - s * 1.6, y0 + 3.2, s % 2 === 0 ? -8.4 : -4.2); addObj(puff);
+    engSteamPuffs.push({ mesh: puff, baseY: y0 + 3.0, phase: s * 0.25 });
+  }
+
+  // 5) Engineering Technician Samuel Brett inside the Engine Room
+  brettNpcGroup = new THREE.Group();
+  brettNpcGroup.position.set(-13.1, y0, -7.8);
+  brettNpcGroup.rotation.y = yawForForward(new THREE.Vector3(-1, 0, 1));
+  addObj(brettNpcGroup);
+  const bJumpMat = new THREE.MeshStandardMaterial({ color: 0x4d6072, roughness: 0.78 });
+  const bUnderMat = new THREE.MeshStandardMaterial({ color: 0xd8d6ce, roughness: 0.8 });
+  const bSkinMat = new THREE.MeshStandardMaterial({ color: 0xc9a88e, roughness: 0.56 });
+  const bKerchiefMat = new THREE.MeshStandardMaterial({ color: 0xa8342e, roughness: 0.82 });
+  const bWristBandMat = new THREE.MeshStandardMaterial({ color: 0x2e649a, roughness: 0.85 });
+  const bSneakerMat = new THREE.MeshStandardMaterial({ color: 0x3e444a, roughness: 0.72 });
+  const bSoleMat = new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.65 });
+  const bCapRedMat = new THREE.MeshStandardMaterial({ color: 0xa82820, roughness: 0.72 });
+  const bPatchMat = new THREE.MeshStandardMaterial({ color: 0xd4882a, roughness: 0.5 });
+  const hawaiiTex = makeCanvas(256, 256, (g, w, h) => {
+    g.fillStyle = '#265c8a'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e8f0f6';
+    for (let y = 18; y < h; y += 52) {
+      for (let x = 18; x < w; x += 52) {
+        const ox = x + ((y / 52) % 2) * 20;
+        g.beginPath(); g.arc(ox, y, 8, 0, Math.PI * 2); g.fill();
+        g.fillRect(ox - 12, y - 3, 24, 6);
+        g.fillRect(ox - 3, y - 12, 6, 24);
+      }
+    }
+  });
+  const bHawaiiMat = new THREE.MeshStandardMaterial({ map: hawaiiTex, roughness: 0.74 });
+  const capFrontTex = makeCanvas(128, 64, (g, w, h) => {
+    g.fillStyle = '#e8e4dc'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d4882a'; g.fillRect(24, 24, w - 48, 10);
+    g.fillStyle = '#1d4f91'; g.font = '700 18px ui-monospace, monospace';
+    g.textAlign = 'center'; g.fillText('NOSTROMO', w / 2, 46);
+  });
+  const bCapFrontMat = new THREE.MeshStandardMaterial({ map: capFrontTex, roughness: 0.68 });
+
+  // Slate-blue utility jumpsuit legs + scuffed low-top canvas sneakers with white rubber soles
+  brettNpcGroup.add(capsuleMesh(v3(-0.09, 0.86, 0), v3(-0.10, 0.42, 0), 0.072, bJumpMat));
+  brettNpcGroup.add(capsuleMesh(v3(-0.10, 0.42, 0), v3(-0.10, 0.08, 0), 0.064, bJumpMat));
+  brettNpcGroup.add(capsuleMesh(v3(0.09, 0.86, 0), v3(0.10, 0.42, 0), 0.072, bJumpMat));
+  brettNpcGroup.add(capsuleMesh(v3(0.10, 0.42, 0), v3(0.10, 0.08, 0), 0.064, bJumpMat));
+  for (const sx of [-0.10, 0.10]) {
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.20), bSneakerMat);
+    shoe.position.set(sx, 0.045, -0.04); brettNpcGroup.add(shoe);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.106, 0.022, 0.206), bSoleMat);
+    sole.position.set(sx, 0.011, -0.04); brettNpcGroup.add(sole);
+  }
+  // Gray/white crew-neck undershirt + open untucked blue Hawaiian-print shirt + jumpsuit patches
+  const bTorso = capsuleMesh(v3(0, 0.90, 0), v3(0, 1.38, 0), 0.145, bHawaiiMat);
+  bTorso.scale.set(1.25, 1.0, 0.88); brettNpcGroup.add(bTorso);
+  const bUnderChest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.06), bUnderMat);
+  bUnderChest.position.set(0, 1.15, -0.115); brettNpcGroup.add(bUnderChest);
+  const bChestPatch = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.035, 0.02), bPatchMat);
+  bChestPatch.position.set(0.09, 1.28, -0.125); brettNpcGroup.add(bChestPatch);
+  // Faded red cloth bandana/neck kerchief tied loosely around his neck
+  const bKerchief = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 8, 14), bKerchiefMat);
+  bKerchief.rotation.x = Math.PI / 2; bKerchief.position.set(0, 1.42, -0.01); brettNpcGroup.add(bKerchief);
+  const bKnot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.03), bKerchiefMat);
+  bKnot.position.set(0.02, 1.37, -0.115); brettNpcGroup.add(bKnot);
+  // Short-sleeve Hawaiian arms + bare forearms + blue terrycloth sweatband on right wrist
+  brettNpcGroup.add(capsuleMesh(v3(-0.21, 1.36, 0), v3(-0.23, 1.14, -0.03), 0.056, bHawaiiMat));
+  brettNpcGroup.add(capsuleMesh(v3(-0.23, 1.14, -0.03), v3(-0.24, 0.94, -0.06), 0.044, bSkinMat));
+  brettNpcGroup.add(capsuleMesh(v3(0.21, 1.36, 0), v3(0.23, 1.14, -0.03), 0.056, bHawaiiMat));
+  brettNpcGroup.add(capsuleMesh(v3(0.23, 1.14, -0.03), v3(0.24, 0.94, -0.06), 0.044, bSkinMat));
+  const bWristBand = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.055, 10), bWristBandMat);
+  bWristBand.position.set(-0.238, 0.98, -0.055); brettNpcGroup.add(bWristBand);
+  // Head + red-and-white "Nostromo" trucker cap worn slightly askew
+  const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), bSkinMat);
+  bHead.position.set(0, 1.56, 0); brettNpcGroup.add(bHead);
+  const bCapGrp = new THREE.Group();
+  bCapGrp.position.set(0, 1.59, 0);
+  bCapGrp.rotation.set(0, 0.08, -0.10);
+  const bCapCrown = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), bCapRedMat);
+  bCapGrp.add(bCapCrown);
+  const bCapFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.025), bCapFrontMat);
+  bCapFront.position.set(0, 0.045, -0.108); bCapGrp.add(bCapFront);
+  const bBrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 0.12), bCapRedMat);
+  bBrim.position.set(0, 0.005, -0.12); bCapGrp.add(bBrim);
+  brettNpcGroup.add(bCapGrp);
+  const brettHit = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.85), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  brettHit.position.set(0, 0.92, 0); brettHit.layers.set(1); brettHit.userData.kind = 'brettNpc';
+  brettNpcGroup.add(brettHit); interactables.push(brettHit);
+
+  // Ceiling ventilation shaft & adult Xenomorph for Brett's cutscene
+  box(1.6, 0.25, 1.6, -12.5, y0 + erH - 0.12, -8.5, new THREE.MeshBasicMaterial({ color: 0x040608 }), false);
+  engAlien = createAlienRig();
+  engAlien.root.position.set(-12.35, y0 + 5.4, -8.65);
+  engAlien.root.visible = false;
+  const brettBloodMat = new THREE.MeshStandardMaterial({ color: 0x6e0606, emissive: 0x2a0202, roughness: 0.22 });
+  brettFloorBlood = new THREE.Mesh(new THREE.CircleGeometry(0.62, 18), brettBloodMat);
+  brettFloorBlood.rotation.x = -Math.PI / 2;
+  brettFloorBlood.position.set(-12.85, y0 + 0.015, -8.10);
+  brettFloorBlood.visible = false;
+  addObj(brettFloorBlood);
+  for (let i = 0; i < 5; i++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.028, 7, 5), brettBloodMat);
+    drop.scale.set(0.8, 1.7, 0.8);
+    drop.position.set(-12.95 + i * 0.10, y0 + 1.5, -8.05 - (i % 2) * 0.14);
+    drop.visible = false;
+    addObj(drop);
+    brettBloodDrips.push({ mesh: drop, x: drop.position.x, z: drop.position.z, topY: y0 + 1.55, botY: y0 + 0.02, phase: i * 0.21 });
+  }
 }
 
 function buildEscapeTunnel(y0) {
@@ -6163,6 +6419,8 @@ function pickTarget() {
     if (ud.kind === 'ashDoor') return { type: 'ashDoor' };
     if (ud.kind === 'ashHead') return { type: 'ashHead' };
     if (ud.kind === 'upperExit') return { type: 'upperExit' };
+    if (ud.kind === 'engDoor') return { type: 'engDoor' };
+    if (ud.kind === 'brettNpc') return { type: 'brettNpc' };
     if (ud.kind === 'opKeys') return { type: 'opKeys' };
     if (ud.kind === 'steamBtn') return { type: 'steamBtn' };
     if (ud.kind === 'l3Console') return { type: 'l3Console' };
@@ -6353,12 +6611,28 @@ function tryInteract() {
     }
   } else if (target.type === 'ashHead') {
     interrogateAsh();
+  } else if (target.type === 'engDoor') {
+    if (!engDoorOpen) {
+      engDoorOpen = true;
+      playDoorSound();
+      toast('ENGINE ROOM OPEN');
+    }
+  } else if (target.type === 'brettNpc') {
+    if (brettSceneState === 'idle') {
+      brettSceneState = 'playing';
+      brettSceneT = 0;
+      brettCamStart.copy(player.pos);
+      brettYaw0 = yaw;
+      brettPitch0 = pitch;
+      playXenoBackstage();
+      toast('BRETT: "Right. Coolant\'s leaking again — watch the steam."');
+    }
   } else if (target.type === 'opKeys') {
     pickupUpperKeys();
   } else if (target.type === 'upperExit') {
     if (!hasUpperExitKey || !hasMessKeycard) {
       deny();
-      if (!hasUpperExitKey) toast('LOCKED — FIND EXIT KEYS IN INFIRMARY');
+      if (!hasUpperExitKey) toast('LOCKED — FIND MEDICAL KEYCARD IN INFIRMARY');
       else toast('LOCKED — FIND KEYCARD IN MESS HALL');
     } else if (!upperExitOpen) {
       upperExitOpen = true;
@@ -6877,7 +7151,7 @@ function updateHud() {
   const invEl = document.getElementById('inv');
   if (invEl) {
     const items = [];
-    if (hasUpperExitKey) items.push('EXIT KEYS');
+    if (hasUpperExitKey) items.push('MEDICAL KEYCARD');
     if (hasMessKeycard) items.push('KEYCARD');
     if (ashInterrogated) items.push('ASH OVERRIDE');
     if (survivorActive) {
@@ -6906,12 +7180,16 @@ function updateHud() {
     prompt.textContent = ashInterrogated ? 'ASH: "YOU HAVE MY SYMPATHIES."' : 'E  —  INTERROGATE ASH';
   } else if (target.type === 'messKeycard') {
     prompt.textContent = hasMessKeycard ? '' : 'E  —  PICK UP CREW KEYCARD';
+  } else if (target.type === 'engDoor') {
+    prompt.textContent = engDoorOpen ? '' : 'E  —  OPEN ENGINE ROOM';
+  } else if (target.type === 'brettNpc') {
+    prompt.textContent = brettSceneState === 'idle' ? 'E  —  INSPECT BRETT' : '';
   } else if (target.type === 'opKeys') {
-    prompt.textContent = hasUpperExitKey ? '' : 'E  —  PICK UP EXIT KEYS';
+    prompt.textContent = hasUpperExitKey ? '' : 'E  —  PICK UP MEDICAL KEYCARD';
   } else if (target.type === 'upperExit') {
     if (upperExitOpen) prompt.textContent = '';
     else if (hasUpperExitKey && hasMessKeycard) prompt.textContent = 'E  —  UNLOCK & OPEN EXIT';
-    else if (!hasUpperExitKey) prompt.textContent = 'LOCKED  —  NEED EXIT KEYS';
+    else if (!hasUpperExitKey) prompt.textContent = 'LOCKED  —  NEED MEDICAL KEYCARD';
     else if (!hasMessKeycard) prompt.textContent = 'LOCKED  —  NEED MESS HALL KEYCARD';
     else prompt.textContent = 'LOCKED  —  INTERROGATE ASH IN SCIENCE LAB';
   } else if (target.type === 'steamBtn') {
@@ -7149,6 +7427,15 @@ function restartLevel() {
     if (upperExitDoorMesh) upperExitDoorMesh.position.y = ELEV_RISE + 1.17;
     hasUpperExitKey = false;
     if (opKeysGroup) opKeysGroup.visible = true;
+    engDoorOpen = false;
+    engDoorLift = 0;
+    if (engDoorMesh) engDoorMesh.position.y = ELEV_RISE + 1.17;
+    brettSceneState = 'idle';
+    brettSceneT = 0;
+    if (brettNpcGroup) { brettNpcGroup.visible = true; brettNpcGroup.position.set(-13.1, ELEV_RISE, -7.8); brettNpcGroup.rotation.set(0, yawForForward(new THREE.Vector3(-1, 0, 1)), 0); }
+    if (engAlien) { engAlien.root.visible = false; engAlien.root.position.set(-12.35, ELEV_RISE + 5.4, -8.65); engAlien.root.rotation.set(0, 0, 0); }
+    if (brettFloorBlood) brettFloorBlood.visible = false;
+    for (const d of brettBloodDrips) { d.mesh.visible = false; d.topY = ELEV_RISE + 1.55; }
     messDoorOpen = false;
     messSceneState = 'idle';
     messSceneT = 0;
@@ -7486,7 +7773,7 @@ function pickupUpperKeys() {
   hasUpperExitKey = true;
   if (opKeysGroup) opKeysGroup.visible = false;
   scoreBlip();
-  toast('PICKED UP EXIT KEYS');
+  toast('PICKED UP MEDICAL KEYCARD');
 }
 
 function pickupMessKeycard() {
@@ -7575,7 +7862,7 @@ function updateElevator2(dt) {
     elev2DoorMesh.position.y = lerp(3.85, 1.3, doorU);
   }
   const centerU = smooth(elev2T, 0, 0.7);
-  elev2Y = lerp(ELEV_RISE, LEVEL3_Y, smooth(elev2T, 0.65, ELEV2_DUR));
+  elev2Y = lerp(ELEV_RISE, LEVEL3_Y, smooth(elev2T, 0.35, ELEV2_DUR));
   if (elev2Group) elev2Group.position.y = elev2Y;
   player.pos.x = lerp(elev2From.x, -19.15, centerU);
   player.pos.z = lerp(elev2From.z, ELEV2_Z, centerU);
@@ -8948,6 +9235,122 @@ function updateUpperDeck(dt) {
       bridgeSceneState = 'done';
     }
   }
+  if (brettSceneState === 'idle' && state === 'play' && !level3Active && player.pos.x < -9.5 && player.pos.z > -12.0 && player.pos.z < -1.0) {
+    brettSceneState = 'playing';
+    brettSceneT = 0;
+    brettCamStart.copy(player.pos);
+    brettYaw0 = yaw;
+    brettPitch0 = pitch;
+    playXenoBackstage();
+    toast('BRETT: "Right. Coolant\'s leaking again — watch the steam."');
+  }
+  if (brettSceneState === 'playing') {
+    brettSceneT += dt;
+    const t = brettSceneT;
+    const y0 = ELEV_RISE;
+    const viewX = -10.4, viewZ = -6.4;
+    const wu = smooth(t, 0, 2.4);
+    const bobY = t < 2.4 ? Math.abs(Math.sin(t * 9)) * 0.035 : 0;
+    player.pos.set(lerp(brettCamStart.x, viewX, wu), y0 + EYE + bobY, lerp(brettCamStart.z, viewZ, wu));
+    const lookY = t > 6.8 ? lerp(y0 + 1.35, y0 + 5.2, smooth(t, 6.8, 8.8)) : (t < 2.5 ? lerp(y0 + 2.4, y0 + 1.35, smooth(t, 0, 2.5)) : y0 + 1.35);
+    const ldx = -12.75 - player.pos.x, ldz = -8.15 - player.pos.z, ldy = lookY - player.pos.y;
+    const targetYaw = yawForForward(new THREE.Vector3(ldx, 0, ldz));
+    const targetPitch = Math.atan2(ldy, Math.hypot(ldx, ldz));
+    let dyaw = targetYaw - brettYaw0;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    yaw = t < 1.8 ? brettYaw0 + dyaw * smooth(t, 0, 1.8) : targetYaw;
+    pitch = t < 1.8 ? lerp(brettPitch0, targetPitch, smooth(t, 0, 1.8)) : targetPitch;
+    const yawToBrett = yawForForward(new THREE.Vector3(-13.1 - (-12.35), 0, -7.8 - (-8.65)));
+    const yawToAlien = yawForForward(new THREE.Vector3(-12.35 - (-13.1), 0, -8.65 - (-7.8)));
+    const startBrettYaw = yawForForward(new THREE.Vector3(-1, 0, 1));
+    if (t < 3.0) {
+      const cu = smooth(t, 0, 3.0);
+      if (engAlien) {
+        engAlien.root.visible = true;
+        engAlien.root.position.set(-12.35, lerp(y0 + 5.4, y0 + 1.45, cu), -8.65);
+        engAlien.root.rotation.set(Math.PI * 0.62, yawToBrett, Math.sin(t * 5) * 0.08);
+        engAlien.inner.visible = false;
+        engAlien.jaw.rotation.x = -0.22;
+      }
+    } else if (t < 3.7) {
+      const tu = smooth(t, 3.0, 3.7);
+      if (brettNpcGroup) brettNpcGroup.rotation.y = lerp(startBrettYaw, yawToAlien, tu);
+      if (engAlien) {
+        engAlien.root.position.set(lerp(-12.35, -12.45, tu), lerp(y0 + 1.45, y0 + 0.15, tu), lerp(-8.65, -8.45, tu));
+        engAlien.root.rotation.set(lerp(Math.PI * 0.62, 0.08, tu), yawToBrett, 0);
+      }
+    } else if (t < 5.8) {
+      const stU = smooth(t, 3.7, 5.8);
+      if (brettNpcGroup) brettNpcGroup.rotation.y = yawToAlien;
+      if (engAlien) {
+        engAlien.root.position.set(-12.45, y0 + 0.15, -8.45);
+        engAlien.root.rotation.set(0.08, yawToBrett, 0);
+        engAlien.jaw.rotation.x = -lerp(0.22, 0.68, stU);
+        engAlien.mawLight.intensity = lerp(0.3, 1.5, stU);
+      }
+    } else if (t < 6.8) {
+      const su = smooth(t, 5.8, 6.4);
+      if (t - dt < 5.8) {
+        playManScream();
+        playAlienMix(true);
+        noiseBurst(0.30, 0.45, 95);
+        if (brettFloorBlood) brettFloorBlood.visible = true;
+        toast('XENOMORPH STRUCK BRETT!');
+      }
+      if (engAlien) {
+        engAlien.root.position.set(lerp(-12.45, -12.85, su), y0 + 0.15, lerp(-8.45, -8.05, su));
+        engAlien.jaw.rotation.x = -0.68;
+        engAlien.inner.visible = true;
+        engAlien.inner.position.z = -lerp(0.05, 0.46, su);
+        engAlien.mawLight.intensity = 1.6;
+      }
+    } else if (t < 9.0) {
+      const hu = smooth(t, 6.8, 9.0);
+      const liftY = lerp(y0, y0 + 6.8, hu * hu);
+      for (const d of brettBloodDrips) d.topY = Math.min(y0 + 6.2, liftY + 1.55);
+      if (engAlien) {
+        engAlien.root.position.set(lerp(-12.85, -12.5, hu), liftY + 0.15, lerp(-8.05, -8.5, hu));
+        engAlien.root.rotation.set(0.08, yawToBrett, 0);
+        engAlien.inner.visible = true;
+        engAlien.inner.position.z = -0.42;
+      }
+      if (brettNpcGroup) {
+        brettNpcGroup.position.set(lerp(-13.1, -12.5, hu), liftY, lerp(-7.8, -8.5, hu));
+        brettNpcGroup.rotation.set(0.32 * hu, yawToAlien, 0);
+      }
+    } else {
+      if (engAlien) engAlien.root.visible = false;
+      if (brettNpcGroup) brettNpcGroup.visible = false;
+      for (const d of brettBloodDrips) d.topY = y0 + 6.2;
+      brettSceneState = 'done';
+      toast('BRETT WAS DRAGGED INTO THE CEILING VENTS!');
+    }
+  }
+  const showBrettDrips = !!(brettFloorBlood && brettFloorBlood.visible);
+  const nowSecBr = performance.now() * 0.001;
+  for (const d of brettBloodDrips) {
+    d.mesh.visible = showBrettDrips;
+    if (showBrettDrips) {
+      const u = (nowSecBr * 0.85 + d.phase) % 1;
+      d.mesh.position.y = lerp(d.topY, d.botY, u * u);
+    }
+  }
+  if (engDoorOpen && engDoorMesh) {
+    engDoorLift += (1 - engDoorLift) * (1 - Math.exp(-dt * 5));
+    engDoorMesh.position.y = ELEV_RISE + 1.17 + engDoorLift * 2.5;
+  }
+  const nowSecEng = performance.now() * 0.001;
+  for (const d of engDripDrops) {
+    const u = (nowSecEng * 0.8 + d.phase) % 1;
+    d.mesh.position.y = lerp(d.topY, d.botY, u * u);
+  }
+  for (const s of engSteamPuffs) {
+    const u = (nowSecEng * 0.45 + s.phase) % 1;
+    s.mesh.position.y = s.baseY + u * 2.4;
+    s.mesh.scale.setScalar(0.6 + u * 1.4);
+    s.mesh.material.opacity = (1 - u) * 0.28;
+  }
   const nowSecFh = performance.now() * 0.001;
   if (bridgeFacehugger && bridgeFacehugger.visible) {
     for (let i = 0; i < bridgeFhLegs.length; i++) {
@@ -9375,7 +9778,7 @@ function update(dt) {
   if (state === 'menu') menuDrift(dt);
   else if (!fleeing && !scriptedDeath && !pointerLocked() && (state === 'play' || state === 'elevator' || state === 'elevator2')) keyboardLook(dt);
   applyCameraOrientation();
-  if (state === 'play' && !fleeing && !scriptedDeath) movePlayer(dt);
+  if (state === 'play' && !fleeing && !scriptedDeath && brettSceneState !== 'playing') movePlayer(dt);
   if (survivorActive) {
     updateSurvivor(dt);
     updateMotionTracker(dt);
@@ -9719,6 +10122,17 @@ function maybePlayRandom(dt) {
   const playing = randomSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
   randomIn = 11 + Math.random() * 16;
+}
+
+function playXenoBackstage() {
+  if (params.has('selftest') || shot) return;
+  if (!xenoBackstageSnd) {
+    xenoBackstageSnd = new Audio('assets/audio/xeno-moving-backstage-01.mp3');
+    xenoBackstageSnd.volume = 0.9;
+  }
+  xenoBackstageSnd.currentTime = 0;
+  const playing = xenoBackstageSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
 }
 
 function maybePlayXenoBackstage(dt) {
