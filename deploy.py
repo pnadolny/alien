@@ -66,10 +66,35 @@ def collect_files():
     return files_map, blobs
 
 
+def stamp_index_cache_bust():
+    game_path = os.path.join(ROOT, "game.js")
+    idx_path = os.path.join(ROOT, "index.html")
+    with open(game_path, "rb") as f:
+        tag = hashlib.sha256(f.read()).hexdigest()[:10]
+    with open(idx_path, "r", encoding="utf-8") as f:
+        html = f.read()
+    import re
+    new_html = re.sub(r'game\.js(\?v=[^"\']+)?', f'game.js?v={tag}', html)
+    if new_html != html:
+        with open(idx_path, "w", encoding="utf-8") as f:
+            f.write(new_html)
+        print(f"Stamped index.html -> game.js?v={tag}")
+
+
 def main():
+    stamp_index_cache_bust()
     token = get_token()
     print(f"Creating Hosting version for {SITE}...")
-    ver = api_request("POST", f"{API}/sites/{SITE}/versions", token, {})
+    ver = api_request("POST", f"{API}/sites/{SITE}/versions", token, {
+        "config": {
+            "headers": [
+                {
+                    "glob": "**/*.@(html|js|css)",
+                    "headers": {"Cache-Control": "no-cache, no-store, must-revalidate"}
+                }
+            ]
+        }
+    })
     version_name = ver["name"]
 
     files_map, blobs = collect_files()
