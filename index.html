@@ -215,6 +215,28 @@
   .id-fields b { color: #ffd26a; }
   .id-status { color: #ff5248; font-weight: 700; margin-top: 4px; }
   .id-close { margin-top: 14px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #8ef5ff; opacity: 0.85; }
+  #cryo-log-card {
+    position: fixed; inset: 0; z-index: 15; display: none; place-items: center;
+    background: rgba(2, 6, 4, 0.78); cursor: pointer;
+  }
+  #cryo-log-card.show { display: grid; }
+  .cryo-term {
+    width: min(560px, calc(100% - 36px));
+    background: radial-gradient(ellipse at center, #061b10 0%, #020a06 100%);
+    border: 2px solid #39ff88; border-radius: 10px; padding: 24px 28px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.9), 0 0 32px rgba(57, 255, 136, 0.22);
+    font-family: ui-monospace, monospace; color: #b8ffd2;
+  }
+  .cryo-term-head {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(57, 255, 136, 0.45); padding-bottom: 10px; margin-bottom: 16px;
+    font-size: 13px; letter-spacing: 0.2em; color: #39ff88; font-weight: 700;
+  }
+  .cryo-term-body { font-size: 14px; line-height: 1.7; letter-spacing: 0.04em; }
+  .cryo-term-body b { color: #ffd26a; }
+  .cryo-term-alert { color: #ff9a3a; font-weight: 700; margin: 10px 0; }
+  .cryo-term-dir { color: #7dffa8; font-weight: 700; margin-top: 12px; }
+  .cryo-term-close { margin-top: 16px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #7dffa8; opacity: 0.85; }
 </style>
 </head>
 <body>
@@ -223,11 +245,11 @@
 <div id="grain"></div>
 <div id="hud">
   <div class="hud-title">USCSS NOSTROMO // DECK C</div>
-  <div>POWER CELLS <b id="score">0</b> / 3</div>
-  <div>OPENED <b id="opened">0</b></div>
-  <div id="exit-state">AIRLOCK SEALED</div>
+  <div style="display:none">POWER CELLS <b id="score">0</b> / 3</div>
+  <div style="display:none">OPENED <b id="opened">0</b></div>
+  <div id="exit-state">HYPERSLEEP CHAMBER</div>
   <div id="inv"></div>
-  <div id="need">0/3 power cells</div>
+  <div id="need">Inspect the central MU-TH-UR computer</div>
 </div>
 <div id="crosshair"></div>
 <div id="prompt"></div>
@@ -243,10 +265,10 @@
         <h1>THE PERFECT ORGANISM</h1>
       </div>
     </div>
-    <p class="rules">Six compartments. Three on each side. Five hold an emergency power cell. One does not.</p>
-    <p>The Cargo Bay airlock stays sealed until you recover 3 power cells. Open them at random and you get out half the time.</p>
-    <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK OPENS · SHIFT RUNS</p>
-    <button id="play" class="play-primary" type="button">ENTER THE HALL</button>
+    <p class="rules">You wake early from hypersleep aboard the USCSS Nostromo, ten months out from Earth.</p>
+    <p>Inspect the central MU-TH-UR computer to learn why the crew was woken, then report to the Mess Hall.</p>
+    <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK INTERACTS · SHIFT RUNS</p>
+    <button id="play" class="play-primary" type="button">WAKE UP</button>
     <div class="level-jump">
       <p class="jump-label">JUMP TO LEVEL</p>
       <div class="jump-grid">
@@ -296,9 +318,22 @@
     <div class="id-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
   </div>
 </div>
+<div id="cryo-log-card">
+  <div class="cryo-term">
+    <div class="cryo-term-head"><span>MU-TH-UR 6000 // INTERFACE 2037</span><span>USCSS NOSTROMO</span></div>
+    <div class="cryo-term-body">
+      <div><b>WAKE STATUS:</b> EARLY TERMINATION — 10 MONTHS FROM EARTH</div>
+      <div><b>LOCATION:</b> ZETA² RETICULI SYSTEM // NEAR LV-426</div>
+      <div class="cryo-term-alert">CAUSE: UNIDENTIFIED ACOUSTIC BEACON INTERCEPTED</div>
+      <div>MU-TH-UR has diverted the Nostromo from its commercial return trajectory to investigate the signal's origin.</div>
+      <div class="cryo-term-dir">DIRECTIVE: REPORT TO MESS HALL FOR CREW BRIEFING.</div>
+    </div>
+    <div class="cryo-term-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
+  </div>
+</div>
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=ab3bffaeef"></script>
+<script src="game.js?v=8d2eef2c91"></script>
 </body>
 </html>
