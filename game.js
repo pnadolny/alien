@@ -97,6 +97,7 @@ let fleeYaw0 = 0;
 let fleePitch0 = 0;
 let fleeRoll0 = 0;
 let recaptureMode = false;
+let deathRig = null;
 let bayActive = false;
 let baySealed = false;
 let bayAlienDropped = false;
@@ -7758,9 +7759,41 @@ function poseScriptedDeath(dt) {
   return true;
 }
 
+function startAlienDeath(rig) {
+  if (state === 'dying' || state === 'dead') return;
+  if (params.has('selftest')) { finishDeath(); return; }
+  deathRig = rig || alien;
+  fledUsed = true;
+  recaptureMode = true;
+  if (deathRig) recaptureAlienPos.copy(deathRig.root.position);
+  deathFrom.copy(player.pos);
+  deathYaw0 = yaw;
+  deathPitch0 = pitch;
+  deathArmed = true;
+  draggedSnd = false;
+  fellSnd = false;
+  state = 'dying';
+  deathT = 0;
+  crunched = false;
+  finalScreamPlayed = false;
+  zombiePlayed = false;
+  alienMixPlayed = false;
+  roll = 0;
+  stopClip(giantFootstepsSnd);
+  stopClip(fireBurningSnd);
+  stopClip(lockerBreathingSnd);
+  document.body.classList.add('dying');
+  screech();
+  playScreamFirst();
+  playAlienMix(true);
+  toast('IT CAUGHT YOU');
+}
+
 function poseDeath(t) {
-  const rig = (survivorActive && survAlien) ? survAlien : alien;
-  const survBaseY = survivorActive ? survGroundY(deathFrom.x, deathFrom.z) : 0;
+  const rig = deathRig || ((survivorActive && survAlien) ? survAlien : alien);
+  const customKill = !!deathRig || survivorActive;
+  const worldOffX = (rig === l5Alien) ? l5ShuttleOffsetX : 0;
+  const survBaseY = survivorActive ? survGroundY(deathFrom.x, deathFrom.z) : (level3Active ? LEVEL3_Y : (upperActive ? ELEV_RISE : 0));
   const door = alienDoor;
   const side = door ? door.side : 1;
   const from = deathArmed ? deathFrom : new THREE.Vector3(side * 0.4, EYE, door ? door.z : 0);
@@ -7771,9 +7804,9 @@ function poseDeath(t) {
   const drag = smooth(t, DEATH_DRAG_A, DEATH_DRAG_B);
   const loom = smooth(t, DEATH_ARRIVE_A, DEATH_ARRIVE_B);
 
-  const flat = new THREE.Vector3((bayActive || survivorActive) ? from.x : 0, survBaseY + DEATH_BACK_Y, from.z);
-  const dragGoalZ = survivorActive ? (from.z + (from.z > 0 ? -2.0 : 2.0)) : (bayActive ? Math.max(POD_Z + 1.5, from.z - 5.5) : DEATH_EXIT_Z);
-  const atExit = new THREE.Vector3(survivorActive ? from.x : (bayActive ? from.x * 0.5 : 0), survBaseY + DEATH_BACK_Y, dragGoalZ);
+  const flat = new THREE.Vector3((bayActive || customKill) ? from.x : 0, survBaseY + DEATH_BACK_Y, from.z);
+  const dragGoalZ = customKill ? (survivorActive ? (from.z + (from.z > 0 ? -2.0 : 2.0)) : (level5Active ? clamp(from.z - 1.2, -88.2, -85.0) : from.z - 1.5)) : (bayActive ? Math.max(POD_Z + 1.5, from.z - 5.5) : DEATH_EXIT_Z);
+  const atExit = new THREE.Vector3(customKill ? from.x : (bayActive ? from.x * 0.5 : 0), survBaseY + DEATH_BACK_Y, dragGoalZ);
   const hauled = from.clone().lerp(flat, drop).lerp(atExit, drag);
   if (drag > 0 && drag < 1) {
     hauled.x += Math.sin(t * 8) * 0.03;
@@ -7781,30 +7814,30 @@ function poseDeath(t) {
   }
   player.pos.copy(hauled);
 
-  yaw = lerpAngle(yawFrom, survivorActive ? (from.z > 0 ? Math.PI : 0) : 0, smooth(t, 0.08, 0.85));
+  yaw = lerpAngle(yawFrom, (survivorActive && from.z > 0) ? Math.PI : 0, smooth(t, 0.08, 0.85));
   pitch = lerp(pitchFrom, 1.5, drop);
   pitch = lerp(pitch, 1.48, smooth(t, DEATH_ARRIVE_A, DEATH_ARRIVE_B));
   pitch = lerp(pitch, 1.12, smooth(t, DEATH_OPEN_A, DEATH_CHOMP_A + 0.8));
   const dropPhase = clamp((t - DEATH_DROP_A) / (DEATH_DROP_B - DEATH_DROP_A), 0, 1);
   roll = Math.sin(dropPhase * Math.PI) * 0.55;
 
-  const closet = survivorActive ? rig.root.position.clone() : (recaptureMode ? recaptureAlienPos : new THREE.Vector3(side * (HALL_HALF_W + ALIEN_INSET), 0, door.z));
-  const steppedOut = survivorActive ? rig.root.position.clone() : (recaptureMode ? recaptureAlienPos : new THREE.Vector3(side * 0.2, 0, door.z));
-  const aheadZ = survivorActive ? (hauled.z + (from.z > 0 ? 1.75 : -1.75)) : Math.max(1.05, hauled.z - 1.75);
-  const ahead = new THREE.Vector3(survivorActive ? hauled.x : 0, survBaseY, aheadZ);
-  const over = new THREE.Vector3(survivorActive ? hauled.x : 0, survBaseY - 0.3, survivorActive ? (hauled.z + (from.z > 0 ? 0.45 : -0.45)) : 0.4);
+  const closet = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * (HALL_HALF_W + ALIEN_INSET), 0, door.z);
+  const steppedOut = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * 0.2, 0, door.z);
+  const aheadZ = customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 1.75 : -1.75)) : Math.max(1.05, hauled.z - 1.75);
+  const ahead = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY, aheadZ);
+  const over = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY - 0.25, customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 1.32 : -1.32)) : 0.4);
   const feet = closet.clone().lerp(steppedOut, smooth(t, 0.05, 0.55));
   feet.lerp(ahead, Math.max(drop, drag));
   feet.lerp(over, loom);
   const chomp = chompPose(t);
   if (chomp.active) {
     feet.y += chomp.near * 0.08;
-    feet.z += chomp.near * (survivorActive && from.z > 0 ? -0.16 : 0.16);
+    feet.z += chomp.near * ((survivorActive && from.z > 0) ? -0.16 : 0.16);
   }
   rig.root.position.copy(feet);
   rig.root.rotation.order = 'YXZ';
-  const faceYou = yawForForward(new THREE.Vector3(0, 0, survivorActive && from.z > 0 ? -1 : 1));
-  const faceHall = (recaptureMode || survivorActive) ? faceYou : yawForForward(new THREE.Vector3(-side, 0, 0));
+  const faceYou = yawForForward(new THREE.Vector3(0, 0, (survivorActive && from.z > 0) ? -1 : 1));
+  const faceHall = (recaptureMode || customKill) ? faceYou : yawForForward(new THREE.Vector3(-side, 0, 0));
   rig.root.rotation.y = lerpAngle(faceHall, faceYou, Math.max(drop, drag));
   rig.root.rotation.x = lerp(0, -0.56, loom);
   rig.root.rotation.z = 0;
@@ -7838,7 +7871,7 @@ const eyeWorld = new THREE.Vector3();
 const eyeAway = new THREE.Vector3();
 
 function aimAlienEyes() {
-  const rig = (survivorActive && survAlien) ? survAlien : alien;
+  const rig = deathRig || ((survivorActive && survAlien) ? survAlien : alien);
   rig.root.updateMatrixWorld(true);
   for (const eye of rig.eyes) {
     eye.getWorldPosition(eyeWorld);
@@ -8212,6 +8245,8 @@ function restartLevel() {
   if (alertLoop) alertLoop.volume = 0.55;
   pitch = 0;
   roll = 0;
+  deathRig = null;
+  recaptureMode = false;
   state = 'play';
   document.body.classList.add('playing');
   if (survivorActive) {
@@ -9530,7 +9565,7 @@ function updateLevel5(dt) {
             playGiantFootsteps(l5Alien.root.getWorldPosition(new THREE.Vector3()));
           }
         }
-        if (dist < 0.72) finishDeath();
+        if (dist < 0.72) startAlienDeath(l5Alien);
         l5ScreechT -= dt;
         if (!shot && !params.has('selftest') && l5ScreechT <= 0) {
           playAlienMix(true);
@@ -10083,7 +10118,7 @@ function updateLevel3(dt) {
               eyeAway.copy(eyeWorld).multiplyScalar(2).sub(camera.position);
               eye.lookAt(eyeAway);
             }
-            if (dist < 0.92) finishDeath();
+            if (dist < 0.92) startAlienDeath(l4Alien);
           } else if (l4AlienState === 'fleeing') {
             const dx = -23.6 - l4Alien.root.position.x;
             const dz = -90.8 - l4Alien.root.position.z;
@@ -11084,7 +11119,7 @@ function updateUpperDeck(dt) {
         }
       }
       if (Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 0.92) {
-        finishDeath();
+        startAlienDeath(freeAlien.rig);
       }
     } else {
       pos.y = ELEV_RISE;
@@ -11475,7 +11510,7 @@ function update(dt) {
   } else if (level3Active) {
     if (elev2DoorMesh) elev2DoorMesh.position.y += (3.85 - elev2DoorMesh.position.y) * (1 - Math.exp(-dt * 8));
     updateLevel3(dt);
-    player.pos.y = LEVEL3_Y + EYE;
+    if (!scriptedDeath) player.pos.y = LEVEL3_Y + EYE;
   } else if (upperActive) {
     updateUpperDeck(dt);
     if (state === 'bridgeDying' && bridgeBaby) {
@@ -11510,7 +11545,7 @@ function update(dt) {
       end.classList.add('show');
     }
   }
-    if (state !== 'elevator2') player.pos.y = ELEV_RISE + EYE;
+    if (!scriptedDeath && state !== 'elevator2') player.pos.y = ELEV_RISE + EYE;
   } else if (!level3Active && !survivorActive) {
     if (!bayActive) updateMessHall(dt);
     updateBridge(dt);
@@ -11807,12 +11842,14 @@ function playGiantFootsteps(sourcePos) {
   }
   if (shot || params.has('selftest')) return;
   if (!giantFootstepsSnd) {
-    giantFootstepsSnd = new Audio('assets/audio/giant-footsteps.mp3');
+    giantFootstepsSnd = new Audio('assets/audio/alien-footsteps.mp3');
   }
   giantFootstepsSnd.volume = vol;
-  giantFootstepsSnd.currentTime = 0;
-  const playing = giantFootstepsSnd.play();
-  if (playing && playing.catch) playing.catch(() => {});
+  if (giantFootstepsSnd.paused || giantFootstepsSnd.ended) {
+    giantFootstepsSnd.currentTime = 0;
+    const playing = giantFootstepsSnd.play();
+    if (playing && playing.catch) playing.catch(() => {});
+  }
 }
 
 function playWailGirl() {
@@ -12012,7 +12049,7 @@ function startGame() {
     if (!robotMiniSnd) robotMiniSnd = new Audio('assets/audio/robot-mini.mp3');
     if (!wailGirlSnd) wailGirlSnd = new Audio('assets/audio/wail-girl.mp3');
     if (!footstepsSnd) footstepsSnd = new Audio('assets/audio/footsteps.mp3');
-    if (!giantFootstepsSnd) giantFootstepsSnd = new Audio('assets/audio/giant-footsteps.mp3');
+    if (!giantFootstepsSnd) giantFootstepsSnd = new Audio('assets/audio/alien-footsteps.mp3');
     if (!glassBreakSnd) glassBreakSnd = new Audio('assets/audio/sharp-glass-break.mp3');
     if (!elevatorSnd) {
       elevatorSnd = new Audio('assets/audio/doors-elevator-music.mp3');
