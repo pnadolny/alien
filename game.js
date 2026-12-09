@@ -246,10 +246,14 @@ let l5AirlockLight = null;
 let l5LockerOpen = false;
 let l5LockerDoorMesh = null;
 let l5FlightT = 0;
+let l5PostBoomT = 0;
 let l5Alien = null;
 let l5AlienStepT = 0;
 let l5StowawayT = 0;
 let l5BlowT = 0;
+let l5RipleyGroup = null;
+let l5CockpitLight = null;
+let l5SpaceLight = null;
 let l5LaunchT = 0;
 let l5ScreechT = 0;
 let l5TurnT = 0;
@@ -965,9 +969,10 @@ function inside(x, z) {
     const lx = x - l5ShuttleOffsetX;
     const inL5ShuttleDoor = level5Active && l5ShuttleDoorOpen > 0.75 && lx >= -4.1 && lx <= -3.0 && z >= -88.2 + R && z <= -85.8 - R;
     const onL5Console = lx > 1.65 - R && lx < 2.65 + R && z > -88.0 - R && z < -86.0 + R;
-    const onL5Cryo = lx > -1.2 - R && lx < 0.2 + R && z > -85.4 - R && z < -84.4;
+    const onL5Cryo = lx > -1.2 - R && lx < 0.3 + R && z > -85.4 - R && z < -84.4;
+    const onL5Cryo2 = lx > 0.75 - R && lx < 2.15 + R && z > -89.6 && z < -88.65 + R;
     const onL5Lever = lx > -3.1 - R && lx < -2.3 + R && z > -85.4 - R && z < -84.4;
-    const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Lever;
+    const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Cryo2 && !onL5Lever;
     const inL5Locker = level5Active && ((l5LockerOpen && z <= -89.1) || (!l5LockerOpen && player.pos.z < -89.8 && z <= -89.85)) && lx >= -0.7 + R && lx <= 0.7 - R && z >= -90.9 + R;
     return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4Airlock || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
   }
@@ -2917,6 +2922,7 @@ function createAlienRig() {
   const throat = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 12), gum);
   throat.position.copy(mouth);
   throat.position.z += 0.06;
+  throat.visible = false;
   root.add(throat);
 
   for (let i = 0; i < 7; i++) {
@@ -2956,6 +2962,7 @@ function createAlienRig() {
     tooth.rotation.x = Math.PI / 2;
     inner.add(tooth);
   }
+  inner.visible = false;
   root.add(inner);
 
   const mawLight = new THREE.PointLight(0xffc8c0, 0, 3.2, 2);
@@ -6460,8 +6467,8 @@ function buildLevel5Narcissus(y3) {
   const bayFloor = repeatedMat(sharedFloorTex, 8, 8, 0.8, 0.22);
   const bayWall = repeatedMat(sharedWallTex, 6, 3, 0.8, 0.2);
   const bayCeil = repeatedMat(sharedCeilTex, 8, 8, 0.88, 0.08);
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, metalness: 0.72, roughness: 0.35 });
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.36, metalness: 0.22 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3a424a, metalness: 0.72, roughness: 0.36 });
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xa4acb4, roughness: 0.38, metalness: 0.58 });
   const innerWallMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.45, metalness: 0.15 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e6, metalness: 0.9, roughness: 0.16 });
   const spaceGlassMat = new THREE.MeshStandardMaterial({
@@ -6505,11 +6512,91 @@ function buildLevel5Narcissus(y3) {
   const prevL5Target = buildTarget;
   buildTarget = narcissusGroup;
   const shH = 3.0;
-  box(7.2, 0.16, 5.6, 0.0, y3 + 0.08, -87.0, bayFloor, false);
-  box(7.2, 0.16, 5.6, 0.0, y3 + shH + 0.08, -87.0, hullMat, false);
-  // Back wall split around Spacesuit Locker alcove (x in [-0.7, 0.7])
-  box(2.9, shH, 0.18, -2.15, y3 + shH / 2, -89.8 - 0.09, innerWallMat, false);
-  box(2.9, shH, 0.18, 2.15, y3 + shH / 2, -89.8 - 0.09, innerWallMat, false);
+
+  // Wedge / delta-trapezoid Starcub exterior hull (wide stern tapering toward cockpit nose)
+  const wedgeShape = new THREE.Shape();
+  wedgeShape.moveTo(-3.9, -3.4);
+  wedgeShape.lineTo(1.2, -3.1);
+  wedgeShape.lineTo(4.0, -1.65);
+  wedgeShape.lineTo(4.0, 1.65);
+  wedgeShape.lineTo(1.2, 3.1);
+  wedgeShape.lineTo(-3.9, 3.4);
+  wedgeShape.closePath();
+  const wedgeDeckGeo = new THREE.ExtrudeGeometry(wedgeShape, { depth: 0.18, bevelEnabled: false });
+  wedgeDeckGeo.rotateX(Math.PI / 2);
+  const wedgeFloorExt = new THREE.Mesh(wedgeDeckGeo, hullMat);
+  wedgeFloorExt.position.set(0, y3 + 0.14, -87.0);
+  addObj(wedgeFloorExt);
+  const wedgeRoofShape = new THREE.Shape();
+  wedgeRoofShape.moveTo(-3.7, -2.55);
+  wedgeRoofShape.lineTo(1.1, -2.35);
+  wedgeRoofShape.lineTo(3.2, -1.25);
+  wedgeRoofShape.lineTo(3.2, 1.25);
+  wedgeRoofShape.lineTo(1.1, 2.35);
+  wedgeRoofShape.lineTo(-3.7, 2.55);
+  wedgeRoofShape.closePath();
+  const wedgeRoofGeo = new THREE.ExtrudeGeometry(wedgeRoofShape, { depth: 0.16, bevelEnabled: false });
+  wedgeRoofGeo.rotateX(Math.PI / 2);
+  const wedgeRoofExt = new THREE.Mesh(wedgeRoofGeo, hullMat);
+  wedgeRoofExt.position.set(0, y3 + shH + 0.20, -87.0);
+  addObj(wedgeRoofExt);
+
+  // Exterior angled wing-sponson side armor & dorsal docking clamp
+  for (const sz of [-1, 1]) {
+    if (sz === 1) {
+      const sidePod = new THREE.Mesh(new THREE.BoxGeometry(5.1, 1.85, 0.45), hullMat);
+      sidePod.position.set(-1.35, y3 + 1.05, -87.0 + sz * 3.12);
+      sidePod.rotation.y = sz * -0.06;
+      addObj(sidePod);
+    } else {
+      // Split port sidePod around the Spacesuit Locker alcove (x in [-0.85, 0.85])
+      const sidePodRear = new THREE.Mesh(new THREE.BoxGeometry(3.05, 1.85, 0.45), hullMat);
+      sidePodRear.position.set(-2.375, y3 + 1.05, -87.0 - 3.12);
+      sidePodRear.rotation.y = 0.06;
+      addObj(sidePodRear);
+    }
+    const noseCheek = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.7, 0.36), hullMat);
+    noseCheek.position.set(2.55, y3 + 0.98, -87.0 + sz * 2.35);
+    noseCheek.rotation.y = sz * -0.46;
+    addObj(noseCheek);
+    // Stern cylindrical engine nacelles
+    const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 1.75, 14), trimMat);
+    nacelle.rotation.z = Math.PI / 2;
+    nacelle.position.set(-4.35, y3 + 1.3, -87.0 + sz * 1.6);
+    addObj(nacelle);
+    const nacelleRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 8, 16), chromeMat);
+    nacelleRing.rotation.y = Math.PI / 2;
+    nacelleRing.position.set(-5.18, y3 + 1.3, -87.0 + sz * 1.6);
+    addObj(nacelleRing);
+  }
+  const dorsalClamp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 1.8), trimMat);
+  dorsalClamp.position.set(-0.6, y3 + shH + 0.28, -87.0);
+  addObj(dorsalClamp);
+
+  // Interior floor & sloped/ribbed cabin ceiling
+  box(6.8, 0.16, 5.4, -0.2, y3 + 0.08, -87.0, bayFloor, false);
+  for (const rx of [-2.4, -0.9, 0.6, 2.0]) {
+    const ribTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 4.4), trimMat);
+    ribTop.position.set(rx, y3 + shH - 0.05, -87.0);
+    addObj(ribTop);
+    for (const sz of [-1, 1]) {
+      const ribSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 0.14), trimMat);
+      ribSide.position.set(rx, y3 + 2.48, -87.0 + sz * 2.48);
+      ribSide.rotation.x = sz * 0.44;
+      addObj(ribSide);
+    }
+  }
+  // Canted upper side bulkheads so cabin tapers inward toward the roof
+  for (const sz of [-1, 1]) {
+    const upperSlope = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.2, 0.16), innerWallMat);
+    upperSlope.position.set(-0.2, y3 + 2.52, -87.0 + sz * 2.52);
+    upperSlope.rotation.x = sz * 0.44;
+    addObj(upperSlope);
+  }
+
+  // Back wall (port side, z = -89.8) split around Spacesuit Locker alcove (x in [-0.7, 0.7])
+  box(2.9, 2.1, 0.18, -2.15, y3 + 1.05, -89.8 - 0.09, innerWallMat, false);
+  box(2.9, 2.1, 0.18, 2.15, y3 + 1.05, -89.8 - 0.09, innerWallMat, false);
   box(1.4, shH - 2.35, 0.18, 0.0, y3 + 2.35 + (shH - 2.35) / 2, -89.8 - 0.09, innerWallMat, false);
   // Spacesuit Locker alcove (x in [-0.7, 0.7], z in [-90.9, -89.8])
   box(1.5, 0.16, 1.2, 0.0, y3 + 0.08, -90.35, bayFloor, false);
@@ -6572,10 +6659,30 @@ function buildLevel5Narcissus(y3) {
   );
   lockerSign.position.set(0.0, y3 + 2.58, -89.78);
   addObj(lockerSign);
-  box(7.2, shH, 0.18, 0.0, y3 + shH / 2, -84.2 + 0.09, innerWallMat, false);
-  box(0.18, 1.1, 5.6, 2.9, y3 + 0.55, -87.0, hullMat, false);
-  box(0.18, 0.6, 5.6, 2.9, y3 + shH - 0.3, -87.0, hullMat, false);
-  box(0.04, 1.3, 5.0, 2.9, y3 + 1.75, -87.0, spaceGlassMat, false);
+
+  // Starboard wall (z = -84.2) lower vertical section
+  box(7.0, 2.1, 0.18, -0.1, y3 + 1.05, -84.2 + 0.09, innerWallMat, false);
+
+  // Angled multi-pane cockpit nose & sloped windshield (x ≈ 2.8..3.7)
+  const noseLow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.15, 4.8), hullMat);
+  noseLow.position.set(3.15, y3 + 0.55, -87.0);
+  noseLow.rotation.z = -0.22;
+  addObj(noseLow);
+  const noseGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.65, 3.6), spaceGlassMat);
+  noseGlass.position.set(2.92, y3 + 1.82, -87.0);
+  noseGlass.rotation.z = 0.36;
+  addObj(noseGlass);
+  for (const mz of [-88.3, -87.6, -86.4, -85.7]) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.68, 0.1), trimMat);
+    mullion.position.set(2.92, y3 + 1.82, mz);
+    mullion.rotation.z = 0.36;
+    addObj(mullion);
+  }
+  const noseHeader = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, 4.4), hullMat);
+  noseHeader.position.set(2.65, y3 + shH - 0.32, -87.0);
+  noseHeader.rotation.z = 0.28;
+  addObj(noseHeader);
+
   // Rear bulkhead (-3.6) with panoramic back windows + windowed airlock door
   for (const rz of [-89.0, -85.0]) {
     box(0.18, 0.95, 1.6, -3.6, y3 + 0.475, rz, hullMat, false);
@@ -6624,13 +6731,96 @@ function buildLevel5Narcissus(y3) {
     addObj(sl);
   }
 
-  box(1.3, 0.55, 0.85, -0.5, y3 + 0.36, -84.9, chromeMat, true);
-  box(1.2, 0.32, 0.72, -0.5, y3 + 0.78, -84.9, spaceGlassMat, false);
-  const cryoGlow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 0.6), cyanGlowMat);
-  cryoGlow.position.set(-0.5, y3 + 0.64, -84.9);
-  addObj(cryoGlow);
-  l5Carrier = createJonesyCarrier(-1.52, y3 + 0.16, -84.9, Math.PI);
-  if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = false;
+  // Ellen Ripley figure at the cockpit window (visible during exterior space cutscene)
+  l5RipleyGroup = new THREE.Group();
+  l5RipleyGroup.position.set(2.25, y3 + 0.16, -87.0);
+  l5RipleyGroup.rotation.y = Math.PI / 2;
+  l5RipleyGroup.visible = false;
+  addObj(l5RipleyGroup);
+  const rSuitMat = new THREE.MeshStandardMaterial({ color: 0xcfd6dc, roughness: 0.62 });
+  const rVestMat = new THREE.MeshStandardMaterial({ color: 0x3b444e, roughness: 0.65 });
+  const rSkinMat = new THREE.MeshStandardMaterial({ color: 0xd8b298, roughness: 0.52 });
+  const rHairMat = new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.8 });
+  const rEyeMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
+  const rTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.24), rSuitMat);
+  rTorso.position.set(0, 1.18, 0);
+  const rVest = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.36, 0.26), rVestMat);
+  rVest.position.set(0, 1.22, 0);
+  const rNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.12, 10), rSkinMat);
+  rNeck.position.set(0, 1.50, 0);
+  const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 14), rSkinMat);
+  rHead.position.set(0, 1.64, 0);
+  const rHairTop = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), rHairMat);
+  rHairTop.position.set(0, 1.66, -0.02);
+  rHairTop.rotation.x = -0.25;
+  const rHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.16), rHairMat);
+  rHairBack.position.set(0, 1.56, -0.08);
+  l5RipleyGroup.add(rTorso, rVest, rNeck, rHead, rHairTop, rHairBack);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), rEyeMat);
+    eye.position.set(sx * 0.048, 1.65, 0.128);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.11), rSuitMat);
+    arm.position.set(sx * 0.26, 1.15, 0.16);
+    arm.rotation.x = -0.85;
+    l5RipleyGroup.add(eye, arm);
+  }
+  l5CockpitLight = new THREE.PointLight(0xdff6ff, 0, 6, 1.4);
+  l5CockpitLight.position.set(2.65, y3 + 2.05, -87.0);
+  addObj(l5CockpitLight);
+  l5SpaceLight = new THREE.PointLight(0xcfe8ff, 0, 20, 1.2);
+  l5SpaceLight.position.set(7.5, y3 + 4.2, -83.2);
+  addObj(l5SpaceLight);
+
+  // Two hypersleep cryotubes (Ripley's starboard tube with Jonesy curled inside + second port tube)
+  function buildL5Cryotube(cx, cz, withJonesy) {
+    const pod = new THREE.Group();
+    pod.position.set(cx, y3 + 0.16, cz);
+    addObj(pod);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.48, 0.84), hullMat);
+    base.position.set(0, 0.24, 0);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.08, 0.72), innerWallMat);
+    pad.position.set(0, 0.5, 0);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.04, 0.76), cyanGlowMat);
+    rim.position.set(0, 0.49, 0);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.28, 0.74), spaceGlassMat);
+    lid.position.set(0, 0.68, withJonesy ? 0.04 : 0);
+    lid.rotation.x = withJonesy ? 0.18 : 0;
+    pod.add(base, pad, rim, lid);
+    if (withJonesy) {
+      const catGroup = new THREE.Group();
+      catGroup.position.set(0.12, 0.56, 0.0);
+      catGroup.visible = false;
+      const catMat = new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.72 });
+      const earMat = new THREE.MeshStandardMaterial({ color: 0xb85218, roughness: 0.75 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), catMat);
+      body.scale.set(1.35, 0.62, 1.0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), catMat);
+      head.position.set(-0.14, 0.05, 0.04);
+      for (const ez of [-0.04, 0.04]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.05, 4), earMat);
+        ear.position.set(-0.14, 0.13, 0.04 + ez);
+        catGroup.add(ear);
+      }
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.022, 6, 12, Math.PI * 1.15), catMat);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0.06, -0.02, -0.02);
+      catGroup.add(body, head, tail);
+      pod.add(catGroup);
+      pod.userData.catGroup = catGroup;
+      const cryoHit = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.9, 1.0),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
+      );
+      cryoHit.position.set(0, 0.45, 0);
+      cryoHit.layers.set(1);
+      cryoHit.userData.kind = 'l5JonesyCryo';
+      pod.add(cryoHit);
+      interactables.push(cryoHit);
+    }
+    return pod;
+  }
+  l5Carrier = buildL5Cryotube(-0.45, -84.9, true);
+  buildL5Cryotube(1.45, -89.15, false);
   createRadarCRT(2.02, y3 + 0.96, -87.75, -Math.PI / 2);
   addFramedPoster(1.75, y3 + 1.85, -89.76, 0, 'USCSS NOSTROMO', 'COMMERCIAL TOWING // CREW', '#4ef0ff');
 
@@ -6725,61 +6915,6 @@ function buildLevel5Narcissus(y3) {
   l5ConHit.userData.kind = 'l5Console';
   addObj(l5ConHit);
   interactables.push(l5ConHit);
-
-  // Dead body of Navigator Lambert in the Narcissus escape pod near the flight/navigator controls
-  const lamBodyGroup = new THREE.Group();
-  lamBodyGroup.position.set(1.15, y3 + 0.16, -87.2);
-  lamBodyGroup.rotation.y = 0.45;
-  addObj(lamBodyGroup);
-  const lbSuitMat = new THREE.MeshStandardMaterial({ color: 0x6b7064, roughness: 0.72, metalness: 0.08 });
-  const lbSkinMat = new THREE.MeshStandardMaterial({ color: 0xd2b29b, roughness: 0.55 });
-  const lbHairMat = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.78 });
-  const lbBootMat = new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.58 });
-  const lbGearMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.65, roughness: 0.35 });
-  const lbBloodMat = new THREE.MeshStandardMaterial({ color: 0x6e0606, emissive: 0x2a0202, roughness: 0.22 });
-  const lbTorso = capsuleMesh(v3(0, 0.12, -0.25), v3(0, 0.11, 0.22), 0.135, lbSuitMat);
-  lbTorso.scale.set(1.18, 0.72, 1.0);
-  lamBodyGroup.add(lbTorso);
-  const lbHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), lbSkinMat);
-  lbHead.position.set(0, 0.13, -0.42);
-  lamBodyGroup.add(lbHead);
-  const lbHair = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), lbHairMat);
-  lbHair.position.set(0, 0.14, -0.43);
-  lbHair.rotation.x = -0.35;
-  lamBodyGroup.add(lbHair);
-  for (const sx of [-1, 1]) {
-    const sHair = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.08, 0.24), lbHairMat);
-    sHair.position.set(sx * 0.105, 0.08, -0.34);
-    lamBodyGroup.add(sHair);
-    const earCup = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.028, 10), lbGearMat);
-    earCup.rotation.z = Math.PI / 2;
-    earCup.position.set(sx * 0.118, 0.13, -0.42);
-    lamBodyGroup.add(earCup);
-  }
-  const lbBand = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.01, 8, 16, Math.PI), lbGearMat);
-  lbBand.position.set(0, 0.135, -0.43);
-  lbBand.rotation.x = -Math.PI / 2;
-  lamBodyGroup.add(lbBand);
-  const lbBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 6), lbGearMat);
-  lbBoom.rotation.z = 0.55;
-  lbBoom.position.set(0.09, 0.18, -0.44);
-  lamBodyGroup.add(lbBoom);
-  lamBodyGroup.add(capsuleMesh(v3(-0.20, 0.10, -0.22), v3(-0.42, 0.06, 0.02), 0.048, lbSuitMat));
-  lamBodyGroup.add(capsuleMesh(v3(0.20, 0.10, -0.22), v3(0.40, 0.06, 0.08), 0.048, lbSuitMat));
-  lamBodyGroup.add(capsuleMesh(v3(-0.10, 0.09, 0.25), v3(-0.16, 0.07, 0.70), 0.068, lbSuitMat));
-  lamBodyGroup.add(capsuleMesh(v3(-0.16, 0.07, 0.70), v3(-0.20, 0.06, 1.04), 0.055, lbBootMat));
-  lamBodyGroup.add(capsuleMesh(v3(0.10, 0.09, 0.25), v3(0.16, 0.07, 0.68), 0.068, lbSuitMat));
-  lamBodyGroup.add(capsuleMesh(v3(0.16, 0.07, 0.68), v3(0.22, 0.06, 1.02), 0.055, lbBootMat));
-  const lbPool = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18), lbBloodMat);
-  lbPool.rotation.x = -Math.PI / 2;
-  lbPool.position.set(0, 0.015, -0.02);
-  lamBodyGroup.add(lbPool);
-  const lamHit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 1.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
-  lamHit.position.set(0, 0.4, 0.1);
-  lamHit.layers.set(1);
-  lamHit.userData.kind = 'lambertBody';
-  lamBodyGroup.add(lamHit);
-  interactables.push(lamHit);
 
   box(0.45, 0.96, 0.36, -2.7, y3 + 0.48, -84.8, trimMat, true);
   const blowLabelTex = makeCanvas(256, 96, (g, w, h) => {
@@ -7033,6 +7168,12 @@ function movePlayer(dt) {
 }
 
 function pickTarget() {
+  if (level5Active && !params.has('selftest') && (
+    (l5Step === 'flight' && l5FlightT < 4.5) ||
+    (l5Step === 'postboom' && l5PostBoomT < 2.8) ||
+    (l5Step === 'blown' && l5BlowT < 3.2) ||
+    (l5Step === 'launching' && l5LaunchT < 3.6)
+  )) return null;
   applyCameraOrientation();
   camera.position.copy(player.pos);
   camera.updateMatrixWorld(true);
@@ -7079,6 +7220,7 @@ function pickTarget() {
     if (ud.kind === 'l5AirlockLever') return { type: 'l5AirlockLever' };
     if (ud.kind === 'l5Locker') return { type: 'l5Locker' };
     if (ud.kind === 'l5Harpoon') return { type: 'l5Harpoon' };
+    if (ud.kind === 'l5JonesyCryo') return { type: 'l5JonesyCryo' };
     if (ud.kind === 'survReadyDoor') return { type: 'survReadyDoor' };
     if (ud.kind === 'survFlame') return { type: 'survFlame' };
     if (ud.kind === 'survCard1') return { type: 'survCard1' };
@@ -7359,6 +7501,13 @@ function tryInteract() {
     interactL5Locker();
   } else if (target.type === 'l5Harpoon') {
     pickupHarpoon();
+  } else if (target.type === 'l5JonesyCryo') {
+    if (level5Active && l5Step === 'hypersleep') {
+      hydraulic();
+      finishWin();
+    } else {
+      showCrewIdCard('jonesy');
+    }
   } else if (target.type === 'survReadyDoor') {
     interactSurvReadyDoor();
   } else if (target.type === 'survFlame') {
@@ -7819,6 +7968,8 @@ function updateHud() {
   else if (level5Active && l5Step === 'launching') need.textContent = 'ENGINES FIRING — Watch the back window!';
   else if (level5Active && l5Step === 'turning') need.textContent = 'TURNING AROUND — Look out the front windshield!';
   else if (level5Active && l5Step === 'boom') need.textContent = 'USCSS NOSTROMO SELF-DESTRUCT DETONATION!';
+  else if (level5Active && l5Step === 'postboom') need.textContent = 'Drifting through deep space...';
+  else if (level5Active && l5Step === 'hypersleep') need.textContent = 'Alien destroyed — Enter Hypersleep Pod (E)';
   else if (level4Active && !l4MuthurOverridden) need.textContent = ashInterrogated ? 'Access MU-TH-UR 6000 to override Special Order 937' : 'Activate Ash\'s head in Science Lab to unlock MU-TH-UR 6000';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
@@ -7921,15 +8072,18 @@ function updateHud() {
     else if (l5Step === 'flight') prompt.textContent = 'BLASTING INTO DEEP SPACE...';
     else if (l5Step === 'stowaway') prompt.textContent = 'STOWAWAY! PULL AIRLOCK BLOWOUT LEVER';
     else if (l5Step === 'blown') prompt.textContent = 'E  —  FIRE ENGINES & FRY ALIEN';
+    else if (l5Step === 'turning' || l5Step === 'boom') prompt.textContent = 'NOSTROMO DETONATING...';
     else prompt.textContent = 'FIRING ENGINES...';
   } else if (target.type === 'l5AirlockLever') {
-    if (l5Step === 'bay' || l5Step === 'flight') prompt.textContent = 'INITIATE LAUNCH AT CONSOLE FIRST';
+    if (l5Step === 'bay' || l5Step === 'flight' || l5Step === 'turning' || l5Step === 'boom') prompt.textContent = 'WAIT FOR SAFE ORBIT...';
     else if (l5Step === 'stowaway') prompt.textContent = 'E  —  BLOW AIRLOCK';
     else prompt.textContent = 'AIRLOCK BLOWN';
   } else if (target.type === 'l5Locker') {
     prompt.textContent = l5LockerOpen ? 'E  —  CLOSE LOCKER' : 'E  —  OPEN LOCKER';
   } else if (target.type === 'l5Harpoon') {
     prompt.textContent = hasHarpoon ? '' : 'E  —  PICK UP ASSO-400 HARPOON GUN';
+  } else if (target.type === 'l5JonesyCryo') {
+    prompt.textContent = (level5Active && l5Step === 'hypersleep') ? 'E  —  ENTER HYPERSLEEP (FINISH)' : 'E  —  INSPECT JONESY POD';
   } else if (target.type === 'survReadyDoor') {
     prompt.textContent = survReadyDoorOpen ? '' : 'E  —  OPEN READY ROOM (STARTS CLOCK)';
   } else if (target.type === 'survFlame') {
@@ -8053,10 +8207,13 @@ function restartLevel() {
   facehuggerInOpRoom = false;
   facehuggerNextT = 0;
   l5ScreechT = 0;
+  rightMouseDown = false;
+  for (const k in keys) keys[k] = false;
   if (alertLoop) alertLoop.volume = 0.55;
   pitch = 0;
   roll = 0;
   state = 'play';
+  document.body.classList.add('playing');
   if (survivorActive) {
     startSurvivor();
     return;
@@ -8064,25 +8221,37 @@ function restartLevel() {
   if (level5Active) {
     if (level1Group) level1Group.visible = false;
     if (level2Group) level2Group.visible = false;
+    if (elevGroup) elevGroup.visible = false;
     if (level3Group) level3Group.visible = true;
+    upperActive = true;
     level3Active = true;
+    trainState = 'arrived';
     level4Active = true;
     l3TrainStep = 'arrived4';
     l4MuthurOverridden = true;
     l4SelfDestructArmed = true;
     l4ExitLift = 1;
+    if (l4ExitDoorMesh) l4ExitDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
+    if (l4Alien) l4Alien.root.visible = false;
     hasFlamethrower = false;
     if (flamethrowerGroup) flamethrowerGroup.visible = false;
     if (flameLight) flameLight.intensity = 0;
     hasHarpoon = false;
     harpoonLoaded = true;
     harpoonReloadT = 0;
+    if (harpoonBolt && harpoonBolt.mesh) { scene.remove(harpoonBolt.mesh); harpoonBolt = null; }
     if (harpoonGroup) harpoonGroup.visible = false;
     if (l5HarpoonPickup) l5HarpoonPickup.visible = true;
+    l2JonesyState = 'follow';
+    if (l2JonesyGroup) { l2JonesyGroup.visible = true; l2JonesyGroup.position.set(-3.8, LEVEL3_Y, -87.0); }
+    if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = false;
     level5Active = true;
     l5Step = 'bay';
     l5ShuttleOffsetX = 0;
     if (narcissusGroup) { narcissusGroup.position.set(0, 0, 0); narcissusGroup.rotation.y = 0; }
+    if (l5RipleyGroup) l5RipleyGroup.visible = false;
+    if (l5CockpitLight) l5CockpitLight.intensity = 0;
+    if (l5SpaceLight) l5SpaceLight.intensity = 0;
     if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
     if (nostromoShipGroup) nostromoShipGroup.visible = true;
     if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
@@ -8091,6 +8260,7 @@ function restartLevel() {
     l5ShuttleDoorOpen = 1;
     l5LockerOpen = false;
     l5FlightT = 0;
+    l5PostBoomT = 0;
     l5AlienStepT = 0;
     l5StowawayT = 0;
     l5BlowT = 0;
@@ -8111,6 +8281,9 @@ function restartLevel() {
       l5Alien.root.scale.set(1, 1, 1);
       l5Alien.root.position.set(-2.9, LEVEL3_Y, -89.1);
       l5Alien.root.rotation.set(0, yawForForward(new THREE.Vector3(1, 0, 0.4)), 0);
+      l5Alien.jaw.rotation.x = 0;
+      l5Alien.mawLight.intensity = 0.25;
+      for (const d of l5Alien.drool) d.mesh.visible = false;
     }
     for (const lt of l5Lights) lt.color.setHex(0xff9848);
     player.pos.set(-2.5, LEVEL3_Y + EYE, -87.0);
@@ -8838,6 +9011,9 @@ function resetLevel3Train() {
   l5ShuttleOffsetX = 0;
   if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = false;
   if (narcissusGroup) { narcissusGroup.position.set(0, 0, 0); narcissusGroup.rotation.y = 0; }
+  if (l5RipleyGroup) l5RipleyGroup.visible = false;
+  if (l5CockpitLight) l5CockpitLight.intensity = 0;
+  if (l5SpaceLight) l5SpaceLight.intensity = 0;
   if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
   if (nostromoShipGroup) nostromoShipGroup.visible = true;
   if (nostromoBoomGroup) { nostromoBoomGroup.visible = false; nostromoBoomGroup.scale.setScalar(1); }
@@ -8846,6 +9022,7 @@ function resetLevel3Train() {
   l5ShuttleDoorOpen = 1;
   l5LockerOpen = false;
   l5FlightT = 0;
+  l5PostBoomT = 0;
   l5AlienStepT = 0;
   l5StowawayT = 0;
   l5BlowT = 0;
@@ -9274,34 +9451,32 @@ function updateLevel5(dt) {
   if (l5Step === 'flight') {
     l5FlightT += dt;
     const prevX = l5ShuttleOffsetX;
-    l5ShuttleOffsetX = 42 * smooth(l5FlightT, 0, 3.5);
+    l5ShuttleOffsetX = 48 * smooth(l5FlightT, 0, 4.5);
     const dx = l5ShuttleOffsetX - prevX;
     if (narcissusGroup) narcissusGroup.position.x = l5ShuttleOffsetX;
     player.pos.x += dx;
     if (l5ThrusterGroup) {
-      l5ThrusterGroup.visible = l5FlightT < 3.3;
+      l5ThrusterGroup.visible = l5FlightT < 4.2;
       l5ThrusterGroup.scale.set(0.85 + Math.sin(nowSec * 45) * 0.2, 1, 1);
     }
-    if (trainRumbleSnd && !trainRumbleSnd.paused) trainRumbleSnd.volume = lerp(0.75, 0.18, clamp(l5FlightT / 3.5, 0, 1));
-    if (l5FlightT >= 3.5) {
-      l5Step = 'stowaway';
-      l5StowawayT = 0;
-      l5ScreechT = 3.8;
-      stopClip(trainRumbleSnd);
+    const inFlightCut = l5FlightT < 4.5 && !params.has('selftest');
+    if (scene && scene.fog) scene.fog.density = inFlightCut ? 0.0025 : 0.03;
+    if (l5RipleyGroup) l5RipleyGroup.visible = inFlightCut;
+    if (l5CockpitLight) l5CockpitLight.intensity = inFlightCut ? 2.4 : 0;
+    if (l5SpaceLight) l5SpaceLight.intensity = inFlightCut ? 1.8 : 0;
+    if (trainRumbleSnd && !trainRumbleSnd.paused) trainRumbleSnd.volume = lerp(0.75, 0.18, clamp(l5FlightT / 4.5, 0, 1));
+    if (l5FlightT >= 4.5) {
+      if (l5RipleyGroup) l5RipleyGroup.visible = false;
+      if (l5CockpitLight) l5CockpitLight.intensity = 0;
+      if (l5SpaceLight) l5SpaceLight.intensity = 0;
       if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
-      if (l5ConsoleScreen && l5ConsoleStowawayTex) {
-        l5ConsoleScreen.material.emissiveMap = l5ConsoleStowawayTex;
-        l5ConsoleScreen.material.needsUpdate = true;
-      }
-      if (l5Alien) {
-        l5Alien.root.visible = true;
-        l5Alien.root.scale.set(1, 1, 1);
-        l5Alien.root.position.set(-2.9, LEVEL3_Y, -89.1);
-        l5Alien.root.rotation.set(0, yawForForward(new THREE.Vector3(1, 0, 0.4)), 0);
-      }
-      screech();
-      if (!shot && !params.has('selftest')) playAlienMix(true);
-      toast('STOWAWAY DETECTED — HIDE IN LOCKER OR BLOW AIRLOCK!');
+      stopClip(trainRumbleSnd);
+      l5Step = 'turning';
+      l5TurnT = 0;
+      l5TurnYaw0 = yaw;
+      l5TurnLx0 = player.pos.x - l5ShuttleOffsetX;
+      l5TurnLz0 = player.pos.z + 87.0;
+      toast('SAFE DISTANCE — TURNING TO WATCH NOSTROMO!');
     }
   } else if (l5Step === 'stowaway' && l5Alien) {
     if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
@@ -9319,7 +9494,7 @@ function updateLevel5(dt) {
         d.mesh.position.set(d.x, d.y0 - fall * 0.65, d.z - fall * 0.08);
       }
     }
-    if (l5StowawayT > 3.2) {
+    if (l5StowawayT > 5.5) {
       const playerHidden = player.pos.z < -89.55 && !l5LockerOpen;
       if (playerHidden) {
         const patrolX = 0.8 + Math.sin(nowSec * 0.45) * 1.4;
@@ -9371,6 +9546,11 @@ function updateLevel5(dt) {
     }
   } else if (l5Step === 'blown' && l5Alien && l5Alien.root.visible) {
     l5BlowT += dt;
+    const inCut = l5BlowT < 3.2 && !params.has('selftest');
+    if (scene && scene.fog) scene.fog.density = inCut ? 0.0025 : 0.03;
+    if (l5RipleyGroup) l5RipleyGroup.visible = inCut;
+    if (l5CockpitLight) l5CockpitLight.intensity = inCut ? 2.4 : 0;
+    if (l5SpaceLight) l5SpaceLight.intensity = inCut ? 1.8 : 0;
     l5ScreechT -= dt;
     if (!shot && !params.has('selftest') && l5ScreechT <= 0) {
       playAlienMix(true);
@@ -9387,6 +9567,11 @@ function updateLevel5(dt) {
     l5Alien.root.rotation.x += 2.2 * dt;
     l5Alien.root.rotation.z += 1.6 * dt;
   } else if (l5Step === 'launching') {
+    if (l5RipleyGroup) l5RipleyGroup.visible = false;
+    if (l5CockpitLight) l5CockpitLight.intensity = 0;
+    const inLaunchCut = l5LaunchT < 3.6 && !params.has('selftest');
+    if (scene && scene.fog) scene.fog.density = inLaunchCut ? 0.0025 : 0.03;
+    if (l5SpaceLight) l5SpaceLight.intensity = inLaunchCut ? 1.8 : 0;
     l5LaunchT += dt;
     l5ShuttleOffsetX += 14 * dt;
     if (narcissusGroup) narcissusGroup.position.x = l5ShuttleOffsetX;
@@ -9419,15 +9604,18 @@ function updateLevel5(dt) {
     }
     if (trainRumbleSnd && !trainRumbleSnd.paused) trainRumbleSnd.volume = 0.9;
     if (l5LaunchT >= 3.6) {
-      l5Step = 'turning';
-      l5TurnT = 0;
-      l5TurnYaw0 = yaw;
-      l5TurnLx0 = player.pos.x - l5ShuttleOffsetX;
-      l5TurnLz0 = player.pos.z + 87.0;
       if (l5ThrusterGroup) l5ThrusterGroup.visible = false;
       if (l5Alien) l5Alien.root.visible = false;
+      if (l5SpaceLight) l5SpaceLight.intensity = 0;
+      if (scene && scene.fog) scene.fog.density = 0.03;
       stopClip(fireBurningSnd);
-      toast('ALIEN FRIED — TURNING AROUND TO WATCH NOSTROMO!');
+      stopClip(trainRumbleSnd);
+      roll = 0;
+      l5Step = 'hypersleep';
+      player.pos.set(l5ShuttleOffsetX - 0.45, LEVEL3_Y + EYE, -86.6);
+      yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+      pitch = -0.15;
+      toast('ALIEN TOASTED — ENTER HYPERSLEEP POD!');
     }
   } else if (l5Step === 'turning') {
     if (scene && scene.fog) scene.fog.density = 0.0025;
@@ -9454,8 +9642,8 @@ function updateLevel5(dt) {
   } else if (l5Step === 'boom') {
     if (scene && scene.fog) scene.fog.density = 0.0025;
     l5BoomT += dt;
-    if (l5BoomT >= 3.0) {
-      const bt = l5BoomT - 3.0;
+    if (l5BoomT >= 2.0) {
+      const bt = l5BoomT - 2.0;
       if (nostromoBoomGroup && !nostromoBoomGroup.visible) {
         nostromoBoomGroup.visible = true;
         noiseBurst(2.2, 0.72, 130);
@@ -9471,9 +9659,47 @@ function updateLevel5(dt) {
       if (nostromoBoomLight) nostromoBoomLight.intensity = Math.max(0, 18 * (1 - bt / 5.5));
       roll = Math.sin(bt * 22) * 0.024 * Math.max(0, 1 - bt / 3.2);
     }
-    if (l5BoomT >= 8.8) {
+    if (l5BoomT >= 6.8) {
       roll = 0;
-      finishWin();
+      if (narcissusGroup) {
+        narcissusGroup.rotation.y = 0;
+        narcissusGroup.position.set(l5ShuttleOffsetX, 0, 0);
+      }
+      l5Step = 'postboom';
+      l5PostBoomT = 0;
+      toast('NOSTROMO DESTROYED — DRIFTING IN DEEP SPACE...');
+    }
+  } else if (l5Step === 'postboom') {
+    l5PostBoomT += dt;
+    const inPostCut = l5PostBoomT < 2.8 && !params.has('selftest');
+    if (scene && scene.fog) scene.fog.density = inPostCut ? 0.0025 : 0.03;
+    if (l5RipleyGroup) l5RipleyGroup.visible = inPostCut;
+    if (l5CockpitLight) l5CockpitLight.intensity = inPostCut ? 2.4 : 0;
+    if (l5SpaceLight) l5SpaceLight.intensity = inPostCut ? 1.8 : 0;
+    if (l5PostBoomT >= 2.8) {
+      if (scene && scene.fog) scene.fog.density = 0.03;
+      if (l5RipleyGroup) l5RipleyGroup.visible = false;
+      if (l5CockpitLight) l5CockpitLight.intensity = 0;
+      if (l5SpaceLight) l5SpaceLight.intensity = 0;
+      player.pos.set(l5ShuttleOffsetX + 1.4, LEVEL3_Y + EYE, -87.0);
+      yaw = yawForForward(new THREE.Vector3(-1, 0, 0));
+      pitch = 0;
+      l5Step = 'stowaway';
+      l5StowawayT = 0;
+      l5ScreechT = 3.8;
+      if (l5ConsoleScreen && l5ConsoleStowawayTex) {
+        l5ConsoleScreen.material.emissiveMap = l5ConsoleStowawayTex;
+        l5ConsoleScreen.material.needsUpdate = true;
+      }
+      if (l5Alien) {
+        l5Alien.root.visible = true;
+        l5Alien.root.scale.set(1, 1, 1);
+        l5Alien.root.position.set(-2.9, LEVEL3_Y, -89.1);
+        l5Alien.root.rotation.set(0, yawForForward(new THREE.Vector3(1, 0, 0.4)), 0);
+      }
+      screech();
+      if (!shot && !params.has('selftest')) playAlienMix(true);
+      toast('STOWAWAY DETECTED — HIDE IN LOCKER OR BLOW AIRLOCK!');
     }
   }
 }
@@ -10593,8 +10819,7 @@ function updateUpperDeck(dt) {
       if (engAlien) {
         engAlien.root.position.set(lerp(-12.45, -12.85, su), y0 + 0.15, lerp(-8.45, -8.05, su));
         engAlien.jaw.rotation.x = -0.68;
-        engAlien.inner.visible = true;
-        engAlien.inner.position.z = -lerp(0.05, 0.46, su);
+        engAlien.inner.visible = false;
         engAlien.mawLight.intensity = 1.6;
       }
     } else if (t < 9.0) {
@@ -10604,8 +10829,7 @@ function updateUpperDeck(dt) {
       if (engAlien) {
         engAlien.root.position.set(lerp(-12.85, -12.5, hu), liftY + 0.15, lerp(-8.05, -8.5, hu));
         engAlien.root.rotation.set(0.08, yawToBrett, 0);
-        engAlien.inner.visible = true;
-        engAlien.inner.position.z = -0.42;
+        engAlien.inner.visible = false;
       }
       if (brettNpcGroup) {
         brettNpcGroup.position.set(lerp(-13.1, -12.5, hu), liftY, lerp(-7.8, -8.5, hu));
@@ -11168,7 +11392,7 @@ function updateJonesy(dt) {
         l2JonesyGroup.rotation.y = yawForForward(new THREE.Vector3(dxP, 0, dzP));
       }
     } else if (l2JonesyState === 'enterCrate') {
-      const cx = l5ShuttleOffsetX - 1.52;
+      const cx = l5ShuttleOffsetX - 0.45;
       const cz = -85.35;
       const wx = cx - jx;
       const wz = cz - jz;
@@ -11184,7 +11408,7 @@ function updateJonesy(dt) {
         l2JonesyGroup.visible = false;
         if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = true;
         playCatMeow(false);
-        toast('JONESY IS SAFE IN HIS CRATE');
+        toast('JONESY IS SAFE IN THE CRYOPOD');
       }
     }
 
@@ -11240,7 +11464,11 @@ function update(dt) {
   if (state === 'menu') menuDrift(dt);
   else if (!fleeing && !scriptedDeath && !pointerLocked() && (state === 'play' || state === 'elevator' || state === 'elevator2')) keyboardLook(dt);
   applyCameraOrientation();
-  if (state === 'play' && !fleeing && !scriptedDeath && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  const l5FlightCutscene = level5Active && l5Step === 'flight' && l5FlightT < 4.5 && !params.has('selftest');
+  const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
+  const l5BlowCutscene = level5Active && l5Step === 'blown' && l5BlowT < 3.2 && !params.has('selftest');
+  const l5LaunchCutscene = level5Active && l5Step === 'launching' && l5LaunchT < 3.6 && !params.has('selftest');
+  if (state === 'play' && !fleeing && !scriptedDeath && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
   if (survivorActive) {
     updateSurvivor(dt);
     updateMotionTracker(dt);
@@ -11288,21 +11516,39 @@ function update(dt) {
     updateBridge(dt);
     updateScienceLab(dt);
   }
-  camera.position.copy(player.pos);
-  if (state === 'play' && !fleeing && !scriptedDeath && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) {
-    bob += dt * (keys.ShiftLeft ? 12 : 8.5);
-    camera.position.y += Math.sin(bob) * 0.028;
+  if (l5FlightCutscene || l5PostBoomCutscene || l5BlowCutscene) {
+    const cu = l5FlightCutscene ? smooth(l5FlightT, 0, 4.5) : (l5PostBoomCutscene ? smooth(l5PostBoomT, 0, 2.8) : smooth(l5BlowT, 0, 3.2));
+    camera.position.set(
+      l5ShuttleOffsetX + lerp(8.4, 7.2, cu),
+      LEVEL3_Y + lerp(2.6, 2.25, cu),
+      -87.0 + lerp(3.4, 1.8, cu)
+    );
+    camera.lookAt(l5ShuttleOffsetX + 1.4, LEVEL3_Y + 1.65, -87.0);
+  } else if (l5LaunchCutscene) {
+    const cu = smooth(l5LaunchT, 0, 3.6);
+    camera.position.set(
+      l5ShuttleOffsetX - lerp(10.2, 8.6, cu),
+      LEVEL3_Y + lerp(2.8, 2.35, cu),
+      -87.0 + lerp(3.8, 2.2, cu)
+    );
+    camera.lookAt(l5ShuttleOffsetX - 4.2, LEVEL3_Y + 1.25, -87.0);
+  } else {
+    camera.position.copy(player.pos);
+    if (state === 'play' && !fleeing && !scriptedDeath && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) {
+      bob += dt * (keys.ShiftLeft ? 12 : 8.5);
+      camera.position.y += Math.sin(bob) * 0.028;
+    }
+    if (state === 'dying' && deathT >= DEATH_DRAG_A && deathT <= DEATH_DRAG_B) {
+      const mag = 0.006;
+      camera.position.x += (Math.random() - 0.5) * mag;
+      camera.position.z += (Math.random() - 0.5) * mag;
+    }
+    if (biteShake > 0) {
+      camera.position.x += (Math.random() - 0.5) * biteShake;
+      camera.position.y += (Math.random() - 0.5) * biteShake;
+    }
+    applyCameraOrientation();
   }
-  if (state === 'dying' && deathT >= DEATH_DRAG_A && deathT <= DEATH_DRAG_B) {
-    const mag = 0.006;
-    camera.position.x += (Math.random() - 0.5) * mag;
-    camera.position.z += (Math.random() - 0.5) * mag;
-  }
-  if (biteShake > 0) {
-    camera.position.x += (Math.random() - 0.5) * biteShake;
-    camera.position.y += (Math.random() - 0.5) * biteShake;
-  }
-  applyCameraOrientation();
   camera.updateMatrixWorld();
   if (scriptedDeath || fleeing) aimAlienEyes();
   aimFlash();
@@ -12345,8 +12591,8 @@ function runSelfTest() {
     player.pos.set(1.2, LEVEL3_Y + EYE, -87.0);
     interactL5Console();
     assert(l5Step === 'flight' && l5Alien && !l5Alien.root.visible, 'initiating launch enters deep space flight before stowaway appears');
-    for (let i = 0; i < 220; i++) update(1 / 60);
-    assert(l5ShuttleOffsetX > 30 && l5Step === 'stowaway' && l5Alien.root.visible, 'shuttle blasts into deep space and stowaway reveals itself');
+    for (let i = 0; i < 1050; i++) update(1 / 60);
+    assert(l5ShuttleOffsetX > 30 && l5Step === 'stowaway' && l5Alien.root.visible, 'shuttle blasts into deep space, Nostromo detonates, and stowaway reveals itself');
     interactL5Locker();
     assert(l5LockerOpen && inside(l5ShuttleOffsetX, -89.35) && inside(l5ShuttleOffsetX, -90.2), 'opening spacesuit locker makes doorway and alcove seamlessly walkable');
     player.pos.set(l5ShuttleOffsetX, LEVEL3_Y + EYE, -90.2);
@@ -12362,8 +12608,10 @@ function runSelfTest() {
     player.pos.set(l5ShuttleOffsetX + 1.2, LEVEL3_Y + EYE, -87.0);
     interactL5Console();
     assert(l5Step === 'launching' && l5ThrusterGroup && l5ThrusterGroup.visible, 'firing engines lights thrusters to fry alien');
-    for (let i = 0; i < 260 && state !== 'won'; i++) update(1 / 60);
-    assert(!l5Alien.root.visible && state === 'won', 'engines fry stowaway and Narcissus launch wins the game');
+    for (let i = 0; i < 260 && l5Step === 'launching'; i++) update(1 / 60);
+    assert(!l5Alien.root.visible && l5Step === 'hypersleep', 'engines fry stowaway and return player inside pod for hypersleep');
+    finishWin();
+    assert(state === 'won', 'entering hypersleep wins the game');
     finishDeath();
     assert(document.getElementById('end-lvl-btn').textContent === 'RESTART POD ESCAPE', 'death on level 5 offers restart pod escape');
     restartLevel();
