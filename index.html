@@ -178,6 +178,19 @@
     white-space: pre-wrap; max-width: 50vw; display: none;
   }
   body.selftest #test-out { display: block; }
+  #wake-tour {
+    position: fixed; left: 28px; bottom: 32px; z-index: 6;
+    pointer-events: none; opacity: 0;
+    text-shadow: 0 1px 3px #000;
+    transition: opacity 0.6s ease;
+  }
+  #wake-tour.show { opacity: 1; }
+  #wake-where {
+    margin: 0 0 8px; font-size: 18px; letter-spacing: 0.14em; color: var(--paper);
+  }
+  #wake-tour .wake-skip {
+    margin: 0; font-size: 12px; letter-spacing: 0.22em; color: #b7b1a6;
+  }
   #motion-tracker {
     position: fixed; left: 26px; bottom: 26px; z-index: 5; pointer-events: none;
     display: none; border-radius: 50%;
@@ -237,6 +250,89 @@
   .cryo-term-alert { color: #ff9a3a; font-weight: 700; margin: 10px 0; }
   .cryo-term-dir { color: #7dffa8; font-weight: 700; margin-top: 12px; }
   .cryo-term-close { margin-top: 16px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #7dffa8; opacity: 0.85; }
+  #final-report {
+    position: fixed; inset: 0; z-index: 16; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    padding: 28px 16px; overflow: auto;
+    background: radial-gradient(ellipse at center, rgba(2, 10, 6, 0.2), rgba(0, 0, 0, 0.78));
+  }
+  #final-report.show { display: flex; background: transparent; }
+  #report-frost {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background:
+      radial-gradient(ellipse at center, transparent 30%, rgba(210, 230, 220, 0.16) 72%, rgba(180, 210, 200, 0.28) 100%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 7px);
+  }
+  .report-crt {
+    position: relative; width: min(680px, calc(100% - 12px));
+    background: radial-gradient(ellipse at center, #071c12 0%, #020a06 100%);
+    border: 2px solid #39ff88; border-radius: 10px; padding: 22px 28px 18px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.9), 0 0 32px rgba(57, 255, 136, 0.22);
+    font-family: ui-monospace, monospace; color: #b8ffd2;
+    opacity: 0; transform: translateY(10px);
+    transition: opacity 0.8s ease, transform 0.8s ease;
+  }
+  #final-report.recording .report-crt { opacity: 1; transform: none; }
+  .report-scan {
+    position: absolute; inset: 0; pointer-events: none; border-radius: 8px;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px);
+  }
+  .report-crt-head {
+    position: relative; display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(57, 255, 136, 0.45); padding-bottom: 10px; margin-bottom: 14px;
+    font-size: 13px; letter-spacing: 0.16em; color: #39ff88; font-weight: 700;
+  }
+  .report-rec { color: #ff5248; letter-spacing: 0.22em; }
+  .report-rec::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px;
+    border-radius: 50%; background: #ff3b30; box-shadow: 0 0 8px #ff3b30;
+    animation: report-blink 1.05s steps(1) infinite;
+  }
+  #report-log {
+    position: relative; margin: 0; min-height: 240px; max-height: 46vh; overflow: auto;
+    font: inherit; font-size: 15px; line-height: 1.55; letter-spacing: 0.03em;
+    white-space: pre-wrap; text-shadow: 0 0 8px rgba(57, 255, 136, 0.35);
+  }
+  #report-log .dim { color: #6f9a80; }
+  #report-log .amber { color: #ffd26a; text-shadow: 0 0 8px rgba(255, 210, 106, 0.28); }
+  .report-caret { animation: report-blink 1s steps(1) infinite; }
+  #report-status { position: relative; margin-top: 8px; }
+  .report-stat {
+    display: flex; justify-content: space-between; gap: 18px;
+    opacity: 0; font-size: 13px; letter-spacing: 0.16em; color: #7dffa8;
+    border-top: 1px solid rgba(57, 255, 136, 0.18); padding: 4px 0;
+  }
+  .report-stat.on { opacity: 1; }
+  .report-stat b { color: #ffd26a; font-weight: 700; }
+  .report-skip {
+    position: relative; margin-top: 12px; text-align: right;
+    font-size: 11px; letter-spacing: 0.22em; color: #7dffa8; opacity: 0.7;
+  }
+  #report-close {
+    text-align: center; opacity: 0; transform: translateY(8px); pointer-events: none;
+    max-height: 0; overflow: hidden;
+    transition: opacity 1.3s ease, transform 1.3s ease, max-height 0.8s ease;
+  }
+  #report-close .kicker { letter-spacing: 0.42em; }
+  #report-close h2 { margin-bottom: 8px; }
+  #report-close p { margin: 0 0 4px; letter-spacing: 0.08em; color: #ddd6ca; }
+  .report-beacon {
+    width: 8px; height: 8px; border-radius: 50%; margin: 0 auto 14px;
+    background: #ffb15a; box-shadow: 0 0 14px #ffb15a;
+    animation: report-beacon 2.6s ease-in-out infinite;
+  }
+  #final-report.signed-off { background: radial-gradient(ellipse at center, rgba(0,0,0,0.82), rgba(0,0,0,0.96)); }
+  #final-report.signed-off .report-crt { opacity: 0.78; animation: report-flicker 0.55s linear; }
+  #final-report.signed-off .report-skip { opacity: 0; }
+  #final-report.signed-off .report-rec { opacity: 0.35; }
+  #final-report.signed-off .report-rec::before { animation: none; opacity: 0.25; }
+  #final-report.signed-off #report-close { opacity: 1; transform: none; pointer-events: auto; max-height: 280px; }
+  @keyframes report-blink { 50% { opacity: 0; } }
+  @keyframes report-beacon { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+  @keyframes report-flicker {
+    0% { opacity: 0.78; } 10% { opacity: 0.15; } 16% { opacity: 0.85; }
+    24% { opacity: 0.4; } 100% { opacity: 0.78; }
+  }
 </style>
 </head>
 <body>
@@ -255,6 +351,11 @@
 <div id="prompt"></div>
 <div id="toast"></div>
 <div id="look-hint">CLICK THE HALL TO LOOK · ARROWS TURN</div>
+<div id="wake-tour" aria-hidden="true">
+  <p class="kicker">USCSS NOSTROMO</p>
+  <p id="wake-where">BRIDGE</p>
+  <p class="wake-skip">E  —  SKIP</p>
+</div>
 <div id="flame-hint">FLAMETHROWER: HOLD F OR RIGHT-CLICK TO FIRE</div>
 <div id="menu">
   <div class="card">
@@ -318,6 +419,24 @@
     <div class="id-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
   </div>
 </div>
+<div id="final-report" aria-hidden="true">
+  <div id="report-frost"></div>
+  <div class="report-crt">
+    <div class="report-scan"></div>
+    <div class="report-crt-head"><span>MU-TH-UR 6000 // INTERFACE 2037</span><span class="report-rec">REC</span></div>
+    <pre id="report-log"></pre>
+    <div id="report-status"></div>
+    <div class="report-skip">E  —  SKIP</div>
+  </div>
+  <div id="report-close">
+    <div class="report-beacon"></div>
+    <p class="kicker">TRANSMISSION ENDED</p>
+    <h2>THE PERFECT ORGANISM</h2>
+    <p>Last survivor of the Nostromo.</p>
+    <p>Narcissus, signing off.</p>
+    <button id="report-again" type="button">RUN IT AGAIN</button>
+  </div>
+</div>
 <div id="cryo-log-card">
   <div class="cryo-term">
     <div class="cryo-term-head"><span>MU-TH-UR 6000 // INTERFACE 2037</span><span>USCSS NOSTROMO</span></div>
@@ -334,6 +453,6 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=d78e34c902"></script>
+<script src="game.js?v=wakecrew3"></script>
 </body>
 </html>

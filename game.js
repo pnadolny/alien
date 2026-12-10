@@ -266,6 +266,35 @@ let nostromoShipGroup = null;
 let nostromoBoomGroup = null;
 let nostromoBoomLight = null;
 let nostromoShockwave = null;
+let wakeTourOn = false;
+let wakeTourT = 0;
+let wakeTourSkipping = false;
+let wakeSkipT = 0;
+let wakeKeys = null;
+const wakeSkipFrom = new THREE.Vector3();
+const wakeSkipDir = new THREE.Vector3();
+const wakeDirScratch = new THREE.Vector3();
+const wakeMoveScratch = new THREE.Vector3();
+const cryoPods = [];
+let wakeActors = [];
+let wakeCrewOn = false;
+let wakeCrewT = 0;
+let wakeKaneWalker = null;
+let coffeeSteam = null;
+let finalReportOn = false;
+let finalReportT = 0;
+let finalReportSigned = false;
+let finalReportMeow = false;
+let finalReportTone = false;
+let reportDrone = null;
+let reportSnapshot = '';
+let reportSnapshotChars = 0;
+let reportClicks = 0;
+let reportStatusHeard = 0;
+let reportScheduleCache = null;
+const reportCamFrom = new THREE.Vector3();
+let reportYaw0 = 0;
+let reportPitch0 = 0;
 const l5Lights = [];
 const SURV_X = 70;
 const SURV_Y = 0;
@@ -480,10 +509,10 @@ const ROBOT_COLORS = [
   { body: 0xe0a22e, glow: 0xffd15c }
 ];
 
-window.onerror = (msg) => {
+window.onerror = (msg, src, line, col, err) => {
   document.title = 'FAIL';
   const el = document.getElementById('test-out');
-  if (el) el.textContent += '\nERROR ' + msg;
+  if (el) el.textContent += '\nERROR ' + msg + (err && err.stack ? '\n' + err.stack : '\n' + src + ':' + line);
 };
 
 function yawForForward(dir) {
@@ -1071,7 +1100,6 @@ function inside(x, z) {
       const a = (i / 6) * Math.PI * 2;
       if (Math.hypot(x - Math.cos(a) * 2.65, z - (23.8 + Math.sin(a) * 2.65)) < 0.65 + R) return false;
     }
-    if (x < -4.55 + R && z > 20.4 - R && z < 26.8 + R) return false;
     return true;
   }
   if (z < Z_FACE + R) {
@@ -2275,7 +2303,6 @@ function buildCryoBay() {
   const podWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.32, metalness: 0.12 });
   const podPadMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.78, metalness: 0.02 });
   const podTrimMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, metalness: 0.62, roughness: 0.36 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc8d0d8, metalness: 0.88, roughness: 0.2 });
   const podGlassMat = new THREE.MeshStandardMaterial({
     color: 0xb6f4ff, transparent: true, opacity: 0.28, roughness: 0.06, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false
   });
@@ -2373,15 +2400,13 @@ function buildCryoBay() {
     cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 4.5, thresh: 0.0 });
   }
 
-  // Lotus-flower pod array: 7 white padded cryotubes with hinged clear glass lids arranged radially
+  // Six radial tubes. Ash is a robot and has no pod. Heads point in toward Mother.
+  // Local +Z is the foot end. Lids are built open; WAKE UP closes them until each crew member rises.
   const crewNames = ['DALLAS', 'KANE', 'RIPLEY', 'LAMBERT', 'PARKER', 'BRETT'];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const px = hubX + Math.cos(a) * 2.65;
-    const pz = hubZ + Math.sin(a) * 2.65;
+  function addCryoPod(name, px, pz, rotY, label) {
     const pg = new THREE.Group();
     pg.position.set(px, 0, pz);
-    pg.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
+    pg.rotation.y = rotY;
     addObj(pg);
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.48, 1.85), podWhiteMat);
@@ -2398,17 +2423,15 @@ function buildCryoBay() {
     glowStrip.position.set(0, 0.485, 0);
     pg.add(glowStrip);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.04, 1.76), podGlassMat);
-    lid.position.set(-0.32, 0.88, 0);
-    lid.rotation.z = 0.62;
     pg.add(lid);
 
     const podLabelTex = makeCanvas(256, 96, (g, w, h) => {
       g.fillStyle = '#071218'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#4ef0ff'; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8);
       g.fillStyle = '#8ef5ff'; g.font = '700 32px ui-monospace, monospace'; g.textAlign = 'center';
-      g.fillText('POD 0' + (i + 1), w / 2, 38);
+      g.fillText(label, w / 2, 38);
       g.fillStyle = '#7dffa8'; g.font = '600 20px ui-monospace, monospace';
-      g.fillText(crewNames[i], w / 2, 74);
+      g.fillText(name, w / 2, 74);
     });
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.54, 0.20),
@@ -2416,6 +2439,22 @@ function buildCryoBay() {
     );
     plate.position.set(0, 0.26, 0.935);
     pg.add(plate);
+
+    const sleeper = makeCryoSleeper(pg, name);
+    const rec = { name, group: pg, lid, sleeper: sleeper.group, torso: sleeper.torso, head: sleeper.head };
+    setPodLid(rec, 1);
+    cryoPods.push(rec);
+    return rec;
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    addCryoPod(
+      crewNames[i],
+      hubX + Math.cos(a) * 2.65,
+      hubZ + Math.sin(a) * 2.65,
+      Math.atan2(Math.cos(a), Math.sin(a)),
+      'POD 0' + (i + 1)
+    );
   }
 
   // Jonesy's pet carrier next to Ripley's pod (Pod 03) with ID card inspection
@@ -2429,37 +2468,67 @@ function buildCryoBay() {
   jonesyHit.userData.kind = 'jonesyCarrier';
   jonesyCarrierGroup.add(jonesyHit);
   interactables.push(jonesyHit);
+}
 
-  // Adjacent Crew Lockers & Decontamination Showers along the left wall (x in [-6.1, -4.6], z in [20.5, 26.7])
-  const lockerMat = new THREE.MeshStandardMaterial({ color: 0x626b74, metalness: 0.6, roughness: 0.38 });
-  const tileMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e4, roughness: 0.3, metalness: 0.08 });
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x6b7064, roughness: 0.72 });
-  for (let lk = 0; lk < 4; lk++) {
-    const lz = 20.9 + lk * 0.68;
-    box(0.62, 2.05, 0.62, -5.85, 1.025, lz, lockerMat, true);
-    if (lk === 1) {
-      const openDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.95, 0.58), lockerMat);
-      openDoor.position.set(-5.32, 1.02, lz - 0.24);
-      openDoor.rotation.y = -0.85;
-      addObj(openDoor);
-      box(0.32, 0.78, 0.14, -5.72, 1.25, lz, suitMat, false);
-      box(0.18, 0.22, 0.24, -5.72, 0.14, lz, podTrimMat, false);
-    }
+const CRYO_LOOK = {
+  DALLAS: { suit: 0x3d4440, torso: 0x464838, skin: 0xcfc4b6, hair: 0x3b2d22 },
+  KANE: { suit: 0xdcd6c8, torso: 0xdcd6c8, skin: 0xcfc4b6, hair: 0x3b2d22 },
+  RIPLEY: { suit: 0x8a8f86, torso: 0x9aa396, skin: 0xd2b29b, hair: 0x2a211c },
+  LAMBERT: { suit: 0x6b7064, torso: 0x6b7064, skin: 0xd2b29b, hair: 0x4a3222 },
+  PARKER: { suit: 0x6b6652, torso: 0x6b6652, skin: 0x5a3825, hair: 0x181412 },
+  BRETT: { suit: 0x265c8a, torso: 0x4d6072, skin: 0xc9a88e, hair: 0x2b221c },
+  ASH: { suit: 0xbcd6e8, torso: 0xf4f7fa, skin: 0xcfc4b6, hair: 0x9ea4aa }
+};
+
+function setPodLid(pod, u) {
+  const k = clamp(u, 0, 1);
+  pod.lid.position.set(lerp(0, -0.32, k), lerp(0.78, 0.88, k), 0);
+  pod.lid.rotation.z = lerp(0, 0.62, k);
+  pod.lidU = k;
+}
+
+function makeCryoSleeper(podGroup, name) {
+  const look = CRYO_LOOK[name] || CRYO_LOOK.KANE;
+  const suit = new THREE.MeshStandardMaterial({ color: look.suit, roughness: 0.72, metalness: 0.08 });
+  const torsoMat = new THREE.MeshStandardMaterial({ color: look.torso, roughness: 0.68, metalness: 0.08 });
+  const skin = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.56 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.78 });
+  const boot = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.55 });
+  const sleeper = new THREE.Group();
+  sleeper.position.set(0, 0.66, 0.02);
+  sleeper.visible = false;
+  podGroup.add(sleeper);
+  const hip = new THREE.Group();
+  hip.position.set(0, 0, 0.18);
+  sleeper.add(hip);
+  hip.add(capsuleMesh(v3(0, 0.02, 0.02), v3(0, 0.02, 0.42), 0.07, suit));
+  hip.add(capsuleMesh(v3(0, 0.02, 0.42), v3(0, 0.015, 0.72), 0.055, boot));
+  const torso = new THREE.Group();
+  hip.add(torso);
+  torso.add(capsuleMesh(v3(0, 0.03, -0.02), v3(0, 0.04, -0.40), 0.11, torsoMat));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 12), skin);
+  head.position.set(0, 0.07, -0.56);
+  torso.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.104, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+  hair.position.set(0, 0.10, -0.56);
+  hair.rotation.x = 0.4;
+  torso.add(hair);
+  if (name === 'BRETT') {
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xa82820, roughness: 0.72 });
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.108, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
+    cap.position.set(0, 0.12, -0.56);
+    torso.add(cap);
+  } else if (name === 'LAMBERT') {
+    const bun = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.10), hairMat);
+    bun.position.set(0, 0.08, -0.44);
+    torso.add(bun);
+  } else if (name === 'PARKER') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.014, 6, 12), new THREE.MeshStandardMaterial({ color: 0x2e4a38, roughness: 0.75 }));
+    band.position.set(0, 0.08, -0.56);
+    band.rotation.x = Math.PI / 2;
+    torso.add(band);
   }
-  // Shower stalls (z in [23.8, 26.6])
-  box(1.55, 0.08, 2.8, -5.42, 0.04, 25.2, tileMat, false);
-  for (const dz of [23.8, 25.2, 26.6]) {
-    box(1.45, 2.25, 0.05, -5.42, 1.125, dz, podGlassMat, false);
-  }
-  for (const sz of [24.5, 25.9]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.85, 8), chromeMat);
-    pipe.position.set(-6.08, 1.2, sz);
-    addObj(pipe);
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.09, 10), chromeMat);
-    head.position.set(-5.88, 2.12, sz);
-    head.rotation.z = -0.35;
-    addObj(head);
-  }
+  return { group: sleeper, torso, head };
 }
 
 function capsuleMesh(p0, p1, radius, material) {
@@ -4611,6 +4680,7 @@ function buildMessHall(y0) {
   const cardLight = new THREE.PointLight(0x4ef0ff, 0.9, 3.5, 2);
   cardLight.position.set(-0.55, y0 + 1.3, 8.90);
   addObj(cardLight);
+  initWakeCrew();
 }
 
 function buildScienceLab(y0) {
@@ -7189,6 +7259,15 @@ function buildLevel5Narcissus(y3) {
     lid.position.set(0, 0.68, withJonesy ? 0.04 : 0);
     lid.rotation.x = withJonesy ? 0.18 : 0;
     pod.add(base, pad, rim, lid);
+    pod.userData.lid = lid;
+    pod.userData.lidOpenY = 0.68;
+    pod.userData.lidOpenRot = withJonesy ? 0.18 : 0;
+    if (withJonesy) {
+      const glow = new THREE.PointLight(0x7dffa8, 0, 2.4, 2);
+      glow.position.set(0, 0.95, 0);
+      pod.add(glow);
+      pod.userData.glow = glow;
+    }
     if (withJonesy) {
       const catGroup = new THREE.Group();
       catGroup.position.set(0.12, 0.56, 0.0);
@@ -8665,6 +8744,7 @@ function menuDrift(dt) {
 
 function finishDeath() {
   if (state === 'dead') return;
+  dismissFinalReport();
   if (survivorActive) { finishSurvivorDeath(); return; }
   state = 'dead';
   stopClip(lockerBreathingSnd);
@@ -9447,6 +9527,7 @@ function updateElevator2(dt) {
 }
 
 function resetLevel3Train() {
+  dismissFinalReport();
   trainState = 'waiting';
   trainWaitT = 0;
   trainT = 0;
@@ -11892,6 +11973,283 @@ function updateUpperDeck(dt) {
   }
 }
 
+const FINAL_REPORT_LINES = [
+  { text: 'NARCISSUS LIFEBOAT    ·    REG 180286', cls: 'dim', hold: 0.45, stamp: true },
+  { text: '', hold: 0.28, stamp: true },
+  { text: 'FINAL REPORT', cls: 'amber', hold: 0.32, stamp: true },
+  { text: 'COMMERCIAL STARSHIP NOSTROMO', cls: 'amber', hold: 0.22, stamp: true },
+  { text: 'WARRANT OFFICER    RIPLEY, ELLEN', cls: 'amber', hold: 0.95, stamp: true },
+  { text: 'The rest of the crew did not make it.', hold: 0.6 },
+  { text: 'Dallas.    Kane.    Lambert.', hold: 0.55 },
+  { text: 'Parker.    Brett.    Ash.', hold: 0.9 },
+  { text: 'Cargo and ship are destroyed.', hold: 0.45 },
+  { text: 'I armed the destruct and watched it take them.', hold: 0.95 },
+  { text: 'I am aboard the Narcissus. Jones is with me.', hold: 0.55 },
+  { text: 'With luck, the frontier has us in six weeks.', hold: 0.9 },
+  { text: 'This is Ripley. Last survivor of the Nostromo.', hold: 0.6 },
+  { text: 'Signing off.', cls: 'amber', hold: 1.05 },
+];
+const FINAL_REPORT_STATUS = [
+  ['HYPERSLEEP', 'ENGAGED'],
+  ['BEACON', 'TRANSMITTING'],
+  ['JONES', 'ABOARD'],
+  ['ETA FRONTIER', '06 WEEKS'],
+];
+const REPORT_CHAR_RATE = 22;
+const REPORT_TYPE_AT = 1.7;
+
+function reportSchedule() {
+  if (reportScheduleCache) return reportScheduleCache;
+  let t = 0;
+  const lines = FINAL_REPORT_LINES.map((line) => {
+    const start = t;
+    const typeDur = line.stamp || !line.text ? 0 : line.text.length / REPORT_CHAR_RATE;
+    t += typeDur + (line.hold || 0);
+    return { text: line.text, cls: line.cls || '', stamp: !!line.stamp, start, typeDur };
+  });
+  const statusStart = t + 0.4;
+  const signedAt = statusStart + FINAL_REPORT_STATUS.length * 0.55 + 1.2;
+  reportScheduleCache = { lines, statusStart, signedAt };
+  return reportScheduleCache;
+}
+
+function reportEsc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+function startReportDrone() {
+  if (reportDrone || params.has('selftest') || params.has('endingtest') || shot) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o1.type = 'sine';
+  o2.type = 'triangle';
+  o1.frequency.value = 52;
+  o2.frequency.value = 78;
+  filter.type = 'lowpass';
+  filter.frequency.value = 220;
+  g.gain.value = 0.0001;
+  o1.connect(filter);
+  o2.connect(filter);
+  filter.connect(g);
+  g.connect(master);
+  o1.start();
+  o2.start();
+  g.gain.linearRampToValueAtTime(0.045, ctx.currentTime + 1.8);
+  reportDrone = { o1, o2, g };
+}
+
+function stopReportDrone() {
+  if (!reportDrone) return;
+  const d = reportDrone;
+  reportDrone = null;
+  try {
+    const ctx = audioCtx();
+    if (ctx) {
+      d.g.gain.cancelScheduledValues(ctx.currentTime);
+      d.g.gain.setValueAtTime(Math.max(0.0001, d.g.gain.value), ctx.currentTime);
+      d.g.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    }
+  } catch (e) {}
+  setTimeout(() => { try { d.o1.stop(); d.o2.stop(); } catch (e) {} }, 420);
+}
+
+function reportClick() {
+  if (params.has('selftest') || params.has('endingtest') || shot) return;
+  blip(1400 + Math.random() * 380, 0.016, 'square', 0.011);
+}
+
+function playReportSignOff() {
+  if (finalReportTone) return;
+  finalReportTone = true;
+  if (params.has('selftest') || params.has('endingtest') || shot) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(196, ctx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(49, ctx.currentTime + 2.8);
+  g.gain.setValueAtTime(0.055, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 3.0);
+  o.connect(g);
+  g.connect(master);
+  o.start();
+  o.stop(ctx.currentTime + 3.05);
+  if (reportDrone) reportDrone.g.gain.linearRampToValueAtTime(0.012, ctx.currentTime + 2.4);
+}
+
+function resetPodLid() {
+  if (!l5Carrier) return;
+  const lid = l5Carrier.userData.lid;
+  if (lid) {
+    lid.position.y = l5Carrier.userData.lidOpenY || 0.68;
+    lid.rotation.x = l5Carrier.userData.lidOpenRot || 0;
+  }
+  if (l5Carrier.userData.glow) l5Carrier.userData.glow.intensity = 0;
+}
+
+function dismissFinalReport() {
+  if (!finalReportOn && !document.getElementById('final-report').classList.contains('show')) {
+    stopReportDrone();
+    return;
+  }
+  finalReportOn = false;
+  finalReportT = 0;
+  finalReportSigned = false;
+  finalReportMeow = false;
+  finalReportTone = false;
+  reportSnapshot = '';
+  reportSnapshotChars = 0;
+  reportClicks = 0;
+  reportStatusHeard = 0;
+  stopReportDrone();
+  resetPodLid();
+  const root = document.getElementById('final-report');
+  if (root) {
+    root.classList.remove('show', 'recording', 'signed-off');
+    root.setAttribute('aria-hidden', 'true');
+  }
+  const log = document.getElementById('report-log');
+  if (log) log.innerHTML = '';
+  const status = document.getElementById('report-status');
+  if (status) status.innerHTML = '';
+  const frost = document.getElementById('report-frost');
+  if (frost) frost.style.opacity = '0';
+  const blackout = document.getElementById('blackout');
+  if (blackout) blackout.style.opacity = '0';
+}
+
+function startFinalReport() {
+  finalReportOn = true;
+  finalReportT = 0;
+  finalReportSigned = false;
+  finalReportMeow = false;
+  finalReportTone = false;
+  reportSnapshot = '';
+  reportSnapshotChars = 0;
+  reportClicks = 0;
+  reportStatusHeard = 0;
+  reportCamFrom.copy(player.pos);
+  reportYaw0 = yaw;
+  reportPitch0 = pitch;
+  if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = true;
+  if (alertLoop) alertLoop.volume = 0;
+  startReportDrone();
+  const root = document.getElementById('final-report');
+  const log = document.getElementById('report-log');
+  const status = document.getElementById('report-status');
+  if (log) log.innerHTML = '';
+  if (status) status.innerHTML = '';
+  if (root) {
+    root.classList.remove('recording', 'signed-off');
+    root.classList.add('show');
+    root.setAttribute('aria-hidden', 'false');
+  }
+  const frost = document.getElementById('report-frost');
+  if (frost) frost.style.opacity = '0';
+}
+
+function paintFinalReport(elapsed) {
+  const sched = reportSchedule();
+  let html = '';
+  let chars = 0;
+  let typing = false;
+  for (const line of sched.lines) {
+    if (elapsed < line.start) break;
+    const shownN = line.stamp || !line.text
+      ? line.text.length
+      : Math.min(line.text.length, Math.floor((elapsed - line.start) * REPORT_CHAR_RATE));
+    const cls = line.cls ? ' class="' + line.cls + '"' : '';
+    html += '<span' + cls + '>' + reportEsc(line.text.slice(0, shownN)) + '</span>\n';
+    chars += shownN;
+    if (shownN < line.text.length) { typing = true; break; }
+  }
+  let statusN = 0;
+  if (!typing && elapsed >= sched.statusStart) {
+    statusN = Math.min(FINAL_REPORT_STATUS.length, Math.floor((elapsed - sched.statusStart) / 0.55) + 1);
+  }
+  const signed = !typing && elapsed >= sched.signedAt;
+  const caret = signed ? '' : '<span class="report-caret">█</span>';
+  const snap = html + '|' + statusN + '|' + (signed ? '1' : '0');
+  if (snap !== reportSnapshot) {
+    const prevChars = reportSnapshotChars;
+    const prevStatus = reportStatusHeard;
+    reportSnapshot = snap;
+    reportSnapshotChars = chars;
+    reportStatusHeard = statusN;
+    const log = document.getElementById('report-log');
+    if (log) {
+      log.innerHTML = html + caret;
+      log.scrollTop = log.scrollHeight;
+    }
+    const status = document.getElementById('report-status');
+    if (status) {
+      status.innerHTML = FINAL_REPORT_STATUS.map((row, i) =>
+        '<div class="report-stat' + (i < statusN ? ' on' : '') + '"><span>' + row[0] + '</span><b>' + row[1] + '</b></div>'
+      ).join('');
+    }
+    if (chars > prevChars && chars - reportClicks >= 2) {
+      reportClicks = chars;
+      reportClick();
+    }
+    if (statusN > prevStatus && !params.has('selftest') && !params.has('endingtest')) blip(620, 0.05, 'sine', 0.035);
+  }
+  const last = sched.lines[sched.lines.length - 1];
+  if (elapsed >= last.start + last.typeDur) playReportSignOff();
+  if (signed && !finalReportSigned) {
+    finalReportSigned = true;
+    const root = document.getElementById('final-report');
+    if (root) root.classList.add('signed-off');
+  }
+}
+
+function skipFinalReport() {
+  if (!finalReportOn || finalReportSigned) return;
+  const sched = reportSchedule();
+  finalReportT = REPORT_TYPE_AT + sched.signedAt;
+  paintFinalReport(sched.signedAt);
+  const root = document.getElementById('final-report');
+  if (root) root.classList.add('recording', 'signed-off');
+  const frost = document.getElementById('report-frost');
+  if (frost) frost.style.opacity = '1';
+  const blackout = document.getElementById('blackout');
+  if (blackout) blackout.style.opacity = '0.9';
+}
+
+function updateFinalReport(dt) {
+  if (!finalReportSigned) finalReportT += dt;
+  const sealU = smooth(Math.min(finalReportT, 2.15), 0, 2.15);
+  camera.position.set(
+    lerp(reportCamFrom.x, l5ShuttleOffsetX - 0.73, sealU),
+    lerp(reportCamFrom.y, LEVEL3_Y + 0.95, sealU),
+    lerp(reportCamFrom.z, -85.15, sealU)
+  );
+  pitch = lerp(reportPitch0, 1.05, sealU);
+  yaw = reportYaw0;
+  applyCameraOrientation();
+  if (l5Carrier && l5Carrier.userData.lid) {
+    const lid = l5Carrier.userData.lid;
+    lid.position.y = lerp(l5Carrier.userData.lidOpenY || 0.68, 1.12, sealU);
+    lid.rotation.x = lerp(l5Carrier.userData.lidOpenRot || 0.18, 0, sealU);
+  }
+  if (l5Carrier && l5Carrier.userData.glow) l5Carrier.userData.glow.intensity = sealU * 1.5;
+  const frost = document.getElementById('report-frost');
+  if (frost) frost.style.opacity = String(smooth(finalReportT, 0.25, 1.45));
+  const blackout = document.getElementById('blackout');
+  if (blackout && !finalReportSigned) blackout.style.opacity = String(smooth(finalReportT, 1.15, 2.35) * 0.88);
+  const root = document.getElementById('final-report');
+  if (root && finalReportT > 1.35) root.classList.add('recording');
+  if (!finalReportMeow && finalReportT > 0.7) {
+    finalReportMeow = true;
+    playCatMeow(false);
+  }
+  if (finalReportT > REPORT_TYPE_AT) paintFinalReport(finalReportT - REPORT_TYPE_AT);
+}
+
 function finishWin() {
   if (state === 'won' || state === 'dead') return;
   state = 'won';
@@ -11902,16 +12260,18 @@ function finishWin() {
   stopClip(lockerBreathingSnd);
   if (document.exitPointerLock) document.exitPointerLock();
   document.body.classList.remove('playing');
+  if (level5Active) {
+    startFinalReport();
+    return;
+  }
   const end = document.getElementById('end');
-  document.getElementById('end-kicker').textContent = level5Active ? 'NARCISSUS // SURVIVOR' : (level4Active ? 'MU-TH-UR 6000 // ESCAPE POD' : (level3Active ? 'SECTOR 4 EXPRESS' : 'UPPER DECK'));
+  document.getElementById('end-kicker').textContent = level4Active ? 'MU-TH-UR 6000 // ESCAPE POD' : (level3Active ? 'SECTOR 4 EXPRESS' : 'UPPER DECK');
   document.getElementById('end-title').textContent = 'YOU ARE OUT';
-  document.getElementById('end-body').textContent = level5Active
-    ? 'You blew the stowaway out the Narcissus airlock and engaged the thrusters. Signing off.'
-    : (level4Active
-      ? 'You overrode Special Order 937 in MU-TH-UR 6000 and launched the escape pod.'
-      : (level3Active
-        ? 'You cleared the brake interlock and rode the space subway out of the station.'
-        : 'The elevator carried you clear of the cargo bay to the upper deck.'));
+  document.getElementById('end-body').textContent = level4Active
+    ? 'You overrode Special Order 937 in MU-TH-UR 6000 and launched the escape pod.'
+    : (level3Active
+      ? 'You cleared the brake interlock and rode the space subway out of the station.'
+      : 'The elevator carried you clear of the cargo bay to the upper deck.');
   document.getElementById('end-score').textContent = 'Power cells ' + Math.floor(score / POINTS) + '/3    Hatches opened ' + opened;
   const lvlBtn = document.getElementById('end-lvl-btn');
   if (lvlBtn) lvlBtn.style.display = 'none';
@@ -12281,6 +12641,10 @@ function update(dt) {
       -87.0 + lerp(3.8, 2.2, cu)
     );
     camera.lookAt(l5ShuttleOffsetX - 4.2, LEVEL3_Y + 1.25, -87.0);
+  } else if (wakeTourOn) {
+    updateWakeTour(dt);
+  } else if (finalReportOn) {
+    updateFinalReport(dt);
   } else {
     camera.position.copy(player.pos);
     if (state === 'play' && !fleeing && !scriptedDeath && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) {
@@ -12343,6 +12707,7 @@ function update(dt) {
     if (bridgeVisited && ashVisited && cargoDoorOpen && lambertChaseState === 'done' && exitLift > 0.92 && player.pos.z < AIR_END + 0.5 && !bayActive) enterCargoBay();
     if (bayActive) updateCargoBay(dt);
   }
+  holdWakeDoors();
 }
 
 function render() {
@@ -12743,11 +13108,519 @@ function primeClip(audio) {
   else restore();
 }
 
-function startGame() {
+// Hypersleep thaw. Bodies lie in the pods through the glide, then rise in
+// the film's order. Walkers use the same -Z front as the rest of the crew:
+// rotation.y = yawForForward(move). The nose marker sits on local -Z.
+const WAKE_MOUTH_Z = 1.2;
+function makeWakeWalker(look) {
+  const grp = new THREE.Group();
+  grp.visible = false;
+  addObj(grp);
+  const suit = new THREE.MeshStandardMaterial({ color: look.suit, roughness: 0.72, metalness: 0.08 });
+  const torsoMat = new THREE.MeshStandardMaterial({ color: look.torso, roughness: 0.68, metalness: 0.08 });
+  const skin = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.56 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.78 });
+  const boot = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.58 });
+  const legL = new THREE.Group();
+  legL.position.set(-0.09, 0.86, 0);
+  legL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.068, suit));
+  legL.add(capsuleMesh(v3(0, -0.44, 0), v3(0, -0.82, -0.02), 0.056, boot));
+  grp.add(legL);
+  const legR = new THREE.Group();
+  legR.position.set(0.09, 0.86, 0);
+  legR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.068, suit));
+  legR.add(capsuleMesh(v3(0, -0.44, 0), v3(0, -0.82, -0.02), 0.056, boot));
+  grp.add(legR);
+  const torso = capsuleMesh(v3(0, 0.90, 0), v3(0, 1.38, 0), 0.14, torsoMat);
+  torso.scale.set(1.15, 1, 0.82);
+  grp.add(torso);
+  const armL = new THREE.Group();
+  armL.position.set(-0.19, 1.36, 0);
+  armL.add(capsuleMesh(v3(0, 0, 0), v3(-0.04, -0.28, -0.16), 0.05, torsoMat));
+  grp.add(armL);
+  const armR = new THREE.Group();
+  armR.position.set(0.19, 1.36, 0);
+  armR.add(capsuleMesh(v3(0, 0, 0), v3(0.04, -0.28, -0.16), 0.05, torsoMat));
+  grp.add(armR);
+  const headMark = new THREE.Object3D();
+  headMark.position.set(0, 1.56, 0);
+  grp.add(headMark);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 12), skin);
+  headMark.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.116, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+  hair.position.set(0, 0.02, 0.01);
+  headMark.add(hair);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), skin);
+  nose.position.set(0, -0.02, -0.16);
+  headMark.add(nose);
+  return { grp, legL, legR, armL, armR, head: headMark, nose };
+}
+
+function markCrewNose(grp) {
+  const headMark = new THREE.Object3D();
+  headMark.position.set(0, 1.56, 0);
+  grp.add(headMark);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 6, 4),
+    new THREE.MeshStandardMaterial({ color: 0xd8b8a4, roughness: 0.6 })
+  );
+  nose.position.set(0, -0.02, -0.16);
+  headMark.add(nose);
+  return { head: headMark, nose };
+}
+
+function podByName(name) {
+  return cryoPods.find((p) => p.name === name);
+}
+
+function podMouth(pod) {
+  const v = new THREE.Vector3(0, 0, WAKE_MOUTH_Z);
+  pod.group.localToWorld(v);
+  return [v.x, v.z];
+}
+
+function initWakeCrew() {
+  wakeKaneWalker = makeWakeWalker(CRYO_LOOK.KANE);
+  coffeeSteam = new THREE.Group();
+  coffeeSteam.position.set(4.22, 1.22, 9.40);
+  coffeeSteam.visible = false;
+  addObj(coffeeSteam);
+  const puffMat = new THREE.MeshBasicMaterial({ color: 0xf7f4ee, transparent: true, opacity: 0.4 });
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 4), puffMat.clone());
+    puff.position.set((i - 1.5) * 0.025, 0.04 + i * 0.05, 0);
+    coffeeSteam.add(puff);
+  }
+  const lamN = markCrewNose(messLambertGroup);
+  const dalN = markCrewNose(messDallasGroup);
+  const parN = markCrewNose(messParkerGroup);
+  const breN = markCrewNose(messBrettGroup);
+  const ashN = markCrewNose(messAshGroup);
+  const kaneN = { head: wakeKaneWalker.head, nose: wakeKaneWalker.nose };
+  const seatY = -0.36;
+  const legSit = Math.PI / 2;
+  function actor(name, caption, openAt, role, parts, path, seat, coffeeAt) {
+    return {
+      name, caption, openAt, role,
+      pod: podByName(name),
+      grp: parts.grp,
+      sit: parts.sit || null,
+      legL: parts.legL || null,
+      legR: parts.legR || null,
+      armL: parts.armL || null,
+      armR: parts.armR || null,
+      head: parts.head,
+      nose: parts.nose,
+      path, coffeeAt: coffeeAt == null ? -1 : coffeeAt,
+      wp: 0, walk: 0, phase: 'asleep', brewed: false, coffeeT: 0,
+      seat
+    };
+  }
+  if (level1Group) level1Group.updateMatrixWorld(true);
+  const kaneMouth = podMouth(podByName('KANE'));
+  const lamMouth = podMouth(podByName('LAMBERT'));
+  const dalMouth = podMouth(podByName('DALLAS'));
+  const parMouth = podMouth(podByName('PARKER'));
+  const breMouth = podMouth(podByName('BRETT'));
+  wakeActors = [
+    actor('KANE', 'KANE  —  EXECUTIVE OFFICER', 0.6, 'coffee', {
+      grp: wakeKaneWalker.grp, sit: messKaneSitGroup,
+      legL: wakeKaneWalker.legL, legR: wakeKaneWalker.legR,
+      armL: wakeKaneWalker.armL, armR: wakeKaneWalker.armR,
+      head: kaneN.head, nose: kaneN.nose
+    }, [
+      kaneMouth, [4.05, 27.55], [4.05, 20.40], [0.28, 18.15], [0.28, 16.88],
+      [2.15, 13.2], [3.15, 10.6], [3.42, 9.25],
+      [2.55, 7.15], [0.8, 6.95]
+    ], { x: 0.8, y: 0, z: 7.6, ry: Math.PI, leg: legSit }, 7),
+    actor('LAMBERT', 'LAMBERT  —  NAVIGATOR', 3.2, 'seat', {
+      grp: messLambertGroup, legL: messLamLegL, legR: messLamLegR,
+      armL: messLamArmL, armR: messLamArmR, head: lamN.head, nose: lamN.nose
+    }, [
+      lamMouth, [-3.15, 21.4], [-0.30, 18.25], [-0.30, 16.88],
+      [0.7, 12.6], [1.3, 10.45]
+    ], { x: 1.3, y: seatY, z: 9.7, ry: 0, leg: legSit }),
+    actor('DALLAS', 'DALLAS & ASH', 5.8, 'seat', {
+      grp: messDallasGroup, legL: messDallasLegL, legR: messDallasLegR,
+      armL: messDallasArmL, armR: messDallasArmR, head: dalN.head, nose: dalN.nose
+    }, [
+      dalMouth, [2.55, 21.15], [0.20, 18.25], [0.20, 16.88],
+      [-0.55, 12.4], [-0.8, 10.45]
+    ], { x: -0.8, y: seatY, z: 9.7, ry: 0, leg: legSit }),
+    actor('ASH', 'DALLAS & ASH', 5.8, 'seat', {
+      grp: messAshGroup, legL: messAshLegL, legR: messAshLegR,
+      armL: messAshArmL, armR: messAshArmR, head: ashN.head, nose: ashN.nose
+    }, [
+      // Science lab, where the android already stands. World position of ashAlive.
+      [-9.21, -2.20], [-6.55, -2.20], [-6.04, -2.20], [-3.20, -2.20],
+      [-0.45, -2.20], [0.00, -0.55], [0.00, 0.12], [0.00, 1.40],
+      [2.55, 4.20], [2.55, 8.65]
+    ], { x: 1.95, y: seatY, z: 8.65, ry: Math.PI / 2, leg: legSit }),
+    actor('RIPLEY', 'RIPLEY  —  WARRANT OFFICER', 8.4, 'player', {
+      grp: null, head: null, nose: null
+    }, [], null),
+    actor('PARKER', 'PARKER  —  ENGINEER', 10.6, 'seat', {
+      grp: messParkerGroup, legL: messParkerLegL, legR: messParkerLegR,
+      armL: messParkerArmL, armR: messParkerArmR, head: parN.head, nose: parN.nose
+    }, [
+      parMouth, [-1.2, 18.90], [-0.22, 18.22], [-0.22, 16.88], [-2.45, 12.6], [-2.55, 7.15], [-0.8, 6.95]
+    ], { x: -0.8, y: seatY, z: 7.6, ry: Math.PI, leg: legSit }),
+    actor('BRETT', 'BRETT  —  ENGINEERING TECHNICIAN', 12.6, 'seat', {
+      grp: messBrettGroup, legL: messBrettLegL, legR: messBrettLegR,
+      armL: messBrettArmL, armR: messBrettArmR, head: breN.head, nose: breN.nose
+    }, [
+      breMouth, [1.15, 18.90], [0.18, 18.22], [0.18, 16.88], [-1.55, 13.1], [-2.6, 8.65]
+    ], { x: -1.95, y: seatY, z: 8.65, ry: -Math.PI / 2, leg: legSit })
+  ];
+}
+
+function wakeBackgroundCrew() {
+  return [bridgeDallasSitGroup, bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup, ashAliveGroup];
+}
+
+function parkWakeCrewAsleep() {
+  for (const a of wakeActors) {
+    a.phase = 'asleep';
+    a.wp = 0;
+    a.walk = 0;
+    a.brewed = false;
+    a.coffeeT = 0;
+    if (a.pod) {
+      a.pod.sleeper.visible = true;
+      a.pod.torso.rotation.x = 0;
+      setPodLid(a.pod, 0);
+    }
+    if (a.grp) a.grp.visible = false;
+    if (a.sit) a.sit.visible = false;
+  }
+  for (const g of wakeBackgroundCrew()) if (g) g.visible = false;
+  if (coffeeSteam) coffeeSteam.visible = false;
+}
+
+function plantWakeCrew(a) {
+  if (!a || a.role === 'player') return;
+  const s = a.seat;
+  if (a.sit) {
+    a.grp.visible = false;
+    a.sit.visible = true;
+    a.sit.position.set(s.x, s.y, s.z);
+    a.sit.rotation.set(0, s.ry, 0);
+    return;
+  }
+  a.grp.visible = true;
+  a.grp.position.set(s.x, s.y, s.z);
+  a.grp.rotation.set(0, s.ry, 0);
+  if (a.legL) a.legL.rotation.set(s.leg, 0, 0);
+  if (a.legR) a.legR.rotation.set(s.leg, 0, 0);
+  if (a.armL) a.armL.rotation.set(0, 0, 0);
+  if (a.armR) a.armR.rotation.set(0, 0, 0);
+}
+
+function finishWakeCrew() {
+  for (const a of wakeActors) {
+    if (a.pod) {
+      setPodLid(a.pod, 1);
+      a.pod.sleeper.visible = false;
+      a.pod.torso.rotation.x = 0;
+    }
+    plantWakeCrew(a);
+    a.phase = 'done';
+  }
+  for (const g of wakeBackgroundCrew()) if (g) g.visible = true;
+  if (coffeeSteam) coffeeSteam.visible = false;
+  wakeCrewOn = false;
+}
+
+function riseWakeCrew(a) {
+  if (a.pod) a.pod.sleeper.visible = false;
+  a.grp.visible = true;
+  if (a.sit) a.sit.visible = false;
+  a.grp.position.set(a.path[0][0], 0, a.path[0][1]);
+  a.grp.rotation.set(0, 0, 0);
+  if (a.legL) a.legL.rotation.set(0, 0, 0);
+  if (a.legR) a.legR.rotation.set(0, 0, 0);
+  if (a.armL) a.armL.rotation.set(0, 0, 0);
+  if (a.armR) a.armR.rotation.set(0, 0, 0);
+  a.wp = 1;
+  a.walk = 0;
+  a.phase = 'walk';
+}
+
+function stepWakeWalker(a, dt) {
+  const last = (a.role === 'coffee' && !a.brewed) ? a.coffeeAt : a.path.length - 1;
+  if (a.wp > last) return true;
+  const wp = a.path[a.wp];
+  const dx = wp[0] - a.grp.position.x;
+  const dz = wp[1] - a.grp.position.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.14) {
+    a.grp.position.x = wp[0];
+    a.grp.position.z = wp[1];
+    a.wp++;
+    return a.wp > last;
+  }
+  const step = Math.min(dist, 1.9 * dt);
+  a.grp.position.x += (dx / dist) * step;
+  a.grp.position.z += (dz / dist) * step;
+  a.walk += step;
+  wakeMoveScratch.set(dx, 0, dz);
+  a.grp.rotation.y = yawForForward(wakeMoveScratch);
+  const sw = Math.sin(a.walk * 6.2) * 0.5;
+  if (a.legL) a.legL.rotation.x = sw;
+  if (a.legR) a.legR.rotation.x = -sw;
+  if (a.armL) a.armL.rotation.x = -sw * 0.65;
+  if (a.armR) a.armR.rotation.x = sw * 0.65;
+  return false;
+}
+
+function puffCoffee(t) {
+  if (!coffeeSteam) return;
+  for (let i = 0; i < coffeeSteam.children.length; i++) {
+    const puff = coffeeSteam.children[i];
+    const u = (t * 0.45 + i * 0.25) % 1;
+    puff.position.y = 0.02 + u * 0.34;
+    puff.material.opacity = 0.45 * (1 - u);
+  }
+}
+
+function updateCrewWake(dt) {
+  wakeCrewT += dt;
+  let caption = 'HYPERSLEEP';
+  let allDone = true;
+  for (const a of wakeActors) {
+    if (wakeCrewT < a.openAt) { allDone = false; continue; }
+    caption = a.caption;
+    const t = wakeCrewT - a.openAt;
+    if (a.pod) {
+      setPodLid(a.pod, Math.min(1, t / 1.15));
+      a.pod.torso.rotation.x = clamp((t - 0.5) / 1.2, 0, 1) * 1.2;
+      if (t < 2.15) { allDone = false; continue; }
+      if (a.role === 'player') {
+        a.pod.sleeper.visible = false;
+        a.phase = 'done';
+        continue;
+      }
+    }
+    if (a.phase === 'asleep') riseWakeCrew(a);
+    if (a.phase === 'walk') {
+      if (!stepWakeWalker(a, dt)) allDone = false;
+      else if (a.role === 'coffee' && !a.brewed) {
+        a.phase = 'coffee';
+        a.coffeeT = 0;
+        allDone = false;
+      } else plantWakeCrew(a);
+    } else if (a.phase === 'coffee') {
+      allDone = false;
+      a.coffeeT += dt;
+      if (a.armL) a.armL.rotation.x = 0.8;
+      if (a.armR) a.armR.rotation.x = 0.8;
+      if (coffeeSteam) coffeeSteam.visible = true;
+      puffCoffee(a.coffeeT);
+      if (a.coffeeT >= 2.2) {
+        a.brewed = true;
+        a.phase = 'walk';
+      }
+    }
+  }
+  const where = document.getElementById('wake-where');
+  if (where && !wakeTourSkipping) where.textContent = caption;
+  if (allDone) endWakeTour();
+}
+
+function beginCrewWake() {
+  wakeCrewOn = true;
+  wakeCrewT = 0;
+  if (!params.has('waketest') && !params.has('selftest')) {
+    try { hydraulic(); } catch (e) { /* thaw hiss is best-effort */ }
+  }
+}
+
+// Slow interior glide for WAKE UP. Times come from distance so the dolly
+// holds one speed. The first and last legs are slower. lookAt is the only
+// camera frame; the handoff copies that pose into yaw and pitch.
+const WAKE_SPEED = 1.85;
+const WAKE_PATH = [
+  { p: [10.95, 1.86, 0.12], look: [10.95, 1.70, 8.2], tag: 'BRIDGE', slow: 0.42 },
+  { p: [10.95, 1.70, 4.05], look: [10.95, 2.15, 9.0], tag: 'BRIDGE' },
+  { p: [8.15, 1.62, 0.55], look: [6.30, 1.50, -1.5], tag: 'BRIDGE' },
+  { p: [6.40, 1.52, -1.50], look: [1.20, 1.48, -1.5], tag: 'DECK C' },
+  { p: [1.40, 1.50, -1.50], look: [0.00, 1.46, 2.0], tag: 'DECK C' },
+  { p: [0.00, 1.48, -1.50], look: [0.00, 1.42, 6.0], tag: 'DECK C' },
+  { p: [0.00, 1.50, 3.40], look: [1.40, 1.10, 8.6], tag: 'MESS HALL' },
+  { p: [3.05, 1.52, 6.20], look: [0.60, 1.05, 8.7], tag: 'MESS HALL' },
+  { p: [3.05, 1.50, 12.40], look: [0.20, 1.20, 16.5], tag: 'MESS HALL' },
+  { p: [0.15, 1.50, 16.20], look: [0.00, 1.30, 20.0], tag: 'HYPERSLEEP' },
+  { p: [0.00, 1.52, 19.30], look: [0.00, 1.15, 23.8], tag: 'HYPERSLEEP' },
+  { p: [0.00, 1.54, 19.90], look: [3.20, 1.10, 22.4], tag: 'HYPERSLEEP' },
+  { p: [4.70, 1.55, 20.05], look: [0.40, 1.10, 23.8], tag: 'HYPERSLEEP' },
+  { p: [4.70, 1.56, 25.60], look: [0.00, 1.15, 23.8], tag: 'HYPERSLEEP' },
+  { p: [2.20, 1.58, 28.15], look: [0.00, 1.25, 23.8], tag: 'WAKE UP' },
+  { p: [0.00, EYE, 29.15], look: [0.00, 1.35, 23.8], tag: 'WAKE UP', slow: 0.48 }
+];
+
+function buildWakePath() {
+  const keys = [];
+  let t = 0;
+  for (let i = 0; i < WAKE_PATH.length; i++) {
+    const k = WAKE_PATH[i];
+    if (i > 0) {
+      const a = WAKE_PATH[i - 1].p;
+      const d = Math.hypot(k.p[0] - a[0], k.p[1] - a[1], k.p[2] - a[2]);
+      const slow = WAKE_PATH[i - 1].slow || k.slow || 1;
+      t += d / (WAKE_SPEED * slow);
+    }
+    keys.push({ t: t, x: k.p[0], y: k.p[1], z: k.p[2], lx: k.look[0], ly: k.look[1], lz: k.look[2], tag: k.tag });
+  }
+  return keys;
+}
+
+function wakePose(t) {
+  if (!wakeKeys) wakeKeys = buildWakePath();
+  const keys = wakeKeys;
+  const dur = keys[keys.length - 1].t;
+  const clamped = Math.max(0, Math.min(dur, t));
+  let i = 1;
+  while (i < keys.length - 1 && keys[i].t < clamped) i++;
+  const a = keys[i - 1];
+  const b = keys[i];
+  const u = (clamped - a.t) / Math.max(1e-4, b.t - a.t);
+  return {
+    x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u),
+    lx: lerp(a.lx, b.lx, u), ly: lerp(a.ly, b.ly, u), lz: lerp(a.lz, b.lz, u),
+    tag: a.tag
+  };
+}
+
+function placeWakeCamera(t) {
+  const pose = wakePose(t);
+  camera.position.set(pose.x, pose.y, pose.z);
+  camera.lookAt(pose.lx, pose.ly, pose.lz);
+  const where = document.getElementById('wake-where');
+  if (where) where.textContent = wakeTourSkipping ? 'WAKE UP' : pose.tag;
+}
+
+function beginWakeTour() {
+  if (!wakeKeys) wakeKeys = buildWakePath();
+  wakeTourOn = true;
+  wakeTourT = 0;
+  wakeTourSkipping = false;
+  wakeSkipT = 0;
+  wakeCrewOn = false;
+  wakeCrewT = 0;
+  parkWakeCrewAsleep();
+  state = 'waking';
+  player.pos.set(0, EYE, 29.15);
+  yaw = 0;
+  pitch = -0.05;
+  roll = 0;
+  const card = document.getElementById('wake-tour');
+  if (card) card.classList.add('show');
+  if (alertLoop) alertLoop.volume = 0.08;
+  if (flash) flash.intensity = 0.32;
+  placeWakeCamera(0);
+  camera.updateMatrixWorld();
+  if (!params.has('waketest') && !params.has('selftest')) {
+    try { hydraulic(); } catch (e) { /* door hiss is best-effort */ }
+  }
+  if (renderer) render();
+}
+
+function requestWakeSkip() {
+  if (!wakeTourOn || wakeTourSkipping) return;
+  if (!wakeKeys) wakeKeys = buildWakePath();
+  const dur = wakeKeys[wakeKeys.length - 1].t;
+  if (wakeTourT > dur - 0.45) {
+    endWakeTour();
+    return;
+  }
+  wakeTourSkipping = true;
+  wakeSkipT = 0;
+  wakeSkipFrom.copy(camera.position);
+  camera.getWorldDirection(wakeSkipDir);
+  const where = document.getElementById('wake-where');
+  if (where) where.textContent = 'WAKE UP';
+}
+
+function endWakeTour() {
+  if (!wakeTourOn) return;
+  wakeTourOn = false;
+  wakeTourSkipping = false;
+  finishWakeCrew();
   state = 'play';
+  player.pos.set(0, EYE, 29.15);
+  yaw = 0;
+  pitch = -0.05;
+  roll = 0;
+  if (bridgeDoorMesh) bridgeDoorMesh.position.y = 1.17;
+  if (messDoorMesh) messDoorMesh.position.y = 1.17;
+  if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09;
+  if (ashDoorMesh) ashDoorMesh.position.y = 1.17;
+  if (flash) flash.intensity = 2.5;
+  if (alertLoop) alertLoop.volume = 0.55;
+  const card = document.getElementById('wake-tour');
+  if (card) card.classList.remove('show');
+  applyCameraOrientation();
+  camera.position.copy(player.pos);
+  camera.updateMatrixWorld();
+  if (!params.has('waketest') && !params.has('selftest') && !params.has('endingtest')) {
+    const lock = canvas.requestPointerLock && canvas.requestPointerLock();
+    if (lock && lock.catch) lock.catch(() => {});
+  }
+}
+
+function updateWakeTour(dt) {
+  if (!wakeKeys) wakeKeys = buildWakePath();
+  const dur = wakeKeys[wakeKeys.length - 1].t;
+  const end = wakeKeys[wakeKeys.length - 1];
+  if (wakeTourSkipping) {
+    wakeSkipT += dt;
+    const u = smooth(wakeSkipT, 0, 0.55);
+    camera.position.set(
+      lerp(wakeSkipFrom.x, end.x, u),
+      lerp(wakeSkipFrom.y, end.y, u),
+      lerp(wakeSkipFrom.z, end.z, u)
+    );
+    wakeDirScratch.set(end.lx - end.x, end.ly - end.y, end.lz - end.z);
+    if (wakeDirScratch.lengthSq() < 1e-6) wakeDirScratch.set(0, 0, -1);
+    else wakeDirScratch.normalize();
+    wakeDirScratch.lerp(wakeSkipDir, 1 - u);
+    if (wakeDirScratch.lengthSq() < 1e-6) wakeDirScratch.set(0, 0, -1);
+    else wakeDirScratch.normalize();
+    camera.lookAt(
+      camera.position.x + wakeDirScratch.x,
+      camera.position.y + wakeDirScratch.y,
+      camera.position.z + wakeDirScratch.z
+    );
+    if (wakeSkipT >= 0.55) endWakeTour();
+    return;
+  }
+  if (wakeCrewOn) {
+    updateCrewWake(dt);
+    return;
+  }
+  wakeTourT += dt;
+  placeWakeCamera(Math.min(wakeTourT, dur));
+  if (wakeTourT >= dur) beginCrewWake();
+}
+
+function holdWakeDoors() {
+  if (!wakeTourOn) return;
+  if (bridgeDoorMesh) bridgeDoorMesh.position.y = 1.17 + 2.5;
+  if (messDoorMesh) messDoorMesh.position.y = 1.17 + 2.5;
+  if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09 + 2.55;
+  if (wakeCrewOn && ashDoorMesh) ashDoorMesh.position.y = 1.17 + 2.5;
+  if (flash) flash.intensity = 0.32;
+  if (alertLoop) alertLoop.volume = 0.08;
+}
+
+function startGame(opts) {
+  const skipTour = (opts && opts.skipTour) || params.has('selftest') || params.has('endingtest') || !!shot;
+  state = skipTour ? 'play' : 'waking';
   document.getElementById('menu').classList.add('hidden');
-  const lock = canvas.requestPointerLock && canvas.requestPointerLock();
-  if (lock && lock.catch) lock.catch(() => {});
+  if (skipTour && !params.has('selftest') && !params.has('endingtest') && !params.has('waketest')) {
+    const lock = canvas.requestPointerLock && canvas.requestPointerLock();
+    if (lock && lock.catch) lock.catch(() => {});
+  }
   try {
     audioCtx();
     startAlertLoop();
@@ -12843,6 +13716,7 @@ function startGame() {
     primeClip(fireBurningSnd);
     primeClip(lockerBreathingSnd);
   } catch (e) { /* audio priming is best-effort */ }
+  if (!skipTour) beginWakeTour();
 }
 
 function boot() {
@@ -12908,6 +13782,8 @@ function boot() {
   if (elev2Group) elev2Group.visible = false;
 
   if (params.has('selftest')) runSelfTest();
+  else if (params.has('endingtest')) runEndingTest();
+  else if (params.has('waketest')) runWakeTest();
   else applyShot();
 
   window.addEventListener('resize', resize);
@@ -12947,6 +13823,291 @@ function loop(now) {
   loop.last = now;
   step(dt);
   requestAnimationFrame(loop);
+}
+
+function runEndingTest() {
+  document.body.classList.add('selftest');
+  const results = [];
+  const assert = (cond, msg) => results.push((cond ? 'PASS ' : 'FAIL ') + msg);
+  try {
+    level5Active = true;
+    level3Active = true;
+    upperActive = true;
+    l5Step = 'hypersleep';
+    l5ShuttleOffsetX = 40;
+    if (narcissusGroup) narcissusGroup.position.x = l5ShuttleOffsetX;
+    player.pos.set(l5ShuttleOffsetX - 0.45, LEVEL3_Y + EYE, -86.6);
+    yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+    pitch = -0.15;
+    state = 'play';
+    const y0 = player.pos.y;
+    finishWin();
+    assert(state === 'won', 'entering hypersleep wins the game');
+    assert(document.getElementById('final-report').classList.contains('show'), 'hypersleep opens the final report');
+    for (let i = 0; i < 180; i++) update(1 / 60);
+    const look = new THREE.Vector3();
+    camera.getWorldDirection(look);
+    assert(camera.position.y < y0 - 0.35, 'hypersleep lowers the camera into the pod (' + camera.position.y.toFixed(2) + ' from ' + y0.toFixed(2) + ')');
+    assert(look.y > 0.45, 'hypersleep camera looks up through the lid (' + look.y.toFixed(2) + ')');
+    const lid = l5Carrier && l5Carrier.userData.lid;
+    assert(lid && lid.rotation.x < 0.04 && lid.position.y > 1.0, 'hypersleep lid closes and lifts over the camera');
+    assert(document.getElementById('report-log').textContent.indexOf('FINAL REPORT') !== -1, 'final report has started typing');
+    skipFinalReport();
+    const logText = document.getElementById('report-log').textContent;
+    assert(logText.indexOf('Signing off') !== -1, 'final report reaches the sign-off');
+    assert(logText.indexOf('Dallas') !== -1 && logText.indexOf('Jones') !== -1, 'final report names the crew and Jones');
+    assert(document.getElementById('final-report').classList.contains('signed-off'), 'skipping the report shows the ending card');
+    assert(document.getElementById('report-status').textContent.indexOf('06 WEEKS') !== -1, 'ending status shows the frontier ETA');
+    dismissFinalReport();
+    assert(!document.getElementById('final-report').classList.contains('show'), 'dismissing the report clears it');
+    assert(lid.rotation.x > 0.1, 'dismissing the report reopens the pod lid');
+    state = 'menu';
+  } catch (e) {
+    results.push('ERROR ' + (e && e.stack ? e.stack : e));
+  }
+  const ok = results.length > 0 && results.every((r) => r.startsWith('PASS'));
+  document.title = ok ? 'PASS' : 'FAIL';
+  document.getElementById('test-out').textContent = results.join('\n');
+}
+
+function runWakeTest() {
+  document.body.classList.add('selftest');
+  const results = [];
+  const assert = (cond, msg) => results.push((cond ? 'PASS ' : 'FAIL ') + msg);
+  const look = new THREE.Vector3();
+  try {
+    startGame({ skipTour: true });
+    assert(state === 'play' && !wakeTourOn, 'level jump skips the wake tour');
+    assert(messLambertGroup.visible && cryoPods.length === 6 && !cryoPods.some((p) => p.name === 'ASH') && cryoPods.every((p) => !p.sleeper.visible && p.lid.rotation.z > 0.4), 'level jump leaves six open pods and Ash has none');
+    state = 'menu';
+    startGame();
+    assert(state === 'waking' && wakeTourOn, 'wake up starts the glide');
+    assert(document.getElementById('wake-tour').classList.contains('show'), 'wake caption is up');
+    assert(camera.position.x > 9 && camera.position.z < 1, 'glide opens on the bridge (' + camera.position.x.toFixed(2) + ',' + camera.position.z.toFixed(2) + ')');
+    const kanePod = cryoPods.find((p) => p.name === 'KANE');
+    assert(cryoPods.length === 6 && !cryoPods.some((p) => p.name === 'ASH'), 'six pods, and Ash is not in one');
+    assert(kanePod && kanePod.sleeper.visible && kanePod.lid.rotation.z < 0.05, 'Kane starts sealed in his pod');
+    assert(messLambertGroup && !messLambertGroup.visible && messKaneSitGroup && !messKaneSitGroup.visible && messAshGroup && !messAshGroup.visible, 'mess crew are still in their pods');
+    assert(bridgeDallasSitGroup && !bridgeDallasSitGroup.visible, 'bridge crew are still asleep');
+    const origin = camera.position.clone();
+    let moved = 0;
+    let sawBridgeLook = false;
+    let sawHall = false;
+    let sawMess = false;
+    let sawCryoArc = false;
+    let doorUp = false;
+    let blocked = '';
+    const lidAt = {};
+    let kaneLie = null;
+    let kaneSit = 0;
+    let kaneTravel = 0;
+    let kaneFace = 1;
+    let kaneFaceN = 0;
+    let kanePrev = null;
+    let ashRose = null;
+    let ashFromLab = false;
+    let dallasOpen = null;
+    let ashDoorUp = false;
+    let ashTravel = 0;
+    let ashFace = 1;
+    let ashFaceN = 0;
+    let ashPrev = null;
+    const dur = wakeKeys[wakeKeys.length - 1].t;
+    function cryoPodHit(x, z) {
+      for (const pod of cryoPods) {
+        const local = pod.group.worldToLocal(new THREE.Vector3(x, 1.5, z));
+        if (Math.abs(local.x) < 0.62 && Math.abs(local.z) < 1.12) return true;
+      }
+      return false;
+    }
+    const savedLifts = [exitLift, bridgeDoorLift, messDoorLift, ashDoorLift];
+    exitLift = 1; bridgeDoorLift = 1; messDoorLift = 1; ashDoorLift = 1;
+    let pathBlocked = '';
+    for (const a of wakeActors) {
+      if (!a.path || !a.path.length) continue;
+      for (let i = 0; i < a.path.length && !pathBlocked; i++) {
+        const samples = [a.path[i]];
+        if (i > 0) {
+          const p = a.path[i - 1];
+          const q = a.path[i];
+          samples.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+          samples.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+          samples.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+        }
+        for (const s of samples) {
+          if (!inside(s[0], s[1])) { pathBlocked = a.name + ' @ ' + s[0].toFixed(2) + ',' + s[1].toFixed(2); break; }
+        }
+      }
+    }
+    exitLift = savedLifts[0]; bridgeDoorLift = savedLifts[1]; messDoorLift = savedLifts[2]; ashDoorLift = savedLifts[3];
+    assert(!pathBlocked, pathBlocked ? ('crew walk in open floor (' + pathBlocked + ')') : 'crew walk in open floor');
+    function bridgeVolume(x, y, z) {
+      if (x < 6.30 || x > 15.55 || z < -2.25 || z > 6.35 || y < 1.35 || y > 2.45) return false;
+      if (x < 7.05 && z > 0.05 && z < 5.75) return false;
+      if (x > 15.10 && z > 0.05 && z < 5.75) return false;
+      if (z > 6.40 && x > 7.15 && x < 14.75) return false;
+      if (y < 1.45 && x > 9.55 && x < 12.35 && z > 1.25 && z < 3.75) return false;
+      const chairs = [[10.95, 5.15], [8.4, 5.4], [13.5, 5.4], [9.15, 2.5], [12.75, 2.5], [10.95, 0.7]];
+      if (y < 1.55 && chairs.some((c) => Math.hypot(x - c[0], z - c[1]) < 0.45)) return false;
+      return true;
+    }
+    function wakeClear(x, y, z) {
+      if (y < 1.30 || y > 2.40) return 'height';
+      if (bridgeVolume(x, y, z)) return '';
+      if (z > 18 && Math.hypot(x, z - 23.8) < 1.15) return 'hub';
+      if (z > 18 && cryoPodHit(x, z)) return 'pod';
+      const savedE = exitLift;
+      const savedB = bridgeDoorLift;
+      const savedM = messDoorLift;
+      exitLift = 1;
+      bridgeDoorLift = 1;
+      messDoorLift = 1;
+      const walk = inside(x, z);
+      exitLift = savedE;
+      bridgeDoorLift = savedB;
+      messDoorLift = savedM;
+      if (walk) return '';
+      if (z > 17.8 && z < 29.4 && Math.abs(x) < 5.7 && Math.abs(x) + Math.abs(z - 23.57) < 9.3 && !cryoPodHit(x, z) && Math.hypot(x, z - 23.8) > 1.15 && x > -4.3) return '';
+      const inBridge = x > 6.25 && x < 15.55 && z > -2.30 && z < 6.40;
+      const inMess = Math.abs(x) < 4.55 && z > 0.35 && z < 16.95;
+      const overTable = inBridge && y >= 1.55 && x > 9.50 && x < 12.40 && z > 1.05 && z < 3.95;
+      const chairs = [[10.95, 5.15], [8.4, 5.4], [13.5, 5.4], [9.15, 2.5], [12.75, 2.5], [10.95, 0.7]];
+      const overChair = inBridge && y >= 1.60 && chairs.some((c) => Math.hypot(x - c[0], z - c[1]) < 0.78);
+      const overMess = inMess && y >= 1.40 && Math.abs(x) < 1.90 && z > 7.45 && z < 9.85;
+      if (overTable || overChair || overMess) return '';
+      return 'blocked';
+    }
+    for (let t = 0; t <= dur; t += 0.025) {
+      const p = wakePose(t);
+      const why = wakeClear(p.x, p.y, p.z);
+      if (why && !blocked) blocked = why + ' @ ' + p.x.toFixed(2) + ',' + p.y.toFixed(2) + ',' + p.z.toFixed(2) + ' t=' + t.toFixed(2);
+    }
+    assert(!blocked, blocked ? ('camera stays in open ship volume (' + blocked + ')') : 'camera stays in open ship volume');
+    const steps = Math.ceil((dur + 48) * 20) + 8;
+    for (let i = 0; i < steps && (wakeTourOn || i < 2); i++) {
+      update(1 / 20);
+      moved = Math.max(moved, camera.position.distanceTo(origin));
+      camera.getWorldDirection(look);
+      if (camera.position.x > 9 && camera.position.z > -0.2 && camera.position.z < 3.2 && look.z > 0.5) sawBridgeLook = true;
+      if (camera.position.x > 1.8 && camera.position.x < 5.8 && camera.position.z < -1.05 && camera.position.z > -1.95) sawHall = true;
+      if (camera.position.x > 2.4 && camera.position.z > 7 && camera.position.z < 12) sawMess = true;
+      if (camera.position.x > 3.2 && camera.position.z > 23 && camera.position.z < 26.2) sawCryoArc = true;
+      if (exitDoorMesh && exitDoorMesh.position.y > 3 && bridgeDoorMesh && bridgeDoorMesh.position.y > 3 && messDoorMesh && messDoorMesh.position.y > 3) doorUp = true;
+      if (wakeCrewOn) {
+        if (ashDoorMesh && ashDoorMesh.position.y > 3) ashDoorUp = true;
+        for (const a of wakeActors) {
+          if (a.pod && a.pod.lidU >= 0.5 && lidAt[a.name] == null) lidAt[a.name] = wakeCrewT;
+          if (a.name === 'DALLAS' && a.pod && a.pod.lidU > 0.02 && dallasOpen == null) dallasOpen = wakeCrewT;
+          if (a.name === 'ASH' && a.grp && a.grp.visible && ashRose == null) {
+            ashRose = wakeCrewT;
+            ashFromLab = Math.hypot(a.grp.position.x + 9.21, a.grp.position.z + 2.20) < 0.45;
+          }
+        }
+        const kane = wakeActors.find((a) => a.name === 'KANE');
+        if (kane && kane.pod && kane.pod.head) {
+          const hp = new THREE.Vector3();
+          kane.pod.head.getWorldPosition(hp);
+          if (kane.pod.torso.rotation.x < 0.08) kaneLie = hp.y;
+          if (kane.pod.torso.rotation.x > 1.0) kaneSit = Math.max(kaneSit, hp.y);
+        }
+        if (kane && kane.phase === 'walk' && kane.grp && kane.grp.visible && kane.nose && kane.head) {
+          if (kanePrev) {
+            const delta = new THREE.Vector3().subVectors(kane.grp.position, kanePrev);
+            delta.y = 0;
+            if (delta.length() > 0.03) {
+              kaneTravel += delta.length();
+              const nose = new THREE.Vector3();
+              const head = new THREE.Vector3();
+              kane.nose.getWorldPosition(nose);
+              kane.head.getWorldPosition(head);
+              const front = nose.sub(head);
+              front.y = 0;
+              if (front.length() > 0.01) {
+                kaneFace = Math.min(kaneFace, front.normalize().dot(delta.normalize()));
+                kaneFaceN++;
+              }
+            }
+          }
+          kanePrev = kane.grp.position.clone();
+        }
+        const ash = wakeActors.find((a) => a.name === 'ASH');
+        if (ash && ash.phase === 'walk' && ash.grp && ash.grp.visible && ash.nose && ash.head) {
+          if (ashPrev) {
+            const delta = new THREE.Vector3().subVectors(ash.grp.position, ashPrev);
+            delta.y = 0;
+            if (delta.length() > 0.03) {
+              ashTravel += delta.length();
+              const nose = new THREE.Vector3();
+              const head = new THREE.Vector3();
+              ash.nose.getWorldPosition(nose);
+              ash.head.getWorldPosition(head);
+              const front = nose.sub(head);
+              front.y = 0;
+              if (front.length() > 0.01) {
+                ashFace = Math.min(ashFace, front.normalize().dot(delta.normalize()));
+                ashFaceN++;
+              }
+            }
+          }
+          ashPrev = ash.grp.position.clone();
+        }
+      }
+      if (!wakeTourOn) break;
+    }
+    assert(moved > 8, 'glide actually travels (' + moved.toFixed(1) + 'm)');
+    assert(sawBridgeLook, 'bridge shot looks toward the windows');
+    assert(sawHall, 'glide passes the bridge hallway');
+    assert(sawMess, 'glide passes the mess hall');
+    assert(sawCryoArc, 'glide circles the hypersleep pods');
+    assert(doorUp, 'bulkhead doors lift out of the shot');
+    assert(!wakeTourOn && state === 'play', 'glide hands control back');
+    update(1 / 20);
+    camera.getWorldDirection(look);
+    const endX = camera.position.x;
+    const endY = camera.position.y;
+    const endZ = camera.position.z;
+    assert(Math.hypot(endX, endY - EYE, endZ - 29.15) < 0.08, 'handoff is the hypersleep eyes (' + endX.toFixed(2) + ',' + endY.toFixed(2) + ',' + endZ.toFixed(2) + ')');
+    assert(look.z < -0.95 && Math.abs(look.x) < 0.08 && look.y < -0.02 && look.y > -0.12, 'handoff looks down the bay toward Mother (' + look.x.toFixed(2) + ',' + look.y.toFixed(2) + ',' + look.z.toFixed(2) + ')');
+    assert(exitDoorMesh.position.y < 1.4 && bridgeDoorMesh.position.y < 1.4 && messDoorMesh.position.y < 1.4 && ashDoorMesh.position.y < 1.4, 'doors close again when the tour ends');
+    assert(flash.intensity > 2, 'flashlight returns for play');
+    assert(!document.getElementById('wake-tour').classList.contains('show'), 'wake caption hides when play starts');
+    assert(Math.hypot(player.pos.x, player.pos.y - EYE, player.pos.z - 29.15) < 0.02, 'player is still standing in the bay');
+    assert(lidAt.KANE < lidAt.LAMBERT && lidAt.LAMBERT < lidAt.DALLAS, 'Kane, then Lambert, then Dallas (' + (lidAt.KANE || 0).toFixed(1) + 's / ' + (lidAt.LAMBERT || 0).toFixed(1) + 's / ' + (lidAt.DALLAS || 0).toFixed(1) + 's)');
+    assert(lidAt.ASH == null && ashFromLab && ashRose != null && dallasOpen != null && Math.abs(ashRose - dallasOpen) < 0.3, 'Ash leaves the science lab with Dallas, no pod (' + (ashRose == null ? 'na' : ashRose.toFixed(1)) + 's / ' + (dallasOpen == null ? 'na' : dallasOpen.toFixed(1)) + 's)');
+    assert(lidAt.DALLAS < lidAt.RIPLEY && lidAt.RIPLEY < lidAt.PARKER && lidAt.PARKER < lidAt.BRETT, 'then Ripley, Parker, Brett');
+    assert(ashDoorUp, 'science lab door lifts when Ash leaves');
+    assert(ashTravel > 12, 'Ash walks from the lab to the mess (' + ashTravel.toFixed(1) + 'm)');
+    assert(ashFaceN > 4 && ashFace > 0.8, 'Ash faces the way he walks (' + ashFace.toFixed(2) + ')');
+    assert(Math.hypot(messAshGroup.position.x - 1.95, messAshGroup.position.z - 8.65) < 0.25, 'Ash sits at the table');
+    assert(kaneSit > (kaneLie == null ? 99 : kaneLie) + 0.25, 'Kane sits up in the pod (' + (kaneLie == null ? 'na' : kaneLie.toFixed(2)) + ' to ' + kaneSit.toFixed(2) + ')');
+    assert(kaneTravel > 8, 'Kane walks out to the coffee (' + kaneTravel.toFixed(1) + 'm)');
+    assert(kaneFaceN > 4 && kaneFace > 0.8, 'Kane faces the way he walks (' + kaneFace.toFixed(2) + ')');
+    assert(messKaneSitGroup.visible && !wakeKaneWalker.grp.visible && Math.hypot(messKaneSitGroup.position.x - 0.8, messKaneSitGroup.position.z - 7.6) < 0.25, 'Kane sits at the table after the coffee');
+    assert(messLambertGroup.visible && messDallasGroup.visible && messAshGroup.visible && messParkerGroup.visible && messBrettGroup.visible, 'the rest of the crew sits down in the mess');
+    assert(cryoPods.every((p) => !p.sleeper.visible && p.lid.rotation.z > 0.5), 'every pod is open and empty');
+    assert(bridgeDallasSitGroup.visible && ashAliveGroup.visible, 'ship stations are crewed again after the thaw');
+    state = 'menu';
+    startGame();
+    for (let i = 0; i < 8; i++) update(1 / 20);
+    const skipFrom = camera.position.clone();
+    requestWakeSkip();
+    update(1 / 20);
+    const skipMid = camera.position.clone();
+    assert(skipMid.distanceTo(skipFrom) > 0.02 && skipMid.distanceTo(skipFrom) < 3 && skipMid.x > 6, 'skip eases off the bridge (' + skipMid.x.toFixed(2) + ',' + skipMid.z.toFixed(2) + ')');
+    for (let i = 0; i < 24 && wakeTourOn; i++) update(1 / 20);
+    update(1 / 20);
+    camera.getWorldDirection(look);
+    assert(!wakeTourOn && state === 'play', 'E skips the glide');
+    assert(Math.hypot(camera.position.x, camera.position.y - EYE, camera.position.z - 29.15) < 0.08, 'skip lands in the hypersleep bay');
+    assert(look.z < -0.9, 'skip faces Mother');
+    assert(messLambertGroup.visible && messKaneSitGroup.visible && cryoPods.every((p) => !p.sleeper.visible && p.lid.rotation.z > 0.5), 'skip seats the crew and opens the pods');
+    state = 'menu';
+  } catch (e) {
+    results.push('ERROR ' + (e && e.stack ? e.stack : e));
+  }
+  const ok = results.length > 0 && results.every((r) => r.startsWith('PASS'));
+  document.title = ok ? 'PASS' : 'FAIL';
+  document.getElementById('test-out').textContent = results.join('\n');
 }
 
 function runSelfTest() {
@@ -13363,7 +14524,20 @@ function runSelfTest() {
     assert(!l5Alien.root.visible && l5Step === 'hypersleep', 'engines fry stowaway and return player inside pod for hypersleep');
     finishWin();
     assert(state === 'won', 'entering hypersleep wins the game');
+    assert(document.getElementById('final-report').classList.contains('show'), 'hypersleep opens the final report');
+    const podEyeY = camera.position.y;
+    for (let i = 0; i < 180; i++) update(1 / 60);
+    const podLook = new THREE.Vector3();
+    camera.getWorldDirection(podLook);
+    assert(camera.position.y < podEyeY - 0.35, 'hypersleep lowers the camera into the pod');
+    assert(podLook.y > 0.45, 'hypersleep camera looks up through the lid (' + podLook.y.toFixed(2) + ')');
+    const podLid = l5Carrier && l5Carrier.userData.lid;
+    assert(podLid && podLid.rotation.x < 0.04, 'hypersleep lid closes over the pod');
+    skipFinalReport();
+    assert(document.getElementById('report-log').textContent.indexOf('Signing off') !== -1, 'final report reaches the sign-off');
+    assert(document.getElementById('final-report').classList.contains('signed-off'), 'skipping the report shows the ending card');
     finishDeath();
+    assert(!document.getElementById('final-report').classList.contains('show'), 'death screen clears the final report');
     assert(document.getElementById('end-lvl-btn').textContent === 'RESTART POD ESCAPE', 'death on level 5 offers restart pod escape');
     restartLevel();
     assert(state === 'play' && level5Active && l5Step === 'bay' && player.pos.x > -3.5, 'restartLevel resumes pod escape');
@@ -13382,7 +14556,7 @@ function runSelfTest() {
 }
 
 function startLevel1Maint() {
-  startGame();
+  startGame({ skipTour: true });
   score = NEED_SCORE;
   exitTarget = 1;
   exitLift = 1;
@@ -13399,7 +14573,7 @@ function startLevel1Maint() {
 }
 
 function startLevel2() {
-  startGame();
+  startGame({ skipTour: true });
   if (level1Group) level1Group.visible = false;
   if (level2Group) level2Group.visible = true;
   if (elev2Group) elev2Group.visible = true;
@@ -13496,7 +14670,7 @@ function startLevel2() {
 }
 
 function startLevel3() {
-  startGame();
+  startGame({ skipTour: true });
   if (level1Group) level1Group.visible = false;
   if (level2Group) level2Group.visible = false;
   if (elevGroup) elevGroup.visible = false;
@@ -13517,7 +14691,7 @@ function startLevel3() {
 
 function startLevel4() {
   ashInterrogated = false;
-  startGame();
+  startGame({ skipTour: true });
   if (level1Group) level1Group.visible = false;
   if (level2Group) level2Group.visible = false;
   if (elevGroup) elevGroup.visible = false;
@@ -13542,7 +14716,7 @@ function startLevel4() {
 }
 
 function startLevel5() {
-  startGame();
+  startGame({ skipTour: true });
   if (level1Group) level1Group.visible = false;
   if (level2Group) level2Group.visible = false;
   if (elevGroup) elevGroup.visible = false;
@@ -13590,6 +14764,13 @@ if (playL4Btn) playL4Btn.addEventListener('click', startLevel4);
 const playPodBtn = document.getElementById('play-pod');
 if (playPodBtn) playPodBtn.addEventListener('click', startLevel5);
 document.getElementById('end-btn').addEventListener('click', () => location.reload());
+const reportAgainBtn = document.getElementById('report-again');
+if (reportAgainBtn) reportAgainBtn.addEventListener('click', () => location.reload());
+const finalReportEl = document.getElementById('final-report');
+if (finalReportEl) finalReportEl.addEventListener('click', (e) => {
+  if (e.target.closest('#report-again')) return;
+  if (finalReportOn && !finalReportSigned) skipFinalReport();
+});
 const endLvlBtn = document.getElementById('end-lvl-btn');
 function formatSurvTime(sec) {
   const m = Math.floor(sec / 60);
@@ -14653,6 +15834,16 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (finalReportOn && !finalReportSigned && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Escape')) {
+    e.preventDefault();
+    skipFinalReport();
+    return;
+  }
+  if (wakeTourOn && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Escape')) {
+    e.preventDefault();
+    requestWakeSkip();
+    return;
+  }
   if (e.code === 'Enter' && state === 'menu') startGame();
   if (e.code === 'KeyF' && hasHarpoon && level5Active) fireHarpoon();
   if (cryoLogOpen && (e.code === 'KeyE' || e.code === 'Escape' || e.code === 'Space')) {
@@ -14680,6 +15871,7 @@ window.addEventListener('mousemove', (e) => {
 });
 canvas.addEventListener('mousedown', (e) => {
   if (state === 'menu') return;
+  if (state === 'waking') { requestWakeSkip(); return; }
   if (e.button === 2) { rightMouseDown = true; if (hasHarpoon && level5Active) fireHarpoon(); return; }
   if (e.button === 0 && canFlee()) { tryFlee(); return; }
   if (!pointerLocked()) {
