@@ -48,6 +48,4 @@ Serve locally with any static HTTP server:
 
 ```bash
 
-<img width="1056" height="661" alt="Screenshot 2026-12-09 at 11 50 45 PM" src="https://github.com/user-attachments/assets/424e7a9c-a1ef-4c5c-b3cc-140c3e64edd4" />
-
 python3 -m http.server 8000
