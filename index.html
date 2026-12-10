@@ -333,6 +333,69 @@
     0% { opacity: 0.78; } 10% { opacity: 0.15; } 16% { opacity: 0.85; }
     24% { opacity: 0.4; } 100% { opacity: 0.78; }
   }
+  #security-tuner {
+    position: fixed; inset: 0; z-index: 15; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(2px);
+  }
+  #security-tuner.show { display: flex; }
+  .tuner-device {
+    width: min(420px, calc(100% - 28px));
+    background: linear-gradient(170deg, #272d34 0%, #15191e 100%);
+    border: 3px solid #4d5864; border-radius: 14px; padding: 18px 20px 16px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.92), inset 0 1px 0 rgba(255,255,255,0.12);
+    font-family: ui-monospace, monospace; color: #b8ffd2;
+  }
+  .tuner-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; letter-spacing: 0.16em; color: #ffb15a; font-weight: 700;
+    margin-bottom: 12px;
+  }
+  .tuner-screen {
+    background: radial-gradient(ellipse at center, #082416 0%, #020c07 100%);
+    border: 2px solid #2b6e49; border-radius: 8px; padding: 14px 12px;
+    box-shadow: inset 0 0 24px rgba(0,0,0,0.85);
+  }
+  .tuner-label {
+    font-size: 10px; letter-spacing: 0.2em; color: #6ec992; text-align: center;
+    margin-bottom: 8px;
+  }
+  .tuner-code {
+    display: flex; justify-content: center; gap: 14px; margin-bottom: 14px;
+    padding-bottom: 12px; border-bottom: 1px solid rgba(57, 255, 136, 0.28);
+  }
+  .tuner-slot {
+    width: 58px; height: 58px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; border: 2px solid rgba(110, 201, 146, 0.35);
+    background: rgba(4, 18, 10, 0.85); color: #7dffa8;
+    transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+  }
+  .tuner-slot.active {
+    border-color: #ffd26a; color: #ffd26a;
+    box-shadow: 0 0 14px rgba(255, 210, 106, 0.4);
+  }
+  .tuner-slot.locked {
+    border-color: #39ff88; background: rgba(57, 255, 136, 0.18);
+    color: #ffffff; box-shadow: 0 0 14px rgba(57, 255, 136, 0.45);
+  }
+  .tuner-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .tuner-cell {
+    height: 52px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; border: 1px solid rgba(110, 201, 146, 0.28);
+    background: rgba(5, 20, 12, 0.8); color: #5aa378;
+  }
+  .tuner-cell.cursor {
+    border: 2px solid #39ff88; background: rgba(57, 255, 136, 0.22);
+    color: #e6fff0; box-shadow: 0 0 16px rgba(57, 255, 136, 0.55);
+  }
+  .tuner-foot {
+    margin-top: 12px; text-align: center; font-size: 11px;
+    letter-spacing: 0.18em; color: #9fc7ae;
+  }
 </style>
 </head>
 <body>
@@ -417,6 +480,18 @@
       </div>
     </div>
     <div class="id-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
+  </div>
+</div>
+<div id="security-tuner" aria-hidden="true">
+  <div class="tuner-device">
+    <div class="tuner-head"><span>SEEGSON ACCESS TUNER</span><span>STAIRWELL LOCK</span></div>
+    <div class="tuner-screen">
+      <div class="tuner-label">CALL BACK CODE</div>
+      <div id="tuner-code" class="tuner-code"></div>
+      <div class="tuner-label">MATCHING FREQUENCY</div>
+      <div id="tuner-grid" class="tuner-grid"></div>
+    </div>
+    <div class="tuner-foot">PRESS <b>F</b> TO SELECT SYMBOL · <b>ESC</b> TO ABORT</div>
   </div>
 </div>
 <div id="final-report" aria-hidden="true">
