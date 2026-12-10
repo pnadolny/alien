@@ -342,6 +342,23 @@ let cryoLogOpen = false;
 let cryoCrtStandbyTex = null;
 let cryoCrtLogTex = null;
 const cryoCrtMats = [];
+let lvState = 'locked'; // 'locked' | 'unlocked' | 'in_airlock' | 'suited' | 'cycling' | 'eva_walk' | 'egg_scene' | 'return_walk' | 'quarantine' | 'done'
+let lvT = 0;
+let lvSuited = false;
+let lvEvaDone = false;
+let lvInnerDoorOpen = false, lvInnerDoorLift = 0, lvInnerDoorMesh = null;
+let lvOuterDoorOpen = false, lvOuterDoorLift = 0, lvOuterDoorMesh = null;
+let lvRampOpen = 0, lvRampGroup = null;
+let lvStrobeLight = null;
+let lvDallas = null, lvKane = null, lvLambert = null, lvAsh = null;
+let lvHeroEgg = null, lvEggPetals = [], lvEggGlow = null;
+let lvFacehugger = null, lvFhLegs = [];
+const lvDust = [];
+function lvGroundY(x, z) {
+  if (x <= 12.2) return 0;
+  if (x < 16.5) return -1.2 * ((x - 12.2) / 4.3);
+  return -1.2;
+}
 let kaneGroup = null;
 let messTableBlood = null;
 let messTableBlood2 = null;
@@ -1024,7 +1041,7 @@ function inside(x, z) {
     if (x < -UPPER_HALF_W + R || x > 1.5 - R) return false;
     return true;
   }
-  if ((!bridgeVisited || !ashVisited || !cargoDoorOpen) && z < AIR_END + R + 0.08) return false;
+  if ((!bridgeVisited || !ashVisited || !ashInterrogated || !cargoDoorOpen) && z < AIR_END + R + 0.08) return false;
   if ((parkerChaseState === 'chasing' || lambertChaseState === 'running') && z < AIR_END + R) return false;
   if (z < AIR_END - R) {
     if (baySealed && z > AIR_END - R - 0.14) return false;
@@ -1034,6 +1051,15 @@ function inside(x, z) {
       if (x > ob.x0 - R && x < ob.x1 + R && z > ob.z0 - R && z < ob.z1 + R) return false;
     }
     if (!inPowerLoader && loaderObstacle && x > loaderObstacle.x0 - R && x < loaderObstacle.x1 + R && z > loaderObstacle.z0 - R && z < loaderObstacle.z1 + R) return false;
+    return true;
+  }
+  if (x > 6.2 - R && z >= 15.5 && z <= 32.5) {
+    if (x <= 6.36 + R) return lvInnerDoorLift > 0.85 && z >= 22.9 + R && z <= 24.7 - R;
+    if (x <= 12.2 - R) return z >= 21.2 + R && z <= 26.4 - R;
+    if (x <= 16.5) return lvOuterDoorLift > 0.85 && lvRampOpen > 0.85 && z >= 22.8 + R && z <= 24.8 - R;
+    if (x > 40.0 - R || z < 15.5 + R || z > 32.5 - R) return false;
+    if (Math.hypot(x - 18.0, z - 17.5) < 1.35 + R) return false;
+    if (Math.hypot(x - 34.5, z - 23.8) < 0.75 + R) return false;
     return true;
   }
   if (z > Z_BACK - R) {
@@ -2211,6 +2237,7 @@ function buildHall() {
   addObj(messSign);
 
   buildCryoBay();
+  buildLv426();
   buildMessHall(0);
   buildExit();
   buildBridge(0);
@@ -2260,7 +2287,9 @@ function buildCryoBay() {
   box(bayW, 0.14, len, 0, bayH + 0.07, midZ, cryoCeil, false);
   box(bayW, bayH, 0.16, 0, bayH / 2, z1 + 0.08, cryoWall, false);
   box(0.16, bayH, len, -bayW / 2 - 0.08, bayH / 2, midZ, cryoWall, false);
-  box(0.16, bayH, len, bayW / 2 + 0.08, bayH / 2, midZ, cryoWall, false);
+  box(0.16, bayH, 5.56, bayW / 2 + 0.08, bayH / 2, 20.12, cryoWall, false);
+  box(0.16, bayH, 5.10, bayW / 2 + 0.08, bayH / 2, 27.25, cryoWall, false);
+  box(0.16, bayH - 2.34, 1.8, bayW / 2 + 0.08, 2.34 + (bayH - 2.34) / 2, 23.8, cryoWall, false);
   const sideWing = (bayW - HALL_HALF_W * 2) / 2;
   box(sideWing, bayH, 0.16, -(HALL_HALF_W + sideWing / 2), bayH / 2, z0 - 0.04, cryoWall, false);
   box(sideWing, bayH, 0.16, (HALL_HALF_W + sideWing / 2), bayH / 2, z0 - 0.04, cryoWall, false);
@@ -2285,7 +2314,7 @@ function buildCryoBay() {
   // Bulkhead posters
   addFramedPoster(-2.35, 2.05, z0 + 0.06, 0, 'HYPERSLEEP CHAMBER', 'USCSS NOSTROMO // DECK C', '#4ef0ff');
   addFramedPoster(2.35, 2.05, z0 + 0.06, 0, 'DECONTAMINATION', 'SHOWER BEFORE STASIS', '#7dffa8');
-  addFramedPoster(6.14, 2.05, 23.8, -Math.PI / 2, 'WEYLAND-YUTANI', 'STASIS PROTOCOL 109-A', '#e6b15a');
+  addFramedPoster(6.14, 2.05, 26.2, -Math.PI / 2, 'WEYLAND-YUTANI', 'STASIS PROTOCOL 109-A', '#e6b15a');
 
   // Central cylindrical MU-TH-UR (Mother) computer console hub at (0, 0, 23.8)
   const hubX = 0, hubZ = 23.8;
@@ -3291,23 +3320,23 @@ function buildBridge(y0) {
   brStarGeo.setAttribute('position', new THREE.BufferAttribute(brStarPos, 3));
   addObj(new THREE.Points(brStarGeo, new THREE.PointsMaterial({ color: 0xe6f6ff, size: 0.3, sizeAttenuation: true })));
   const calpamos = new THREE.Mesh(
-    new THREE.SphereGeometry(5.5, 24, 18),
+    new THREE.SphereGeometry(8.5, 24, 18),
     new THREE.MeshStandardMaterial({ color: 0x8c6848, emissive: 0x26160c, emissiveIntensity: 0.7, roughness: 0.75 })
   );
-  calpamos.position.set(18, y0 + 4.5, 34);
+  calpamos.position.set(24, y0 + 8.5, 58);
   addObj(calpamos);
   const calpRing = new THREE.Mesh(
-    new THREE.RingGeometry(7.2, 10.2, 36),
+    new THREE.RingGeometry(11.0, 15.5, 36),
     new THREE.MeshStandardMaterial({ color: 0xd4b28a, emissive: 0x3a2a18, emissiveIntensity: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
   );
   calpRing.position.copy(calpamos.position);
   calpRing.rotation.set(1.2, 0.3, 0.25);
   addObj(calpRing);
   const lv426 = new THREE.Mesh(
-    new THREE.SphereGeometry(1.1, 16, 12),
+    new THREE.SphereGeometry(1.8, 16, 12),
     new THREE.MeshStandardMaterial({ color: 0x5c6670, emissive: 0x182028, emissiveIntensity: 0.6, roughness: 0.85 })
   );
-  lv426.position.set(10.5, y0 + 2.2, 24);
+  lv426.position.set(10.5, y0 + 4.5, 48);
   addObj(lv426);
 
   // Moody industrial bridge lighting
@@ -3747,6 +3776,379 @@ function buildBridge(y0) {
   bridgeBaby.position.set(10.95, y0 + 4.1, 2.5);
   bridgeBaby.visible = false;
   addObj(bridgeBaby);
+}
+
+function buildLv426() {
+  const airWall = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.65, metalness: 0.35 });
+  const airDark = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.55, metalness: 0.5 });
+  const airFloor = new THREE.MeshStandardMaterial({ color: 0x2a2f34, roughness: 0.72, metalness: 0.38 });
+  const hazardMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.5, metalness: 0.2 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x454e56, roughness: 0.42, metalness: 0.65 });
+
+  // MAIN AIRLOCK sign on east wall of Hypersleep Bay
+  const airSignTex = makeCanvas(256, 64, (g, w, h) => {
+    g.fillStyle = '#120a04';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a';
+    g.lineWidth = 4;
+    g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#ffd69a';
+    g.font = '700 32px ui-monospace, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('MAIN AIRLOCK', w / 2, h / 2);
+  });
+  const airSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: airSignTex, emissiveIntensity: 1.3 })
+  );
+  airSign.position.set(6.18, 2.58, 23.8);
+  airSign.rotation.y = -Math.PI / 2;
+  addObj(airSign);
+
+  // Inner Airlock Door (between Hypersleep x=6.2 and Airlock x=6.36)
+  lvInnerDoorMesh = box(0.12, 2.34, 1.8, 6.28, 1.17, 23.8, doorMat, true);
+  lvInnerDoorMesh.userData.kind = 'lvInnerDoor';
+  interactables.push(lvInnerDoorMesh);
+  dressNostromoDoor(lvInnerDoorMesh, 1.8, 2.34, 0.12, { axis: 'x', icons: ['hazard', 'pressurized', 'airlock'], led: 'amber' });
+
+  // Main Airlock Chamber (x in [6.36, 12.2], z in [21.2, 26.4], h = 3.2)
+  const axMid = 9.28, axLen = 5.84, azMid = 23.8, azLen = 5.2, aH = 3.2;
+  box(axLen, 0.2, azLen, axMid, -0.1, azMid, airFloor, false);
+  box(axLen, 0.16, azLen, axMid, aH + 0.08, azMid, airDark, false);
+  box(axLen, aH, 0.16, axMid, aH / 2, 21.12, airWall, false);
+  box(axLen, aH, 0.16, axMid, aH / 2, 26.48, airWall, false);
+  // East bulkhead with outer hatchway cutout (z in [22.8, 24.8], y in [0, 2.4])
+  box(0.18, aH, 1.6, 12.28, aH / 2, 22.0, airWall, false);
+  box(0.18, aH, 1.6, 12.28, aH / 2, 25.6, airWall, false);
+  box(0.18, aH - 2.4, 2.0, 12.28, 2.4 + (aH - 2.4) / 2, 23.8, airWall, false);
+  // Hazard floor trim
+  box(0.14, 0.02, 1.8, 6.45, 0.01, 23.8, hazardMat, false);
+  box(0.14, 0.02, 2.0, 12.12, 0.01, 23.8, hazardMat, false);
+
+  const airLight = new THREE.PointLight(0xdce8f2, 1.45, 11, 1.5);
+  airLight.position.set(9.2, 2.9, 23.8);
+  addObj(airLight);
+  lvStrobeLight = new THREE.PointLight(0xff8822, 0, 10, 1.6);
+  lvStrobeLight.position.set(11.8, 2.85, 23.8);
+  addObj(lvStrobeLight);
+
+  // Suit Racks along North Wall (interactive spare Weyland-Yutani pressure suit at x=7.8, z=25.95)
+  const suitRackMat = new THREE.MeshStandardMaterial({ color: 0x525a62, metalness: 0.6, roughness: 0.4 });
+  const spareSuitMat = new THREE.MeshStandardMaterial({ color: 0x9aa298, roughness: 0.72, metalness: 0.12 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x88d4ff, roughness: 0.15, metalness: 0.55, transparent: true, opacity: 0.72 });
+  for (const sx of [7.8, 9.0, 10.2]) {
+    box(0.88, 2.25, 0.45, sx, 1.125, 26.18, airDark, false);
+    box(0.76, 0.05, 0.36, sx, 1.95, 26.12, suitRackMat, false);
+  }
+  const spareSuitGrp = new THREE.Group();
+  spareSuitGrp.position.set(7.8, 0, 26.05);
+  spareSuitGrp.add(capsuleMesh(v3(-0.1, 0.88, 0), v3(-0.1, 0.12, 0), 0.09, spareSuitMat));
+  spareSuitGrp.add(capsuleMesh(v3(0.1, 0.88, 0), v3(0.1, 0.12, 0), 0.09, spareSuitMat));
+  const sTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.24), spareSuitMat);
+  sTorso.position.set(0, 1.25, 0);
+  spareSuitGrp.add(sTorso);
+  const sHelm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), spareSuitMat);
+  sHelm.position.set(0, 1.72, 0);
+  spareSuitGrp.add(sHelm);
+  const sVisor = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI, 0, Math.PI), visorMat);
+  sVisor.position.set(0, 1.72, -0.04);
+  sVisor.rotation.y = Math.PI;
+  spareSuitGrp.add(sVisor);
+  addObj(spareSuitGrp);
+
+  const suitHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.65), new THREE.MeshBasicMaterial({ visible: false }));
+  suitHit.position.set(7.8, 1.1, 26.05);
+  suitHit.layers.set(1);
+  suitHit.userData.kind = 'lvSuitRack';
+  addObj(suitHit);
+  interactables.push(suitHit);
+
+  // Airlock Control Console (x=11.35, z=25.4)
+  box(0.75, 1.05, 0.55, 11.35, 0.525, 25.45, airDark, false);
+  const conTex = makeCanvas(192, 128, (g, w, h) => {
+    g.fillStyle = '#07141a';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4ef0ff';
+    g.lineWidth = 3;
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = '#4ef0ff';
+    g.font = '700 18px ui-monospace, monospace';
+    g.fillText('AIRLOCK CTRL', 16, 36);
+    g.fillStyle = '#ff9a3a';
+    g.font = '600 14px ui-monospace, monospace';
+    g.fillText('LV-426 EXT', 16, 66);
+    g.fillText('[E] CYCLE', 16, 94);
+  });
+  const conScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.55, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: conTex, emissiveIntensity: 1.15 })
+  );
+  conScreen.position.set(11.35, 1.24, 25.35);
+  conScreen.rotation.x = -0.35;
+  conScreen.rotation.y = -Math.PI;
+  addObj(conScreen);
+  const conHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.8), new THREE.MeshBasicMaterial({ visible: false }));
+  conHit.position.set(11.35, 0.9, 25.4);
+  conHit.layers.set(1);
+  conHit.userData.kind = 'lvConsole';
+  addObj(conHit);
+  interactables.push(conHit);
+
+  // Ash's Quarantine Override Console (x=11.35, z=22.1)
+  box(0.75, 1.05, 0.55, 11.35, 0.525, 22.1, airDark, false);
+  const ashConTex = makeCanvas(192, 128, (g, w, h) => {
+    g.fillStyle = '#180908';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff5a3a';
+    g.lineWidth = 3;
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = '#ff8a6a';
+    g.font = '700 16px ui-monospace, monospace';
+    g.fillText('QUARANTINE', 16, 40);
+    g.fillText('OVERRIDE', 16, 68);
+  });
+  const ashScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.55, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: ashConTex, emissiveIntensity: 1.05 })
+  );
+  ashScreen.position.set(11.35, 1.24, 22.2);
+  ashScreen.rotation.x = -0.35;
+  addObj(ashScreen);
+
+  // Outer Airlock Hatch (x=12.28, z=23.8)
+  lvOuterDoorMesh = box(0.16, 2.4, 2.0, 12.28, 1.2, 23.8, doorMat, true);
+  lvOuterDoorMesh.userData.kind = 'lvOuterDoor';
+  interactables.push(lvOuterDoorMesh);
+  dressNostromoDoor(lvOuterDoorMesh, 2.0, 2.4, 0.16, { axis: 'x', icons: ['hazard', 'airlock'], led: 'amber' });
+
+  // Lowering Gangway Ramp pivoted at (12.28, 0.0, 23.8)
+  lvRampGroup = new THREE.Group();
+  lvRampGroup.position.set(12.28, 0.0, 23.8);
+  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.12, 2.0), airFloor);
+  rampDeck.position.set(2.22, -0.06, 0);
+  lvRampGroup.add(rampDeck);
+  const railL = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.06), hazardMat);
+  railL.position.set(2.2, 0.85, -0.95);
+  lvRampGroup.add(railL);
+  const railR = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.06), hazardMat);
+  railR.position.set(2.2, 0.85, 0.95);
+  lvRampGroup.add(railR);
+  for (const px of [0.3, 2.2, 4.1]) {
+    for (const pz of [-0.95, 0.95]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.06), airDark);
+      post.position.set(px, 0.425, pz);
+      lvRampGroup.add(post);
+    }
+  }
+  lvRampGroup.rotation.z = 1.42; // stowed upright until airlock cycles
+  addObj(lvRampGroup);
+
+  // Suited Crew Builder
+  function makeSuitedCrew(x, y, z, rotY, suitHex, trimHex) {
+    const grp = new THREE.Group();
+    const sMat = new THREE.MeshStandardMaterial({ color: suitHex, roughness: 0.72, metalness: 0.14 });
+    const tMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.55, metalness: 0.3 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.8 });
+    const glowBoxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0cc, emissiveIntensity: 1.5 });
+    const legL = new THREE.Group(); legL.position.set(-0.11, 0.82, 0);
+    legL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.095, sMat));
+    legL.add(capsuleMesh(v3(0, -0.44, 0), v3(0, -0.80, -0.02), 0.088, bootMat));
+    grp.add(legL);
+    const legR = new THREE.Group(); legR.position.set(0.11, 0.82, 0);
+    legR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.095, sMat));
+    legR.add(capsuleMesh(v3(0, -0.44, 0), v3(0, -0.80, -0.02), 0.088, bootMat));
+    grp.add(legR);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.28), sMat);
+    torso.position.set(0, 1.15, 0);
+    grp.add(torso);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.16), tMat);
+    pack.position.set(0, 1.18, 0.20);
+    grp.add(pack);
+    const chestLamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.05), glowBoxMat);
+    chestLamp.position.set(0, 1.32, -0.15);
+    grp.add(chestLamp);
+    const armL = new THREE.Group(); armL.position.set(-0.26, 1.36, 0);
+    armL.add(capsuleMesh(v3(0, 0, 0), v3(-0.04, -0.44, -0.06), 0.072, sMat));
+    grp.add(armL);
+    const armR = new THREE.Group(); armR.position.set(0.26, 1.36, 0);
+    armR.add(capsuleMesh(v3(0, 0, 0), v3(0.04, -0.44, -0.06), 0.072, sMat));
+    grp.add(armR);
+    const head = new THREE.Group(); head.position.set(0, 1.62, 0);
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 14), sMat);
+    head.add(helm);
+    const vis = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), visorMat);
+    vis.position.set(0, 0.01, -0.05);
+    head.add(vis);
+    grp.add(head);
+    grp.position.set(x, y, z);
+    grp.rotation.y = rotY;
+    addObj(grp);
+    return { grp, legL, legR, armL, armR, head };
+  }
+
+  lvDallas = makeSuitedCrew(9.8, 0, 23.0, -Math.PI / 2, 0x9fa69b, 0x485046);
+  lvKane = makeSuitedCrew(10.6, 0, 23.9, -Math.PI / 2, 0x8b927f, 0x3f4638);
+  lvLambert = makeSuitedCrew(9.7, 0, 24.7, -Math.PI / 2, 0x7e8890, 0x3b444c);
+
+  // Ash (in white Nostromo science uniform, hidden until return/quarantine)
+  const ashSkin = new THREE.MeshStandardMaterial({ color: 0xdcb49a, roughness: 0.6 });
+  const ashSuit = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, roughness: 0.65 });
+  const ashHair = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: 0.85 });
+  const ashGrp = new THREE.Group();
+  const aLegL = new THREE.Group(); aLegL.position.set(-0.09, 0.82, 0);
+  aLegL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.80, 0), 0.068, ashSuit));
+  ashGrp.add(aLegL);
+  const aLegR = new THREE.Group(); aLegR.position.set(0.09, 0.82, 0);
+  aLegR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.80, 0), 0.068, ashSuit));
+  ashGrp.add(aLegR);
+  const aTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.22), ashSuit);
+  aTorso.position.set(0, 1.12, 0);
+  ashGrp.add(aTorso);
+  const aArmL = new THREE.Group(); aArmL.position.set(-0.22, 1.34, 0);
+  aArmL.add(capsuleMesh(v3(0, 0, 0), v3(-0.03, -0.44, -0.04), 0.052, ashSuit));
+  ashGrp.add(aArmL);
+  const aArmR = new THREE.Group(); aArmR.position.set(0.22, 1.34, 0);
+  aArmR.add(capsuleMesh(v3(0, 0, 0), v3(0.03, -0.44, -0.04), 0.052, ashSuit));
+  ashGrp.add(aArmR);
+  const aHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), ashSkin);
+  aHead.position.set(0, 1.56, 0);
+  ashGrp.add(aHead);
+  const aHair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), ashHair);
+  aHair.position.set(0, 1.58, 0.01);
+  ashGrp.add(aHair);
+  ashGrp.position.set(10.6, 0, 22.1);
+  ashGrp.rotation.y = Math.PI;
+  ashGrp.visible = false;
+  addObj(ashGrp);
+  lvAsh = { grp: ashGrp, legL: aLegL, legR: aLegR, armL: aArmL, armR: aArmR };
+
+  // LV-426 Exterior Rocky Surface (x in [16.5, 42.0], z in [14.0, 34.0], y = -1.2)
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.95, metalness: 0.05 });
+  const rockDark = new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.96, metalness: 0.04 });
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0x0b121c, side: THREE.BackSide });
+  box(28.0, 0.4, 22.0, 29.0, -1.4, 24.0, rockMat, false);
+  const skyDome = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 26), skyMat);
+  skyDome.position.set(27.5, 6.5, 24.0);
+  addObj(skyDome);
+
+  // Nostromo Landing Strut near ramp
+  const strutMat = new THREE.MeshStandardMaterial({ color: 0x3e444a, roughness: 0.55, metalness: 0.65 });
+  const padFoot = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 0.45, 8), strutMat);
+  padFoot.position.set(18.0, -0.98, 17.5);
+  addObj(padFoot);
+  addObj(capsuleMesh(v3(18.0, -0.8, 17.5), v3(15.2, 5.2, 18.2), 0.38, strutMat));
+  addObj(capsuleMesh(v3(18.0, -0.8, 17.5), v3(18.6, 4.8, 15.8), 0.22, airDark));
+  const hullBelly = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.2, 16.0), strutMat);
+  hullBelly.position.set(14.5, 6.2, 23.8);
+  addObj(hullBelly);
+  const strutFlood = new THREE.PointLight(0x9ab8d8, 2.2, 24, 1.3);
+  strutFlood.position.set(15.5, 2.6, 23.8);
+  addObj(strutFlood);
+  const surfaceLight = new THREE.PointLight(0x46688a, 1.8, 28, 1.2);
+  surfaceLight.position.set(27.0, 5.0, 23.8);
+  addObj(surfaceLight);
+
+  // Craggy LV-426 Boulders
+  for (const [bx, bz, sx, sy, sz] of [
+    [21.5, 16.5, 2.4, 1.6, 2.0], [24.0, 31.0, 3.0, 2.0, 2.4], [28.5, 16.0, 2.8, 1.9, 2.2],
+    [31.0, 31.8, 3.2, 2.2, 2.5], [38.5, 18.5, 3.4, 2.8, 3.0], [39.0, 29.0, 3.6, 2.6, 3.2],
+    [39.5, 23.8, 2.8, 3.4, 5.2]
+  ]) {
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), rockDark);
+    b.position.set(bx, -1.2 + sy * 0.35, bz);
+    b.scale.set(sx, sy, sz);
+    b.rotation.set(bx * 0.3, bz * 0.5, 0.2);
+    addObj(b);
+  }
+
+  // Blue Laser Mist Plane over the Egg Pit
+  const mistMat = new THREE.MeshBasicMaterial({
+    color: 0x3898ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false
+  });
+  const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 9.0), mistMat);
+  mistPlane.rotation.x = -Math.PI / 2;
+  mistPlane.position.set(34.5, -0.42, 23.8);
+  addObj(mistPlane);
+
+  // Surrounding Ovomorph Eggs
+  const eggMat = new THREE.MeshStandardMaterial({ color: 0x3f4a36, roughness: 0.65, metalness: 0.08 });
+  const eggCoreMat = new THREE.MeshStandardMaterial({ color: 0x5c2222, emissive: 0x224428, emissiveIntensity: 0.55, roughness: 0.4 });
+  function makeStaticEgg(ex, ez, sc) {
+    const eg = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), eggMat);
+    body.scale.set(1.0, 1.45, 1.0);
+    body.position.y = 0.42;
+    eg.add(body);
+    eg.position.set(ex, -1.2, ez);
+    eg.scale.setScalar(sc);
+    addObj(eg);
+  }
+  for (const [ex, ez, sc] of [[33.4, 21.8, 0.9], [35.8, 22.1, 1.05], [36.2, 25.4, 0.95], [33.6, 25.9, 1.0], [35.3, 24.0, 0.85]]) {
+    makeStaticEgg(ex, ez, sc);
+  }
+
+  // Hero Egg (34.5, -1.2, 23.8) with 4 articulated petals
+  lvHeroEgg = new THREE.Group();
+  lvHeroEgg.position.set(34.5, -1.2, 23.8);
+  const heroBase = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), eggMat);
+  heroBase.scale.set(1.0, 1.35, 1.0);
+  heroBase.position.y = 0.42;
+  lvHeroEgg.add(heroBase);
+  const heroCore = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), eggCoreMat);
+  heroCore.position.y = 0.52;
+  lvHeroEgg.add(heroCore);
+  lvEggPetals = [];
+  for (let p = 0; p < 4; p++) {
+    const a = (p / 4) * Math.PI * 2;
+    const piv = new THREE.Group();
+    piv.position.set(Math.cos(a) * 0.22, 0.68, Math.sin(a) * 0.22);
+    piv.rotation.y = -a;
+    const petal = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 6), eggMat);
+    petal.position.set(-0.08, 0.14, 0);
+    petal.rotation.z = 0.42;
+    piv.add(petal);
+    lvHeroEgg.add(piv);
+    lvEggPetals.push(piv);
+  }
+  lvEggGlow = new THREE.PointLight(0x4effa8, 0.4, 6.5, 1.5);
+  lvEggGlow.position.set(0, 0.85, 0);
+  lvHeroEgg.add(lvEggGlow);
+  addObj(lvHeroEgg);
+
+  // LV-426 Facehugger (emerges from Hero Egg onto Kane)
+  lvFacehugger = new THREE.Group();
+  const fhMat = new THREE.MeshStandardMaterial({ color: 0xc8b496, roughness: 0.48 });
+  const fhBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), fhMat);
+  fhBody.scale.set(1.0, 0.52, 1.35);
+  lvFacehugger.add(fhBody);
+  lvFhLegs = [];
+  for (let l = 0; l < 8; l++) {
+    const a = (l / 8) * Math.PI * 2;
+    const legPiv = new THREE.Group();
+    legPiv.position.set(Math.cos(a) * 0.08, 0, Math.sin(a) * 0.08);
+    legPiv.rotation.y = -a;
+    legPiv.add(capsuleMesh(v3(0, 0, 0), v3(0.14, -0.09, 0), 0.015, fhMat));
+    lvFacehugger.add(legPiv);
+    lvFhLegs.push(legPiv);
+  }
+  lvFacehugger.add(capsuleMesh(v3(0, 0, -0.12), v3(0, 0.05, -0.44), 0.02, fhMat));
+  lvFacehugger.position.set(34.5, -0.65, 23.8);
+  lvFacehugger.visible = false;
+  addObj(lvFacehugger);
+
+  // Drifting LV-426 Dust Motes
+  const dustMat = new THREE.MeshBasicMaterial({ color: 0x7d94ad, transparent: true, opacity: 0.38 });
+  const dustGeo = new THREE.SphereGeometry(0.035, 5, 4);
+  for (let i = 0; i < 35; i++) {
+    const m = new THREE.Mesh(dustGeo, dustMat);
+    const x0 = 17.0 + Math.random() * 22.0;
+    const y0 = -1.0 + Math.random() * 3.4;
+    const z0 = 16.0 + Math.random() * 16.0;
+    m.position.set(x0, y0, z0);
+    addObj(m);
+    lvDust.push({ mesh: m, x0, y0, z0, speed: 0.8 + Math.random() * 1.4, phase: Math.random() * 6.28 });
+  }
 }
 
 function buildMessHall(y0) {
@@ -7239,6 +7641,10 @@ function pickTarget() {
     if (ud.kind === 'lambertBody') return { type: 'lambertBody' };
     if (ud.kind === 'powerLoader' && inPowerLoader) continue;
     if (ud.kind === 'cryoComputer') return { type: 'cryoComputer' };
+    if (ud.kind === 'lvInnerDoor') return { type: 'lvInnerDoor' };
+    if (ud.kind === 'lvSuitRack') return { type: 'lvSuitRack' };
+    if (ud.kind === 'lvConsole') return { type: 'lvConsole' };
+    if (ud.kind === 'lvOuterDoor') return { type: 'lvOuterDoor' };
     if (ud.kind === 'jonesyCarrier') return { type: 'jonesyCarrier' };
     if (ud.kind === 'powerLoader') return { type: 'powerLoader' };
     if (ud.kind === 'bayBench') return { type: 'bayBench' };
@@ -7361,6 +7767,10 @@ function tryInteract() {
       toast('INSPECT THE CENTRAL HYPERSLEEP COMPUTER FIRST');
       return;
     }
+    if (!lvEvaDone) {
+      toast('COMPLETE THE LV-426 MAIN AIRLOCK EXPEDITION FIRST');
+      return;
+    }
     if (!messDoorOpen) {
       messDoorOpen = true;
       playCrowdChatter();
@@ -7401,9 +7811,9 @@ function tryInteract() {
     if (!bridgeVisited) {
       deny();
       toast('CARGO BAY LOCKED — VISIT NOSTROMO BRIDGE FIRST');
-    } else if (!ashVisited) {
+    } else if (!ashVisited || !ashInterrogated) {
       deny();
-      toast('CARGO BAY LOCKED — VISIT SCIENCE LAB FIRST');
+      toast(!ashVisited ? 'CARGO BAY LOCKED — VISIT SCIENCE LAB FIRST' : 'CARGO BAY LOCKED — ACTIVATE ASH\'S HEAD IN SCIENCE LAB FIRST');
     } else if (!cargoDoorOpen) {
       cargoDoorOpen = true;
       hydraulic();
@@ -7541,6 +7951,45 @@ function tryInteract() {
     collectBayFuel();
   } else if (target.type === 'cryoComputer') {
     inspectCryoComputer();
+  } else if (target.type === 'lvInnerDoor') {
+    if (!cryoComputerInspected) {
+      deny();
+      toast('INSPECT THE CENTRAL HYPERSLEEP COMPUTER FIRST');
+    } else if (!lvInnerDoorOpen) {
+      lvInnerDoorOpen = true;
+      if (lvState === 'locked' || lvState === 'unlocked') lvState = 'in_airlock';
+      hydraulic();
+      playDoorSound();
+      toast('MAIN AIRLOCK — PUT ON YOUR PRESSURE SUIT');
+    }
+  } else if (target.type === 'lvSuitRack') {
+    if (!lvSuited) {
+      lvSuited = true;
+      if (lvState === 'in_airlock' || lvState === 'unlocked') lvState = 'suited';
+      playSharpButton();
+      toast('PRESSURE SUIT SEALED — CYCLE AIRLOCK CONSOLE');
+    } else {
+      toast('WEYLAND-YUTANI PRESSURE SUIT SEALED');
+    }
+  } else if (target.type === 'lvConsole') {
+    if (!lvSuited) {
+      deny();
+      toast('PUT ON YOUR PRESSURE SUIT AT THE SUIT RACK FIRST');
+    } else if (lvState === 'suited') {
+      lvState = 'cycling';
+      lvT = 0;
+      lvInnerDoorOpen = false;
+      hydraulic();
+      toast('CYCLING MAIN AIRLOCK — LOWERING RAMP TO LV-426');
+    } else {
+      toast('AIRLOCK CYCLING COMPLETE');
+    }
+  } else if (target.type === 'lvOuterDoor') {
+    if (lvState === 'return_walk') {
+      lvState = 'quarantine';
+      lvT = 0;
+      toast('QUARANTINE PROTOCOL — HATCH LOCKED');
+    }
   } else if (target.type === 'jonesyCarrier') {
     inspectJonesyCarrier();
   } else if (target.type === 'powerLoader') {
@@ -7978,16 +8427,18 @@ function updateHud() {
   document.getElementById('opened').textContent = String(opened);
   const exitEl = document.getElementById('exit-state');
   const ready = canExit();
-  const inCryoBay = !upperActive && !level3Active && !bayActive && player.pos.z > Z_BACK;
+  const inLvSurface = !upperActive && !level3Active && !bayActive && player.pos.x > 12.2 && player.pos.z >= 15.5;
+  const inMainAirlock = !upperActive && !level3Active && !bayActive && player.pos.x > 6.2 && player.pos.x <= 12.2 && player.pos.z > Z_BACK;
+  const inCryoBay = !upperActive && !level3Active && !bayActive && player.pos.z > Z_BACK && player.pos.x <= 6.2;
   const inTunnel = upperActive && !level3Active && player.pos.z > UPPER_Z_FAR + 0.3 && player.pos.x < -5.4;
   const inBridge = upperActive && !level3Active && player.pos.z > UPPER_Z_FAR + 0.3 && player.pos.x > 5.4;
-  const inMessHall = !upperActive && !level3Active && !bayActive && player.pos.z <= Z_BACK && player.pos.z >= Z_FACE;
+  const inMessHall = !upperActive && !level3Active && !bayActive && player.pos.z <= Z_BACK && player.pos.z >= Z_FACE && player.pos.x <= 6.2;
   const inScienceLab = level4Active && player.pos.z < -92.4;
   const inOpRoom = upperActive && !level3Active && player.pos.z > UPPER_Z_FAR + 0.3 && player.pos.x >= -5.4 && player.pos.x <= 5.4;
   const inSubwayCar = level3Active && !level4Active && player.pos.x < -32.1;
   const inEvaSpacewalk = level4Active && !level5Active && player.pos.z > -79.0 && player.pos.x < -14.0;
   const inShuttle = level5Active && player.pos.x > -3.6;
-  exitEl.textContent = survivorActive ? ('THE BASEMENT // ' + formatSurvTime(survTime)) : (inShuttle ? 'NARCISSUS SHUTTLE' : (level5Active ? 'SHUTTLE BAY' : (inEvaSpacewalk ? 'EVA SPACEWALK' : (inSubwayCar ? 'SUBWAY CAR' : (level4Active ? 'MU-TH-UR 6000' : (level3Active ? 'SUBWAY STATION' : (state === 'elevator2' ? 'ELEVATOR' : (inTunnel ? 'ESCAPE TUNNEL' : (inBridge ? 'NOSTROMO BRIDGE' : (inMessHall ? 'MESS HALL' : (inScienceLab ? 'SCIENCE LAB' : (inOpRoom ? 'INFIRMARY' : (upperActive ? 'UPPER DECK' : (state === 'elevator' ? 'ELEVATOR' : (bayActive ? 'CARGO BAY' : (inCryoBay ? 'HYPERSLEEP BAY' : (exitLift > 0.9 ? 'AIRLOCK OPEN' : (ready ? 'AIRLOCK READY' : 'AIRLOCK SEALED'))))))))))))))))));
+  exitEl.textContent = survivorActive ? ('THE BASEMENT // ' + formatSurvTime(survTime)) : (inShuttle ? 'NARCISSUS SHUTTLE' : (level5Active ? 'SHUTTLE BAY' : (inEvaSpacewalk ? 'EVA SPACEWALK' : (inSubwayCar ? 'SUBWAY CAR' : (level4Active ? 'MU-TH-UR 6000' : (level3Active ? 'SUBWAY STATION' : (state === 'elevator2' ? 'ELEVATOR' : (inTunnel ? 'ESCAPE TUNNEL' : (inBridge ? 'NOSTROMO BRIDGE' : (inMessHall ? 'MESS HALL' : (inScienceLab ? 'SCIENCE LAB' : (inOpRoom ? 'INFIRMARY' : (upperActive ? 'UPPER DECK' : (state === 'elevator' ? 'ELEVATOR' : (bayActive ? 'CARGO BAY' : (inLvSurface ? 'LV-426 SURFACE' : (inMainAirlock ? 'MAIN AIRLOCK' : (inCryoBay ? 'HYPERSLEEP BAY' : (exitLift > 0.9 ? 'AIRLOCK OPEN' : (ready ? 'AIRLOCK READY' : 'AIRLOCK SEALED'))))))))))))))))))));
   exitEl.classList.toggle('ready', survivorActive ? survGenDone : (level5Active || level4Active || level3Active || upperActive || state === 'elevator' || state === 'elevator2' || (!bayActive && (ready || exitLift > 0.9))));
   const need = document.getElementById('need');
   if (survivorActive) {
@@ -8003,7 +8454,7 @@ function updateHud() {
   else if (level5Active && l5Step === 'boom') need.textContent = 'USCSS NOSTROMO SELF-DESTRUCT DETONATION!';
   else if (level5Active && l5Step === 'postboom') need.textContent = 'Drifting through deep space...';
   else if (level5Active && l5Step === 'hypersleep') need.textContent = 'Alien destroyed — Enter Hypersleep Pod (E)';
-  else if (level4Active && !l4MuthurOverridden) need.textContent = ashInterrogated ? 'Access MU-TH-UR 6000 to override Special Order 937' : 'Activate Ash\'s head in Science Lab to unlock MU-TH-UR 6000';
+  else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to override Special Order 937';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
   else if (level4Active && l4SelfDestructArmed) need.textContent = 'SELF-DESTRUCT ARMED — Race back to the Shuttle Bay!';
@@ -8027,6 +8478,17 @@ function updateHud() {
   else if (bayActive) need.textContent = 'Sprint (Shift) to the Elevator';
   else if (exitLift > 0.9) need.textContent = 'Walk through the airlock';
   else if (ready) need.textContent = 'Open the airlock at the end of the hall';
+  else if (inLvSurface || inMainAirlock || (inCryoBay && cryoComputerInspected && !lvEvaDone)) {
+    if (!lvInnerDoorOpen && !lvEvaDone) need.textContent = 'Proceed East to the Main Airlock (E)';
+    else if (!lvSuited) need.textContent = 'Main Airlock — Put on Pressure Suit at the Suit Rack (E)';
+    else if (lvState === 'suited') need.textContent = 'Main Airlock — Cycle the Airlock Console (E)';
+    else if (lvState === 'cycling') need.textContent = 'Cycling Main Airlock — Lowering ramp to LV-426...';
+    else if (lvState === 'eva_walk') need.textContent = 'LV-426 — Follow Dallas, Kane & Lambert to the Egg Pit';
+    else if (lvState === 'egg_scene') need.textContent = 'LV-426 — Kane is inspecting an Ovomorph egg...';
+    else if (lvState === 'return_walk') need.textContent = 'Kane is down! Return to the Nostromo Main Airlock';
+    else if (lvState === 'quarantine') need.textContent = 'Quarantine standoff — Ash is at the override console...';
+    else need.textContent = 'Ash overrode quarantine — Head to the Mess Hall';
+  }
   else if (inCryoBay) need.textContent = !cryoComputerInspected ? 'Hypersleep Chamber — Inspect the central MU-TH-UR computer' : (!messDoorOpen ? 'Hypersleep Chamber — Open the Mess Hall door' : 'Enter the Mess Hall');
   else need.textContent = 'Proceed through the Mess Hall to the EXIT';
 
@@ -8052,11 +8514,15 @@ function updateHud() {
   if (target.type === 'opdoor') {
     prompt.textContent = opDoorOpen ? '' : 'E  —  OPEN INFIRMARY';
   } else if (target.type === 'messDoor') {
-    prompt.textContent = messDoorOpen ? '' : (cryoComputerInspected ? 'E  —  OPEN MESS HALL' : 'LOCKED  —  INSPECT CENTRAL COMPUTER FIRST');
+    if (messDoorOpen) prompt.textContent = '';
+    else if (!cryoComputerInspected) prompt.textContent = 'LOCKED  —  INSPECT CENTRAL COMPUTER FIRST';
+    else if (!lvEvaDone) prompt.textContent = 'LOCKED  —  COMPLETE LV-426 MAIN AIRLOCK FIRST';
+    else prompt.textContent = 'E  —  OPEN MESS HALL';
   } else if (target.type === 'cargoDoor') {
     if (cargoDoorOpen) prompt.textContent = '';
     else if (!bridgeVisited) prompt.textContent = 'LOCKED  —  VISIT NOSTROMO BRIDGE FIRST';
     else if (!ashVisited) prompt.textContent = 'LOCKED  —  VISIT SCIENCE LAB FIRST';
+    else if (!ashInterrogated) prompt.textContent = 'LOCKED  —  ACTIVATE ASH\'S HEAD IN SCIENCE LAB FIRST';
     else prompt.textContent = 'E  —  OPEN CARGO BAY';
   } else if (target.type === 'bridgeDoor') {
     prompt.textContent = bridgeDoorOpen ? '' : 'E  —  OPEN BRIDGE';
@@ -8090,7 +8556,7 @@ function updateHud() {
     else if (l3TrainStep === 'inspected') prompt.textContent = 'E  —  PULL BRAKE RELEASE LEVER';
     else prompt.textContent = 'BRAKE RELEASED';
   } else if (target.type === 'l4Muthur') {
-    prompt.textContent = l4MuthurOverridden ? 'EVA SPACEWALK UNLOCKED' : (ashInterrogated ? 'E  —  ACCESS MU-TH-UR 6000' : 'MOTHER LOCKED — ACTIVATE ASH\'S HEAD FIRST');
+    prompt.textContent = l4MuthurOverridden ? 'EVA SPACEWALK UNLOCKED' : 'E  —  ACCESS MU-TH-UR 6000';
   } else if (target.type === 'l4Flamethrower') {
     prompt.textContent = hasFlamethrower ? '' : 'E  —  PICK UP FLAMETHROWER';
   } else if (target.type === 'l4Canister') {
@@ -8151,6 +8617,16 @@ function updateHud() {
     prompt.textContent = !parkerInspected ? 'INSPECT PARKER FIRST' : 'E  —  COLLECT FUEL CANISTER';
   } else if (target.type === 'cryoComputer') {
     prompt.textContent = cryoComputerInspected ? 'E  —  VIEW MU-TH-UR WAKE LOG' : 'E  —  INSPECT MU-TH-UR COMPUTER';
+  } else if (target.type === 'lvInnerDoor') {
+    prompt.textContent = lvInnerDoorOpen ? '' : (cryoComputerInspected ? 'E  —  OPEN MAIN AIRLOCK' : 'LOCKED  —  INSPECT MU-TH-UR FIRST');
+  } else if (target.type === 'lvSuitRack') {
+    prompt.textContent = lvSuited ? 'PRESSURE SUIT SEALED' : 'E  —  PUT ON PRESSURE SUIT';
+  } else if (target.type === 'lvConsole') {
+    if (!lvSuited) prompt.textContent = 'PUT ON PRESSURE SUIT FIRST';
+    else if (lvState === 'suited') prompt.textContent = 'E  —  CYCLE AIRLOCK & LOWER RAMP';
+    else prompt.textContent = 'AIRLOCK CYCLED';
+  } else if (target.type === 'lvOuterDoor') {
+    prompt.textContent = lvState === 'return_walk' ? 'E  —  REQUEST QUARANTINE ENTRY' : '';
   } else if (target.type === 'jonesyCarrier') {
     prompt.textContent = 'E  —  INSPECT JONESY CARRIER';
   } else if (target.type === 'powerLoader') {
@@ -8396,6 +8872,7 @@ function restartLevel() {
     }
     if (messKaneSitGroup) { messKaneSitGroup.visible = true; messKaneSitGroup.position.set(0.8, 0, 7.6); messKaneSitGroup.rotation.set(0, Math.PI, 0); }
     cryoComputerInspected = false;
+    resetLv426();
     cryoLogOpen = false;
     const cLog1 = document.getElementById('cryo-log-card');
     if (cLog1) cLog1.classList.remove('show');
@@ -9096,11 +9573,6 @@ function resetLevel3Train() {
 
 function interactL4Muthur() {
   if (!level4Active || l4MuthurOverridden) return;
-  if (!ashInterrogated) {
-    deny();
-    toast('MOTHER LOCKED — ACTIVATE ASH\'S HEAD IN SCIENCE LAB FIRST!');
-    return;
-  }
   l4MuthurOverridden = true;
   if (l4AshGroup) l4AshGroup.visible = true;
   playSharpButton();
@@ -10151,6 +10623,242 @@ function updateLevel3(dt) {
       subwayDoorOpen = Math.min(1, subwayDoorOpen + dt * 1.4);
       if (subwayDoorL) subwayDoorL.position.z = 22.2 - subwayDoorOpen * 1.15;
       if (subwayDoorR) subwayDoorR.position.z = 23.4 + subwayDoorOpen * 1.15;
+    }
+  }
+}
+
+function resetLv426() {
+  lvState = 'locked';
+  lvT = 0;
+  lvSuited = false;
+  lvEvaDone = false;
+  lvInnerDoorOpen = false;
+  lvInnerDoorLift = 0;
+  if (lvInnerDoorMesh) lvInnerDoorMesh.position.y = 1.17;
+  lvOuterDoorOpen = false;
+  lvOuterDoorLift = 0;
+  if (lvOuterDoorMesh) lvOuterDoorMesh.position.y = 1.2;
+  lvRampOpen = 0;
+  if (lvRampGroup) lvRampGroup.rotation.z = 1.42;
+  if (lvStrobeLight) lvStrobeLight.intensity = 0;
+  const resetCrewPos = [
+    [lvDallas, 9.8, 0, 23.0, -Math.PI / 2],
+    [lvKane, 10.6, 0, 23.9, -Math.PI / 2],
+    [lvLambert, 9.7, 0, 24.7, -Math.PI / 2]
+  ];
+  for (const [c, cx, cy, cz, cry] of resetCrewPos) {
+    if (!c) continue;
+    c.grp.visible = true;
+    c.grp.position.set(cx, cy, cz);
+    c.grp.rotation.set(0, cry, 0);
+    c.legL.rotation.set(0, 0, 0);
+    c.legR.rotation.set(0, 0, 0);
+    c.armL.rotation.set(0, 0, 0);
+    c.armR.rotation.set(0, 0, 0);
+    c.head.rotation.set(0, 0, 0);
+  }
+  if (lvAsh) {
+    lvAsh.grp.visible = false;
+    lvAsh.grp.position.set(10.6, 0, 22.1);
+    lvAsh.grp.rotation.set(0, Math.PI, 0);
+    lvAsh.armR.rotation.set(0, 0, 0);
+  }
+  for (const p of lvEggPetals) p.rotation.z = 0;
+  if (lvEggGlow) lvEggGlow.intensity = 0.4;
+  if (lvFacehugger) {
+    if (lvFacehugger.parent !== scene) scene.add(lvFacehugger);
+    lvFacehugger.visible = false;
+  }
+}
+
+function updateLv426(dt) {
+  const now = performance.now() * 0.001;
+  // Animate doors & ramp
+  const innerTarget = lvInnerDoorOpen ? 1 : 0;
+  lvInnerDoorLift += (innerTarget - lvInnerDoorLift) * (1 - Math.exp(-dt * 5));
+  if (lvInnerDoorMesh) lvInnerDoorMesh.position.y = 1.17 + lvInnerDoorLift * 2.5;
+
+  const outerTarget = lvOuterDoorOpen ? 1 : 0;
+  lvOuterDoorLift += (outerTarget - lvOuterDoorLift) * (1 - Math.exp(-dt * 5));
+  if (lvOuterDoorMesh) lvOuterDoorMesh.position.y = 1.2 + lvOuterDoorLift * 2.55;
+
+  const rampTarget = lvOuterDoorOpen ? 1 : 0;
+  lvRampOpen += (rampTarget - lvRampOpen) * (1 - Math.exp(-dt * 3.5));
+  if (lvRampGroup) lvRampGroup.rotation.z = lerp(1.42, -Math.atan2(1.2, 4.3), lvRampOpen);
+
+  // Drifting LV-426 dust
+  for (const d of lvDust) {
+    d.mesh.position.z = d.z0 + Math.sin(now * d.speed + d.phase) * 0.85;
+    d.mesh.position.x = d.x0 + Math.cos(now * 0.6 * d.speed + d.phase) * 0.45;
+  }
+
+  // Amber strobe during cycling & quarantine
+  if (lvStrobeLight) {
+    lvStrobeLight.intensity = (lvState === 'cycling' || lvState === 'quarantine')
+      ? (Math.sin(now * 14) > 0 ? 2.4 : 0.25)
+      : 0;
+  }
+
+  if (lvState === 'locked' && cryoComputerInspected) {
+    lvState = 'unlocked';
+  }
+
+  function walkCrewToward(c, tx, tz, speed) {
+    if (!c) return true;
+    const dx = tx - c.grp.position.x;
+    const dz = tz - c.grp.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.14) {
+      const step = Math.min(dist, speed * dt);
+      c.grp.position.x += (dx / dist) * step;
+      c.grp.position.z += (dz / dist) * step;
+      c.grp.position.y = lvGroundY(c.grp.position.x, c.grp.position.z);
+      c.grp.rotation.y = yawForForward(new THREE.Vector3(dx, 0, dz));
+      const sw = Math.sin(now * 6.5) * 0.42;
+      c.legL.rotation.x = sw;
+      c.legR.rotation.x = -sw;
+      c.armL.rotation.x = -sw * 0.7;
+      c.armR.rotation.x = sw * 0.7;
+      return false;
+    }
+    c.legL.rotation.x = 0;
+    c.legR.rotation.x = 0;
+    c.armL.rotation.x = 0;
+    c.armR.rotation.x = 0;
+    return true;
+  }
+
+  if (lvState === 'cycling') {
+    lvT += dt;
+    if (lvT >= 1.0 && !lvOuterDoorOpen) {
+      lvOuterDoorOpen = true;
+      hydraulic();
+      playDoorSound();
+    }
+    if (lvT >= 2.4) {
+      lvState = 'eva_walk';
+      lvT = 0;
+      toast('OUTER HATCH OPEN — FOLLOW CREW DOWN THE RAMP TO LV-426');
+    }
+  } else if (lvState === 'eva_walk') {
+    const waitAtMid = player.pos.x < 17.5;
+    const goalX = waitAtMid ? 22.5 : 31.6;
+    walkCrewToward(lvDallas, goalX - 0.6, 23.0, 2.05);
+    walkCrewToward(lvKane, goalX + 0.5, 23.8, 2.15);
+    walkCrewToward(lvLambert, goalX - 0.8, 24.6, 2.0);
+    if (player.pos.x > 29.2) {
+      lvState = 'egg_scene';
+      lvT = 0;
+      toast('KANE: "THERE IS SOMETHING DOWN HERE..."');
+    }
+  } else if (lvState === 'egg_scene') {
+    const prevT = lvT;
+    lvT += dt;
+    const t = lvT;
+    if (t < 2.0) {
+      walkCrewToward(lvKane, 33.2, 23.8, 1.8);
+      if (lvKane && t > 1.0) {
+        const lean = smooth(t, 1.0, 2.0);
+        lvKane.grp.rotation.y = -Math.PI / 2;
+        lvKane.head.rotation.x = lean * 0.35;
+      }
+    } else if (t < 3.3) {
+      const openU = smooth(t, 2.0, 3.2);
+      for (const p of lvEggPetals) p.rotation.z = -1.18 * openU;
+      if (lvEggGlow) lvEggGlow.intensity = 0.4 + openU * 2.6;
+      if (prevT < 2.0 && t >= 2.0) toast('THE EGG IS OPENING!');
+    } else if (t < 4.4) {
+      const leapU = smooth(t, 3.3, 4.15);
+      if (prevT < 3.3 && t >= 3.3) playManScream();
+      if (lvFacehugger) {
+        if (lvFacehugger.parent !== scene) scene.add(lvFacehugger);
+        lvFacehugger.visible = true;
+        lvFacehugger.position.set(
+          lerp(34.5, 33.36, leapU),
+          lerp(-0.55, 0.42, leapU) + Math.sin(leapU * Math.PI) * 0.55,
+          23.8
+        );
+        lvFacehugger.rotation.set(0.4, Math.PI / 2, 0);
+        for (let l = 0; l < lvFhLegs.length; l++) {
+          lvFhLegs[l].rotation.z = Math.sin(now * 28 + l) * 0.35;
+        }
+      }
+    } else if (t < 7.5) {
+      const fallU = smooth(t, 4.4, 5.2);
+      if (lvKane) {
+        lvKane.grp.rotation.order = 'YXZ';
+        lvKane.grp.position.set(33.2, lerp(-1.2, -1.02, fallU), 23.8);
+        lvKane.grp.rotation.set(fallU * 1.48, -Math.PI / 2, 0);
+        if (lvFacehugger && lvFacehugger.parent !== lvKane.head) {
+          lvKane.head.add(lvFacehugger);
+          lvFacehugger.position.set(0, 0.01, -0.21);
+          lvFacehugger.rotation.set(-Math.PI / 2, 0, 0);
+        }
+      }
+      if (lvFacehugger) {
+        for (let l = 0; l < lvFhLegs.length; l++) {
+          lvFhLegs[l].rotation.z = Math.sin(now * 20 + l) * 0.18;
+        }
+      }
+      walkCrewToward(lvDallas, 32.5, 22.9, 2.1);
+      walkCrewToward(lvLambert, 32.5, 24.7, 2.1);
+    } else {
+      lvState = 'return_walk';
+      lvT = 0;
+      toast('KANE IS DOWN! RETURN TO THE NOSTROMO AIRLOCK');
+    }
+  } else if (lvState === 'return_walk') {
+    walkCrewToward(lvDallas, 15.0, 23.1, 1.85);
+    walkCrewToward(lvLambert, 15.0, 24.5, 1.85);
+    if (lvKane && lvDallas && lvLambert) {
+      const kx = (lvDallas.grp.position.x + lvLambert.grp.position.x) * 0.5;
+      const kz = (lvDallas.grp.position.z + lvLambert.grp.position.z) * 0.5;
+      const ky = lvGroundY(kx, kz) + 0.55;
+      lvKane.grp.rotation.order = 'YXZ';
+      lvKane.grp.position.set(kx + 0.75, ky, kz);
+      lvKane.grp.rotation.set(Math.PI / 2, -Math.PI / 2, 0);
+      if (lvFacehugger) {
+        for (let l = 0; l < lvFhLegs.length; l++) {
+          lvFhLegs[l].rotation.z = Math.sin(now * 16 + l) * 0.15;
+        }
+      }
+    }
+    if (player.pos.x < 16.0) {
+      lvState = 'quarantine';
+      lvT = 0;
+      lvOuterDoorOpen = false;
+      hydraulic();
+    }
+  } else if (lvState === 'quarantine') {
+    const prevT = lvT;
+    lvT += dt;
+    const t = lvT;
+    if (lvAsh) lvAsh.grp.visible = true;
+    if (prevT === 0) toast('DALLAS: "OPEN THE HATCH! KANE HAS SOMETHING ON HIS FACE!"');
+    if (prevT < 2.2 && t >= 2.2) toast('RIPLEY: "QUARANTINE PROTOCOL — WE CANNOT LET IT IN!"');
+    if (t >= 3.6 && lvAsh) {
+      const u = smooth(t, 3.6, 4.4);
+      lvAsh.grp.position.set(lerp(10.6, 11.35, u), 0, lerp(22.1, 22.55, u));
+      lvAsh.grp.rotation.y = Math.PI;
+      lvAsh.armR.rotation.x = -u * 0.9;
+    }
+    if (prevT < 4.5 && t >= 4.5) {
+      playSharpButton();
+      hydraulic();
+      playDoorSound();
+      lvOuterDoorOpen = true;
+      lvInnerDoorOpen = true;
+      toast('ASH OVERRIDES QUARANTINE — HATCH OPENING');
+    }
+    if (t >= 6.2) {
+      lvState = 'done';
+      lvEvaDone = true;
+      if (lvDallas) lvDallas.grp.visible = false;
+      if (lvKane) lvKane.grp.visible = false;
+      if (lvLambert) lvLambert.grp.visible = false;
+      if (lvFacehugger) lvFacehugger.visible = false;
+      if (lvAsh) lvAsh.grp.visible = false;
+      toast('KANE BROUGHT ABOARD — PROCEED TO THE MESS HALL');
     }
   }
 }
@@ -11547,7 +12255,13 @@ function update(dt) {
   }
     if (!scriptedDeath && state !== 'elevator2') player.pos.y = ELEV_RISE + EYE;
   } else if (!level3Active && !survivorActive) {
-    if (!bayActive) updateMessHall(dt);
+    if (!bayActive) {
+      updateLv426(dt);
+      updateMessHall(dt);
+      if (!scriptedDeath && state === 'play' && player.pos.z >= 15.5) {
+        player.pos.y = lvGroundY(player.pos.x, player.pos.z) + EYE;
+      }
+    }
     updateBridge(dt);
     updateScienceLab(dt);
   }
