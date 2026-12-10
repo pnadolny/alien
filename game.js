@@ -12856,8 +12856,10 @@ function playElevatorMusic() {
     elevatorSnd = new Audio('assets/audio/doors-elevator-music.mp3');
     elevatorSnd.loop = true;
   }
+  // Bump past any in-flight primeClip so its delayed pause cannot cut this off.
+  elevatorSnd._primeGen = (elevatorSnd._primeGen || 0) + 1;
   elevatorSnd.volume = 0.85;
-  elevatorSnd.currentTime = 0;
+  try { elevatorSnd.currentTime = 0; } catch (e) { /* not seekable until the file has loaded */ }
   if (alertLoop) alertLoop.volume = 0.08;
   const playing = elevatorSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
@@ -13098,10 +13100,12 @@ function playManScream() {
 function primeClip(audio) {
   const volume = audio.volume;
   audio.volume = 0;
+  const gen = (audio._primeGen = (audio._primeGen || 0) + 1);
   const playing = audio.play();
   const restore = () => {
+    if (audio._primeGen !== gen) return;
     audio.pause();
-    audio.currentTime = 0;
+    try { audio.currentTime = 0; } catch (e) {}
     audio.volume = volume;
   };
   if (playing && playing.then) playing.then(restore).catch(restore);
@@ -13520,7 +13524,7 @@ function beginWakeTour() {
   placeWakeCamera(0);
   camera.updateMatrixWorld();
   if (!params.has('waketest') && !params.has('selftest')) {
-    try { hydraulic(); } catch (e) { /* door hiss is best-effort */ }
+    try { hydraulic(); playElevatorMusic(); } catch (e) { /* door hiss is best-effort */ }
   }
   if (renderer) render();
 }
@@ -13555,6 +13559,7 @@ function endWakeTour() {
   if (messDoorMesh) messDoorMesh.position.y = 1.17;
   if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09;
   if (ashDoorMesh) ashDoorMesh.position.y = 1.17;
+  stopClip(elevatorSnd);
   if (flash) flash.intensity = 2.5;
   if (alertLoop) alertLoop.volume = 0.55;
   const card = document.getElementById('wake-tour');
