@@ -31,7 +31,7 @@ const BAY_H = 4.6;
 const BAY_END = -24.2;
 const POD_Z = -22.4;
 const ALIEN_BAY_SPEED = 2.65;
-const ELEV_DUR = 6.0;
+const ELEV_DUR = 2.2;
 const ELEV_RISE = 72;
 const UPPER_HALF_W = 8.5;
 const UPPER_H = 5.4;
@@ -119,8 +119,21 @@ let cargoLambertDeadGroup = null;
 let bayTorchGot = false;
 let bayFuelGot = false;
 let bayFlameBuilt = false;
+let bayCraftT = 0;
+let bayCraftSparkT = 0;
 let bayTorchGroup = null;
 let bayFuelGroup = null;
+let bayBenchLight = null;
+let bayBenchBeaconMat = null;
+let bayBenchArcLight = null;
+let bayBenchLed1Mat = null;
+let bayBenchLed2Mat = null;
+const bayBenchSparks = [];
+let bayCraftGateOpen = false;
+let bayCraftGateLift = 0;
+let bayCraftGateMesh = null;
+let bayGateLedMat = null;
+let tunerTarget = 'survLockdown';
 let bayAlienStunT = 0;
 let loaderGroup = null;
 let inPowerLoader = false;
@@ -1086,6 +1099,7 @@ function inside(x, z) {
     for (const ob of bayObstacles) {
       if (x > ob.x0 - R && x < ob.x1 + R && z > ob.z0 - R && z < ob.z1 + R) return false;
     }
+    if (bayCraftGateLift < 0.85 && x > -2.22 - R && x < -1.98 + R && z > -6.90 - R && z < -5.50 + R) return false;
     if (!inPowerLoader && loaderObstacle && x > loaderObstacle.x0 - R && x < loaderObstacle.x1 + R && z > loaderObstacle.z0 - R && z < loaderObstacle.z1 + R) return false;
     return true;
   }
@@ -1769,9 +1783,55 @@ function buildCargoBay() {
   box(0.95, 0.06, 1.55, -2.95, 0.84, -6.15, maintTrimMat, true);
   box(0.88, 0.80, 1.45, -2.95, 0.40, -6.15, maintRedMat, true);
   bayObstacles.push({ x0: -3.45, x1: -2.45, z0: -6.95, z1: -5.35 });
-  const benchLight = new THREE.PointLight(0xffdfb0, 1.0, 4.0, 2);
-  benchLight.position.set(-2.75, 1.45, -6.15);
-  addObj(benchLight);
+  bayBenchLight = new THREE.PointLight(0xffdfb0, 1.0, 5.5, 1.8);
+  bayBenchLight.position.set(-2.75, 1.55, -6.15);
+  addObj(bayBenchLight);
+  // Crafting station backboard, glowing blueprint mat, beacon & welding sparks
+  box(0.06, 0.92, 1.52, -3.38, 1.32, -6.15, maintTrimMat, true);
+  const craftSignTex = makeCanvas(512, 192, (g, w, h) => {
+    g.fillStyle = '#041218'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4ef0ff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#4ef0ff'; g.font = '700 32px ui-monospace, monospace';
+    g.fillText('WORKBENCH // CRAFT', 22, 54);
+    g.fillStyle = '#ffd27a'; g.font = '600 24px ui-monospace, monospace';
+    g.fillText('FLAMETHROWER: TORCH + FUEL', 22, 108);
+    g.fillStyle = '#7dffa8'; g.fillText('[E] ASSEMBLE', 22, 156);
+  });
+  const craftBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.36, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: craftSignTex, emissiveIntensity: 1.15 })
+  );
+  craftBoard.position.set(-3.34, 1.34, -6.15);
+  craftBoard.rotation.y = Math.PI / 2;
+  addObj(craftBoard);
+  const bpMat = new THREE.MeshStandardMaterial({ color: 0x061b26, emissive: 0x1e88a8, emissiveIntensity: 0.75, roughness: 0.4 });
+  const bpPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.36), bpMat);
+  bpPlane.rotation.x = -Math.PI / 2;
+  bpPlane.rotation.z = Math.PI / 2;
+  bpPlane.position.set(-2.85, 0.875, -6.15);
+  addObj(bpPlane);
+  bayBenchBeaconMat = new THREE.MeshStandardMaterial({ color: 0x1a1000, emissive: 0xffa82a, emissiveIntensity: 0.4 });
+  const benchBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.12, 10), bayBenchBeaconMat);
+  benchBeacon.position.set(-3.36, 1.84, -6.15);
+  addObj(benchBeacon);
+  bayBenchLed1Mat = new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: 0xff3020, emissiveIntensity: 1.2 });
+  bayBenchLed2Mat = new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: 0xff3020, emissiveIntensity: 1.2 });
+  const led1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.08), bayBenchLed1Mat);
+  led1.position.set(-2.50, 0.85, -6.32);
+  addObj(led1);
+  const led2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.08), bayBenchLed2Mat);
+  led2.position.set(-2.50, 0.85, -5.98);
+  addObj(led2);
+  bayBenchArcLight = new THREE.PointLight(0x88f4ff, 0, 5.0, 2);
+  bayBenchArcLight.position.set(-2.85, 1.05, -6.15);
+  addObj(bayBenchArcLight);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffe47a });
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), sparkMat);
+    sp.visible = false;
+    addObj(sp);
+    bayBenchSparks.push({ mesh: sp, phase: i * 1.05 });
+  }
 
   bayTorchGroup = new THREE.Group();
   bayTorchGroup.position.set(-2.88, 0.90, -6.48);
@@ -1815,6 +1875,66 @@ function buildCargoBay() {
   bayBenchHit.userData.kind = 'bayBench';
   addObj(bayBenchHit);
   interactables.push(bayBenchHit);
+
+  // See-through security cage & barred sliding gate around the crafting alcove (x in [-5.8, -2.1], z in [-7.8, -4.6])
+  const cageBarMat = new THREE.MeshStandardMaterial({ color: 0x3b444e, metalness: 0.78, roughness: 0.30 });
+  const cageTrimMat = new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: 0.70, roughness: 0.38 });
+  function addSeeThroughFence(x0, z0, x1, z1) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const ang = Math.atan2(x1 - x0, z1 - z0);
+    const fg = new THREE.Group();
+    fg.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    fg.rotation.y = ang;
+    addObj(fg);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, len), cageTrimMat);
+    curb.position.set(0, 0.09, 0); fg.add(curb);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, len), cageTrimMat);
+    topRail.position.set(0, 2.45, 0); fg.add(topRail);
+    const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, len), cageBarMat);
+    midRail.position.set(0, 1.25, 0); fg.add(midRail);
+    const count = Math.max(2, Math.floor(len / 0.22));
+    for (let i = 0; i <= count; i++) {
+      const bz = -len / 2 + (i / count) * len;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.36, 8), cageBarMat);
+      bar.position.set(0, 1.26, bz); fg.add(bar);
+    }
+  }
+  addSeeThroughFence(-5.8, -4.6, -2.1, -4.6);
+  addSeeThroughFence(-5.8, -7.8, -2.1, -7.8);
+  addSeeThroughFence(-2.1, -7.8, -2.1, -6.90);
+  addSeeThroughFence(-2.1, -5.50, -2.1, -4.6);
+  box(0.18, 0.85, 1.50, -2.1, 2.82, -6.20, cageTrimMat, false);
+  bayObstacles.push({ x0: -5.8, x1: -2.02, z0: -4.72, z1: -4.48 });
+  bayObstacles.push({ x0: -5.8, x1: -2.02, z0: -7.92, z1: -7.68 });
+  bayObstacles.push({ x0: -2.20, x1: -2.00, z0: -7.85, z1: -6.88 });
+  bayObstacles.push({ x0: -2.20, x1: -2.00, z0: -5.52, z1: -4.55 });
+
+  // Sliding see-through barred gate at x = -2.1, z in [-6.90, -5.50]
+  bayCraftGateMesh = new THREE.Group();
+  bayCraftGateMesh.position.set(-2.1, 0, -6.20);
+  addObj(bayCraftGateMesh);
+  const gTop = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 1.38), cageTrimMat);
+  gTop.position.set(0, 2.34, 0); bayCraftGateMesh.add(gTop);
+  const gBot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 1.38), cageTrimMat);
+  gBot.position.set(0, 0.08, 0); bayCraftGateMesh.add(gBot);
+  const gMid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 1.38), cageBarMat);
+  gMid.position.set(0, 1.20, 0); bayCraftGateMesh.add(gMid);
+  for (let i = -3; i <= 3; i++) {
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.26, 8), cageBarMat);
+    gb.position.set(0, 1.21, i * 0.19); bayCraftGateMesh.add(gb);
+  }
+  // Security Tuner Keypad outside the gate post (-1.96, 1.15, -5.25)
+  box(0.18, 0.42, 0.28, -1.96, 1.15, -5.25, cageTrimMat, true);
+  bayGateLedMat = new THREE.MeshStandardMaterial({ color: 0x001820, emissive: 0x4ef0ff, emissiveIntensity: 1.5 });
+  const gLed = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.18), bayGateLedMat);
+  gLed.position.set(-1.86, 1.20, -5.25);
+  addObj(gLed);
+  const gHit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  gHit.position.set(-1.90, 1.15, -5.25);
+  gHit.layers.set(1);
+  gHit.userData.kind = 'bayGateKeypad';
+  addObj(gHit);
+  interactables.push(gHit);
 
   // Parker's body slumped near the L1 elevator room entry with chest-burst hole
   parkerGroup = new THREE.Group();
@@ -7700,6 +7820,7 @@ function pickTarget() {
     if (ud.kind === 'jonesyCarrier') return { type: 'jonesyCarrier' };
     if (ud.kind === 'powerLoader') return { type: 'powerLoader' };
     if (ud.kind === 'bayBench') return { type: 'bayBench' };
+    if (ud.kind === 'bayGateKeypad') return { type: 'bayGateKeypad' };
     if (ud.kind === 'hatch') return { type: 'hatch', door: ud.door };
   }
   let best = null;
@@ -8050,6 +8171,8 @@ function tryInteract() {
     enterPowerLoader();
   } else if (target.type === 'bayBench') {
     buildBayFlamethrower();
+  } else if (target.type === 'bayGateKeypad') {
+    interactBayGateKeypad();
   } else beginOpen(target.door);
 }
 
@@ -8526,7 +8649,7 @@ function updateHud() {
   else if (upperActive) need.textContent = brettSceneState === 'idle' ? 'Enter Engine Room & inspect Brett to unlock the Exit' : 'Exit unlocked — head to the EXIT hatch!';
   else if (state === 'elevator') need.textContent = 'Ascending to Upper Deck...';
   else if (parkerChaseState === 'chasing') need.textContent = 'Wait at the airlock — Alien is chasing Parker in the Cargo Bay!';
-  else if (bayActive && !baySealed) need.textContent = 'Inspect Parker & build flamethrower on his desk (or head to elevator)';
+  else if (bayActive && !baySealed) need.textContent = !parkerInspected ? 'Inspect Parker (E) to search the Maintenance Bay' : (bayCraftT > 0 ? 'WELDING FLAMETHROWER... ' + Math.round((bayCraftT / 1.2) * 100) + '%' : (!bayFlameBuilt ? 'CRAFT FLAMETHROWER AT WORKBENCH -> (or head to elevator)' : 'Flamethrower ready — Sprint (Shift) to the Elevator!'));
   else if (bayActive) need.textContent = 'Sprint (Shift) to the Elevator';
   else if (exitLift > 0.9) need.textContent = 'Walk through the airlock';
   else if (ready) need.textContent = 'Open the airlock at the end of the hall';
@@ -8688,11 +8811,13 @@ function updateHud() {
     prompt.textContent = 'E  —  INSPECT JONESY CARRIER';
   } else if (target.type === 'powerLoader') {
     prompt.textContent = 'E  —  ENTER P-5000 POWER LOADER';
+  } else if (target.type === 'bayGateKeypad') {
+    prompt.textContent = bayCraftGateOpen ? 'GATE OPEN' : (!parkerInspected ? 'INSPECT PARKER FIRST' : 'E  —  UNLOCK WORKBENCH GATE');
   } else if (target.type === 'bayBench') {
     if (!parkerInspected) prompt.textContent = 'INSPECT PARKER FIRST';
+    else if (bayCraftT > 0) prompt.textContent = 'WELDING FLAMETHROWER...';
     else if (bayFlameBuilt) prompt.textContent = 'FLAMETHROWER BUILT';
-    else if (bayTorchGot && bayFuelGot) prompt.textContent = 'E  —  BUILD FLAMETHROWER';
-    else prompt.textContent = 'COLLECT WELDING TORCH & FUEL CANISTER FIRST';
+    else prompt.textContent = 'E  —  CRAFT FLAMETHROWER (' + ((bayTorchGot ? 1 : 0) + (bayFuelGot ? 1 : 0)) + '/2 PARTS)';
   } else if (target.type === 'exit') {
     if (exitLift > 0.9) prompt.textContent = 'WALK THROUGH';
     else if (ready) prompt.textContent = 'E  —  OPEN AIRLOCK';
@@ -9247,6 +9372,54 @@ function updateCargoBay(dt) {
     const goalY = baySealed ? 1.1 : 3.6;
     airlockDoorMesh.position.y += (goalY - airlockDoorMesh.position.y) * (1 - Math.exp(-dt * 12));
   }
+  bayCraftGateLift += ((bayCraftGateOpen ? 1 : 0) - bayCraftGateLift) * (1 - Math.exp(-dt * 6));
+  if (bayCraftGateMesh) bayCraftGateMesh.position.y = bayCraftGateLift * 2.45;
+  if (bayGateLedMat) {
+    bayGateLedMat.emissive.setHex(bayCraftGateOpen ? 0x39ff88 : (parkerInspected ? 0xffa82a : 0xff3020));
+    bayGateLedMat.emissiveIntensity = bayCraftGateOpen ? 1.2 : (parkerInspected ? 1.4 + 0.8 * Math.sin(performance.now() * 0.008) : 0.8);
+  }
+  if (bayBenchLed1Mat) bayBenchLed1Mat.emissive.setHex((bayTorchGot || bayFlameBuilt) ? 0x39ff88 : 0xff3020);
+  if (bayBenchLed2Mat) bayBenchLed2Mat.emissive.setHex((bayFuelGot || bayFlameBuilt) ? 0x39ff88 : 0xff3020);
+  if (bayBenchBeaconMat && bayBenchLight) {
+    if (parkerInspected && !bayFlameBuilt) {
+      const bp = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      bayBenchBeaconMat.emissive.setHex(bayCraftT > 0 ? 0x4ef0ff : 0xffa82a);
+      bayBenchBeaconMat.emissiveIntensity = 0.8 + bp * 1.8;
+      bayBenchLight.color.setHex(bayCraftT > 0 ? 0x9ef6ff : 0xffdfa8);
+      bayBenchLight.intensity = 1.4 + bp * 1.4;
+    } else {
+      bayBenchBeaconMat.emissive.setHex(bayFlameBuilt ? 0x39ff88 : 0x553010);
+      bayBenchBeaconMat.emissiveIntensity = bayFlameBuilt ? 0.9 : 0.3;
+      bayBenchLight.color.setHex(0xffdfb0);
+      bayBenchLight.intensity = 1.0;
+    }
+  }
+  if (bayCraftT > 0 && !bayFlameBuilt) {
+    bayCraftT += dt;
+    bayCraftSparkT -= dt;
+    if (bayCraftSparkT <= 0) {
+      bayCraftSparkT = 0.16;
+      noiseBurst(0.05, 0.14, 1900);
+    }
+    if (bayBenchArcLight) bayBenchArcLight.intensity = 1.5 + Math.random() * 2.8;
+    for (const sp of bayBenchSparks) {
+      sp.mesh.visible = true;
+      const t = (bayCraftT * 5 + sp.phase) % 1;
+      const ang = sp.phase * 2.7;
+      sp.mesh.position.set(-2.85 + Math.cos(ang) * 0.28 * t, 0.92 + Math.sin(t * Math.PI) * 0.34, -6.15 + Math.sin(ang) * 0.28 * t);
+    }
+    if (bayCraftT >= 1.2) {
+      bayCraftT = 0;
+      bayFlameBuilt = true;
+      hasFlamethrower = true;
+      flameFuel = 100;
+      if (bayBenchArcLight) bayBenchArcLight.intensity = 0;
+      for (const sp of bayBenchSparks) sp.mesh.visible = false;
+      hydraulic();
+      scoreBlip();
+      toast('FLAMETHROWER BUILT! [F / R-CLICK]');
+    }
+  }
   if (!baySealed && player.pos.z < -10.5) {
     baySealed = true;
     bayAlienDropped = true;
@@ -9276,8 +9449,7 @@ function updateCargoBay(dt) {
         const nz = dz / dist;
         const baySpd = bayAlienStunT > 0 ? 0.55 : ALIEN_BAY_SPEED;
         const stepDist = Math.min(dist, baySpd * dt);
-        alien.root.position.x += nx * stepDist;
-        alien.root.position.z += nz * stepDist;
+        moveNpcWithSlide(alien.root.position, nx * stepDist, nz * stepDist, bayNpcCanStand);
         alien.root.position.y = Math.abs(Math.sin(bayDropT * 8)) * 0.04;
         const facePlayer = yawForForward(new THREE.Vector3(nx, 0, nz));
         alien.root.rotation.y = lerpAngle(alien.root.rotation.y, facePlayer, 1 - Math.exp(-dt * 8));
@@ -9386,6 +9558,13 @@ function enterUpperDeck() {
   bayTorchGot = false;
   bayFuelGot = false;
   bayFlameBuilt = false;
+  bayCraftT = 0;
+  bayCraftSparkT = 0;
+  bayCraftGateOpen = false;
+  bayCraftGateLift = 0;
+  if (bayCraftGateMesh) bayCraftGateMesh.position.y = 0;
+  if (bayBenchArcLight) bayBenchArcLight.intensity = 0;
+  for (const sp of bayBenchSparks) sp.mesh.visible = false;
   inPowerLoader = false;
   loaderObstacle = { x0: -0.72, x1: 0.72, z0: -11.92, z1: -10.48 };
   if (loaderGroup) { loaderGroup.position.set(0.0, 0, -11.2); loaderGroup.rotation.y = Math.PI; }
@@ -10692,16 +10871,19 @@ function updateLevel3(dt) {
         if (!level5Active && l4Alien && l4Alien.root.visible) {
           if (l4AlienTorchedT > 0) l4AlienTorchedT = Math.max(0, l4AlienTorchedT - dt);
           if (l4AlienState === 'stalking') {
-            const dx = player.pos.x - l4Alien.root.position.x;
-            const dz = player.pos.z - l4Alien.root.position.z;
+            let tx = player.pos.x, tz = player.pos.z;
+            if ((l4Alien.root.position.x < -25.0 && player.pos.x > -24.8) || (l4Alien.root.position.x > -24.8 && player.pos.x < -25.0)) {
+              tx = -24.8; tz = -87.0;
+            }
+            const dx = tx - l4Alien.root.position.x;
+            const dz = tz - l4Alien.root.position.z;
             const dist = Math.hypot(dx, dz);
             if (dist > 0.05) {
               const nx = dx / dist;
               const nz = dz / dist;
               const spd = l4AlienTorchedT > 0 ? 0.65 : 2.25;
               const stepDist = Math.min(dist, spd * dt);
-              l4Alien.root.position.x += nx * stepDist;
-              l4Alien.root.position.z += nz * stepDist;
+              moveNpcWithSlide(l4Alien.root.position, nx * stepDist, nz * stepDist, l4NpcCanStand);
               l4Alien.root.position.y = LEVEL3_Y + Math.abs(Math.sin(nowSec * 8)) * 0.04;
               l4Alien.root.rotation.y = lerpAngle(l4Alien.root.rotation.y, yawForForward(new THREE.Vector3(nx, 0, nz)), 1 - Math.exp(-dt * 8));
               l4AlienStepT -= dt;
@@ -11928,6 +12110,9 @@ function updateUpperDeck(dt) {
       if (pos.z < UPPER_Z_FAR + 0.4 && player.pos.z > UPPER_Z_FAR + 0.4) {
         targetX = UPPER_EXIT_X;
         targetZ = UPPER_Z_FAR + 0.6;
+      } else if (pos.z < 21.2 && player.pos.x < -1.6 && player.pos.z > 20.8) {
+        targetX = UPPER_EXIT_X;
+        targetZ = 22.8;
       }
       const dx = targetX - pos.x;
       const dz = targetZ - pos.z;
@@ -11936,8 +12121,7 @@ function updateUpperDeck(dt) {
         const nx = dx / dist;
         const nz = dz / dist;
         const stepDist = Math.min(dist, ALIEN_UPPER_SPEED * dt);
-        pos.x += nx * stepDist;
-        pos.z += nz * stepDist;
+        moveNpcWithSlide(pos, nx * stepDist, nz * stepDist, upperNpcCanStand);
         pos.y = ELEV_RISE + Math.abs(Math.sin(nowSec * 8)) * 0.04;
         freeAlien.rig.root.rotation.y = lerpAngle(freeAlien.rig.root.rotation.y, yawForForward(new THREE.Vector3(nx, 0, nz)), 1 - Math.exp(-dt * 8));
         upperAlienStepT -= dt;
@@ -12574,6 +12758,15 @@ function update(dt) {
   const l5BlowCutscene = level5Active && l5Step === 'blown' && l5BlowT < 3.2 && !params.has('selftest');
   const l5LaunchCutscene = level5Active && l5Step === 'launching' && l5LaunchT < 3.6 && !params.has('selftest');
   if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  if (tunerOpen && state === 'play') {
+    tunerTick += dt;
+    if (tunerTick >= 0.42) {
+      tunerTick -= 0.42;
+      tunerIdx = (tunerIdx + 1) % TUNER_SYMBOLS.length;
+      blip(420, 0.025, 'triangle', 0.025);
+      renderSecurityTuner();
+    }
+  }
   if (survivorActive) {
     if (state === 'joeDying') updateJoeDeath(dt);
     else updateSurvivor(dt);
@@ -14583,6 +14776,14 @@ function startLevel1Maint() {
   exitTarget = 1;
   exitLift = 1;
   if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09 + 2.55;
+  bridgeVisited = true;
+  ashVisited = true;
+  ashInterrogated = true;
+  cargoDoorOpen = true;
+  parkerChaseState = 'done';
+  lambertChaseState = 'done';
+  if (parkerGroup) parkerGroup.visible = true;
+  if (cargoLambertDeadGroup) cargoLambertDeadGroup.visible = true;
   bayActive = true;
   baySealed = false;
   bayAlienDropped = false;
@@ -15464,7 +15665,8 @@ function renderSecurityTuner() {
   }).join('');
 }
 
-function openSecurityTuner() {
+function openSecurityTuner(target = 'survLockdown') {
+  tunerTarget = target;
   tunerOpen = true;
   tunerStep = 0;
   tunerIdx = 0;
@@ -15496,9 +15698,15 @@ function pressSecurityTunerF() {
     if (tunerStep >= 3) {
       scoreBlip();
       closeSecurityTuner();
-      survStairCountdown = 4.0;
       playSharpButton();
-      toast('ACCESS GRANTED — STAIRWELL LOCKDOWN IN 4S!');
+      if (tunerTarget === 'bayGate') {
+        bayCraftGateOpen = true;
+        hydraulic();
+        toast('ACCESS GRANTED — WORKBENCH GATE OPEN!');
+      } else {
+        survStairCountdown = 4.0;
+        toast('ACCESS GRANTED — STAIRWELL LOCKDOWN IN 4S!');
+      }
     } else {
       renderSecurityTuner();
     }
@@ -15511,7 +15719,7 @@ function pressSecurityTunerF() {
 
 function interactSurvLockdown() {
   if (!survivorActive || survStairLocked || survStairCountdown > 0 || tunerOpen) return;
-  openSecurityTuner();
+  openSecurityTuner('survLockdown');
 }
 
 function interactSurvGenerator() {
@@ -15558,15 +15766,6 @@ function interactSurvElevator() {
 
 function updateSurvivor(dt) {
   if (!survivorActive || state !== 'play') return;
-  if (tunerOpen) {
-    tunerTick += dt;
-    if (tunerTick >= 0.42) {
-      tunerTick -= 0.42;
-      tunerIdx = (tunerIdx + 1) % TUNER_SYMBOLS.length;
-      blip(420, 0.025, 'triangle', 0.025);
-      renderSecurityTuner();
-    }
-  }
   player.pos.y = survGroundY(player.pos.x, player.pos.z) + EYE;
   survReadyDoorLift += ((survReadyDoorOpen ? 1 : 0) - survReadyDoorLift) * (1 - Math.exp(-dt * 6));
   if (survReadyDoorMesh) survReadyDoorMesh.position.y = SURV_Y + 1.19 + survReadyDoorLift * 2.5;
@@ -15621,10 +15820,11 @@ function updateSurvivor(dt) {
     const awayX = survAlien.root.position.x - player.pos.x;
     const awayZ = survAlien.root.position.z - player.pos.z;
     const len = Math.max(0.01, Math.hypot(awayX, awayZ));
-    survAlien.root.position.x += (awayX / len) * 3.2 * dt;
-    survAlien.root.position.z += (awayZ / len) * 3.2 * dt;
-    survAlien.root.position.x = clamp(survAlien.root.position.x, SURV_X - 11.2, SURV_X + 11.2);
-    survAlien.root.position.z = clamp(survAlien.root.position.z, -9.2, 8.2);
+    survMoveNpc(survAlien.root.position, (awayX / len) * 3.2 * dt, (awayZ / len) * 3.2 * dt, survAlien.root.position.y);
+    if (Math.abs(survAlien.root.position.x - SURV_X) <= 2.0 && survAlien.root.position.z >= -7.5 && survAlien.root.position.z <= 6.0) {
+      const sy = SURV_Y + clamp((4.5 - survAlien.root.position.z) / 10.5, 0, 1) * SURV_Y2;
+      survAlien.root.position.y = lerp(survAlien.root.position.y, sy, 1 - Math.exp(-dt * 6));
+    }
     survAlien.root.rotation.y = yawForForward(new THREE.Vector3(awayX, 0, awayZ));
     if (survAlienFleeT <= 0) survAlienState = 'patrol';
     return;
@@ -15638,33 +15838,73 @@ function updateSurvivor(dt) {
   }
   if (hidden && survAlienState === 'chase') survAlienState = 'patrol';
 
+  const aPos = survAlien.root.position;
+  const aFloor = aPos.y >= 1.8 ? 2 : 1;
+  const aInStair = Math.abs(aPos.x - SURV_X) <= 2.0 && aPos.z >= -7.5 && aPos.z <= 6.0;
+  const pInStair = Math.abs(player.pos.x - SURV_X) <= 2.0 && player.pos.z >= -7.5 && player.pos.z <= 6.0;
   let tx, ty, tz, spd;
   if (survAlienState === 'chase' && !hidden) {
-    tx = player.pos.x;
-    ty = player.pos.y - EYE;
-    tz = player.pos.z;
     spd = 2.95;
+    if (!aInStair && (pInStair || pFloor !== aFloor)) {
+      if (aFloor === 1) {
+        if (survStairLocked || survStairDoorDrop > 0.45) {
+          tx = player.pos.x; ty = SURV_Y; tz = player.pos.z;
+        } else if (aPos.z < 5.5) {
+          const sideX = SURV_X + (aPos.x >= SURV_X ? 10.5 : -10.5);
+          tx = sideX; ty = SURV_Y;
+          tz = Math.abs(aPos.x - SURV_X) < 8.5 ? -8.5 : 7.0;
+        } else {
+          tx = SURV_X; ty = SURV_Y;
+          tz = Math.abs(aPos.x - SURV_X) > 1.2 ? 6.6 : 4.8;
+        }
+      } else {
+        if (aPos.z > -7.0) {
+          const sideX = SURV_X + (aPos.x >= SURV_X ? 10.5 : -10.5);
+          tx = sideX; ty = SURV_Y2;
+          tz = Math.abs(aPos.x - SURV_X) < 8.5 ? 8.0 : -8.5;
+        } else {
+          tx = SURV_X; ty = SURV_Y2;
+          tz = Math.abs(aPos.x - SURV_X) > 1.2 ? -8.0 : -6.2;
+        }
+      }
+    } else if (aInStair && !pInStair && pFloor !== aFloor) {
+      tx = SURV_X;
+      tz = pFloor === 1 ? 6.6 : -8.0;
+      ty = SURV_Y + clamp((4.5 - aPos.z) / 10.5, 0, 1) * SURV_Y2;
+    } else {
+      tx = player.pos.x;
+      tz = player.pos.z;
+      ty = aInStair ? SURV_Y + clamp((4.5 - aPos.z) / 10.5, 0, 1) * SURV_Y2 : (player.pos.y - EYE);
+    }
   } else {
-    const wps2 = [[SURV_X + 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, 8.0], [SURV_X + 10.5, SURV_Y2, 8.0]];
-    const wps1 = [[SURV_X + 10.5, SURV_Y, -8.5], [SURV_X - 10.5, SURV_Y, -8.5], [SURV_X - 10.5, SURV_Y, 7.0], [SURV_X + 10.5, SURV_Y, 7.0]];
-    const list = (pFloor === 2 || survStairLocked) ? wps2 : wps1;
-    const wp = list[survAlienWP % list.length];
-    tx = wp[0]; ty = wp[1]; tz = wp[2];
     spd = 2.05;
-    if (Math.hypot(tx - survAlien.root.position.x, tz - survAlien.root.position.z) < 0.8) survAlienWP += 1;
+    if (aInStair) {
+      tx = SURV_X;
+      tz = aFloor === 1 ? 6.6 : -8.0;
+      ty = SURV_Y + clamp((4.5 - aPos.z) / 10.5, 0, 1) * SURV_Y2;
+    } else {
+      const wps2 = [[SURV_X + 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, 8.0], [SURV_X + 10.5, SURV_Y2, 8.0]];
+      const wps1 = [[SURV_X + 10.5, SURV_Y, -8.5], [SURV_X - 10.5, SURV_Y, -8.5], [SURV_X - 10.5, SURV_Y, 7.0], [SURV_X + 10.5, SURV_Y, 7.0]];
+      const list = aFloor === 2 ? wps2 : wps1;
+      const wp = list[survAlienWP % list.length];
+      tx = wp[0]; ty = wp[1]; tz = wp[2];
+      if (Math.hypot(tx - aPos.x, tz - aPos.z) < 0.8) survAlienWP += 1;
+    }
   }
-  const adx = tx - survAlien.root.position.x;
-  const adz = tz - survAlien.root.position.z;
+  const adx = tx - aPos.x;
+  const adz = tz - aPos.z;
   const adist = Math.hypot(adx, adz);
   if (adist > 0.05) {
     const nx = adx / adist;
     const nz = adz / adist;
-    survAlien.root.position.x += nx * Math.min(adist, spd * dt);
-    survAlien.root.position.z += nz * Math.min(adist, spd * dt);
-    survAlien.root.position.y = lerp(survAlien.root.position.y, ty, 1 - Math.exp(-dt * 4));
+    const aStep = Math.min(adist, spd * dt);
+    survMoveNpc(aPos, nx * aStep, nz * aStep, aPos.y);
+    const nowInStair = Math.abs(aPos.x - SURV_X) <= 2.0 && aPos.z >= -7.5 && aPos.z <= 6.0;
+    const targetY = nowInStair ? SURV_Y + clamp((4.5 - aPos.z) / 10.5, 0, 1) * SURV_Y2 : ty;
+    aPos.y = lerp(aPos.y, targetY, 1 - Math.exp(-dt * 6));
     survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(nx, 0, nz)), 1 - Math.exp(-dt * 8));
     survAlienStepT -= dt;
-    if (survAlienStepT <= 0) { survAlienStepT = survAlienState === 'chase' ? 0.38 : 0.58; playGiantFootsteps(survAlien.root.position); }
+    if (survAlienStepT <= 0) { survAlienStepT = survAlienState === 'chase' ? 0.38 : 0.58; playGiantFootsteps(aPos); }
   }
   if (!hidden && sameFloor && distToPlayer < 0.95) {
     fledUsed = true;
@@ -15690,6 +15930,97 @@ function updateSurvivor(dt) {
     playScreamFirst();
     playAlienMix(true);
     toast('IT CAUGHT YOU');
+  }
+}
+
+function moveNpcWithSlide(pos, stepX, stepZ, canStandFn) {
+  if (canStandFn(pos.x + stepX, pos.z + stepZ)) {
+    pos.x += stepX;
+    pos.z += stepZ;
+  } else {
+    if (canStandFn(pos.x + stepX, pos.z)) pos.x += stepX;
+    if (canStandFn(pos.x, pos.z + stepZ)) pos.z += stepZ;
+  }
+}
+
+function bayNpcCanStand(x, z) {
+  const r = 0.42;
+  if (Math.abs(x) > BAY_HALF_W - r || z < BAY_END + r || z > AIR_END - r) return false;
+  for (const ob of bayObstacles) {
+    if (x > ob.x0 - r && x < ob.x1 + r && z > ob.z0 - r && z < ob.z1 + r) return false;
+  }
+  if (loaderObstacle && x > loaderObstacle.x0 - r && x < loaderObstacle.x1 + r && z > loaderObstacle.z0 - r && z < loaderObstacle.z1 + r) return false;
+  return true;
+}
+
+function upperNpcCanStand(x, z) {
+  const r = 0.42;
+  if (z <= UPPER_Z_FAR - r) {
+    if (x < -7.5 + r || x > 5.7 - r || z < -12.5 + r) return false;
+    if (Math.hypot(x, z + 6.3) < 1.55 + r) return false;
+    for (const [cx, cz] of [[2.3, -9.2], [2.3, -3.4], [-2.3, -9.2], [-2.3, -3.4]]) {
+      if (Math.hypot(x - cx, z - cz) < 0.68 + r) return false;
+    }
+    if (x > -6.9 - r && x < -4.3 + r && z > -10.2 - r && z < -7.8 + r) return false;
+    if (x > -6.9 - r && x < -4.3 + r && z > -4.8 - r && z < -2.4 + r) return false;
+    return true;
+  }
+  if (z <= UPPER_Z_FAR + r + 0.12) {
+    return upperExitLift > 0.85 && Math.abs(x - UPPER_EXIT_X) <= 0.76 - r;
+  }
+  const inTunnel = x >= UPPER_EXIT_X - 1.2 + r && x <= UPPER_EXIT_X + 1.2 - r && z <= TUNNEL_END_Z - r;
+  const inRightPath = z >= 21.6 + r && z <= TUNNEL_END_Z - r && x >= -20.3 + r && x <= UPPER_EXIT_X + 1.2 - r;
+  return inTunnel || inRightPath;
+}
+
+function l4NpcCanStand(x, z) {
+  const r = 0.42;
+  const inVestibule = x >= -32.0 + r && x <= -25.0 && z >= -92.0 + r && z <= -82.0 - r;
+  const inArch = x >= -25.2 && x <= -24.5 && z >= -88.2 + r && z <= -85.8 - r;
+  const onDesk = x > -19.15 - r && x < -17.85 + r && z > -87.75 - r && z < -86.25 + r;
+  const inMainframe = x >= -24.8 + r && x <= -14.0 - r && z >= -92.5 + r && z <= -81.5 - r && !onDesk;
+  return inVestibule || inArch || inMainframe;
+}
+
+function survNpcCanStand(x, z, y) {
+  const dx = x - SURV_X;
+  const onUpper = y >= 1.8;
+  const stairR = 0.55;
+  if (Math.abs(dx) <= 2.0 - stairR && z >= -7.5 && z <= 6.0) {
+    if (survStairDoorDrop > 0.45 && z >= 4.9 && z <= 6.0 && !onUpper) return false;
+    if (!onUpper && z < -6.7) return false;
+    if (onUpper && z > 5.0) return false;
+    return true;
+  }
+  if (!onUpper) {
+    const inSouth = dx >= -12.0 + R && dx <= 12.0 - R && z >= 5.5 + R && z <= 8.5 - R;
+    const inWest = dx >= -12.0 + R && dx <= -9.0 - R && z >= -10.0 + R && z <= 8.5 - R;
+    const inEast = dx >= 9.0 + R && dx <= 12.0 - R && z >= -10.0 + R && z <= 8.5 - R;
+    const inNorth = dx >= -12.0 + R && dx <= 12.0 - R && z >= -10.0 + R && z <= -7.0 - R;
+    const inStoreGap = dx >= -12.6 && dx <= -11.4 && z >= -1.0 + R && z <= 1.0 - R;
+    const inStore = dx >= -16.5 + R && dx <= -12.0 - R && z >= -3.0 + R && z <= 3.0 - R;
+    const inSupplyGap = dx >= 11.4 && dx <= 12.6 && z >= -1.0 + R && z <= 1.0 - R;
+    const inSupply = dx >= 12.0 + R && dx <= 16.5 - R && z >= -3.0 + R && z <= 3.0 - R;
+    return inSouth || inWest || inEast || inNorth || inStoreGap || inStore || inSupplyGap || inSupply;
+  }
+  const inNorth2 = dx >= -12.0 + R && dx <= 12.0 - R && z >= -10.0 + R && z <= -7.0 - R;
+  const inWest2 = dx >= -12.0 + R && dx <= -9.0 - R && z >= -10.0 + R && z <= 9.5 - R;
+  const inEast2 = dx >= 9.0 + R && dx <= 12.0 - R && z >= -10.0 + R && z <= 9.5 - R;
+  const inSouth2 = dx >= -12.0 + R && dx <= 12.0 - R && z >= 6.5 + R && z <= 9.5 - R;
+  const inDataGap = dx >= 11.4 && dx <= 12.6 && z >= -7.0 + R && z <= -5.0 - R;
+  const inData = dx >= 12.0 + R && dx <= 16.5 - R && z >= -9.0 + R && z <= -3.0 - R;
+  const inGenGap = dx >= -12.6 && dx <= -11.4 && z >= 3.0 + R && z <= 5.0 - R;
+  const inGen = dx >= -16.5 + R && dx <= -12.0 - R && z >= 1.0 + R && z <= 7.0 - R;
+  return inNorth2 || inWest2 || inEast2 || inSouth2 || inDataGap || inData || inGenGap || inGen;
+}
+
+function survMoveNpc(pos, stepX, stepZ, y) {
+  if (survNpcCanStand(pos.x + stepX, pos.z + stepZ, y)) {
+    pos.x += stepX;
+    pos.z += stepZ;
+  } else {
+    if (survNpcCanStand(pos.x + stepX, pos.z, y)) pos.x += stepX;
+    if (survNpcCanStand(pos.x, pos.z + stepZ, y)) pos.z += stepZ;
   }
 }
 
@@ -15751,8 +16082,8 @@ function updateWorkingJoe(dt) {
   const jdist = Math.hypot(jdx, jdz);
   if (jdist > 0.05) {
     const nx = jdx / jdist, nz = jdz / jdist;
-    survJoeGroup.position.x += nx * Math.min(jdist, spd * dt);
-    survJoeGroup.position.z += nz * Math.min(jdist, spd * dt);
+    const jStep = Math.min(jdist, spd * dt);
+    survMoveNpc(survJoeGroup.position, nx * jStep, nz * jStep, survJoeGroup.position.y);
     survJoeGroup.rotation.y = lerpAngle(survJoeGroup.rotation.y, yawForForward(new THREE.Vector3(nx, 0, nz)), 1 - Math.exp(-dt * 7));
     survJoeStepT += dt * (survJoeState === 'chase' ? 9 : 6);
     const sw = Math.sin(survJoeStepT) * 0.42;
@@ -15818,8 +16149,8 @@ function updateMotionTracker(dt) {
   for (const r of [24, 48, 70]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
   g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 52, cy - 52); g.moveTo(cx, cy); g.lineTo(cx + 52, cy - 52); g.stroke();
 
-  const hasAlien = survStarted && survAlien && survAlien.root.visible;
-  const hasJoe = survStarted && survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned';
+  const hasAlien = survStarted && survAlien && survAlien.root.visible && Math.abs(player.pos.y - EYE - survAlien.root.position.y) < 1.8;
+  const hasJoe = survStarted && survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && Math.abs(player.pos.y - EYE - survJoeGroup.position.y) < 1.8;
   if (!hasAlien && !hasJoe) {
     g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
     g.fillText('--.-m', cx, h - 12);
@@ -16097,6 +16428,7 @@ function inspectKaneBody() {
 function inspectParkerBody() {
   parkerInspected = true;
   showCrewIdCard('parker');
+  if (!bayFlameBuilt) toast('CRAFT FLAMETHROWER AT WORKBENCH ->');
 }
 
 function inspectLambertBody() {
@@ -16124,16 +16456,27 @@ function collectBayFuel() {
   toast(bayTorchGot ? 'GOT FUEL CANISTER — BUILD FLAMETHROWER ON DESK!' : 'GOT FUEL CANISTER (1/2)');
 }
 
+function interactBayGateKeypad() {
+  if (!parkerInspected) { deny(); toast('INSPECT PARKER FIRST'); return; }
+  if (bayCraftGateOpen || tunerOpen) return;
+  openSecurityTuner('bayGate');
+}
+
 function buildBayFlamethrower() {
   if (!parkerInspected) { deny(); toast('INSPECT PARKER FIRST'); return; }
-  if (!bayTorchGot || !bayFuelGot) { deny(); toast('COLLECT WELDING TORCH & FUEL CANISTER FIRST'); return; }
-  if (bayFlameBuilt) return;
-  bayFlameBuilt = true;
-  hasFlamethrower = true;
-  flameFuel = 100;
-  hydraulic();
-  scoreBlip();
-  toast('FLAMETHROWER BUILT! [F / R-CLICK]');
+  if (bayFlameBuilt || bayCraftT > 0) return;
+  if (!bayTorchGot) {
+    bayTorchGot = true;
+    if (bayTorchGroup) bayTorchGroup.visible = false;
+  }
+  if (!bayFuelGot) {
+    bayFuelGot = true;
+    if (bayFuelGroup) bayFuelGroup.visible = false;
+  }
+  bayCraftT = 0.001;
+  bayCraftSparkT = 0;
+  blip(640, 0.08, 'sine', 0.08);
+  toast('2/2 PARTS READY — WELDING FLAMETHROWER...');
 }
 
 function enterPowerLoader() {
