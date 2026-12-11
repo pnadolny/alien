@@ -205,6 +205,9 @@ let l3BrakeLeverArm = null;
 let l3BrakeLight = null;
 let level4Active = false;
 let l4MuthurOverridden = false;
+let l4MuthurOpen = false;
+let l4MuthurStep = 0;
+let l4MuthurLogLines = [];
 let l4MuthurScreen = null;
 let l4MuthurLockTex = null;
 let l4MuthurOverrideTex = null;
@@ -228,6 +231,10 @@ let flameLight = null;
 const flameParticles = [];
 let flameEmitT = 0;
 let l4FlamethrowerPickup = null;
+let l4FtLight = null;
+let l4FtBeaconMat = null;
+let l4FtRingMat = null;
+let l4FtTankMat = null;
 let l4Alien = null;
 let l4AlienState = 'idle';
 let l4AlienHealth = 1.0;
@@ -239,6 +246,10 @@ let harpoonReloadT = 0;
 let harpoonGroup = null;
 let harpoonSpearMesh = null;
 let l5HarpoonPickup = null;
+let l5HpLight = null;
+let l5HpBeaconMat = null;
+let l5HpRingMat = null;
+let l5HpYellowMat = null;
 let harpoonBolt = null;
 let level5Active = false;
 let l5Step = 'bay';
@@ -6836,15 +6847,22 @@ function buildLevel4Muthur(y3) {
   l4FlamethrowerPickup.rotation.y = 0.45;
   addObj(l4FlamethrowerPickup);
   const ftBodyMat = new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 });
-  const ftTankMat = new THREE.MeshStandardMaterial({ color: 0xd99220, metalness: 0.45, roughness: 0.35 });
+  l4FtTankMat = new THREE.MeshStandardMaterial({ color: 0xd99220, emissive: 0xff9a20, emissiveIntensity: 0.45, metalness: 0.45, roughness: 0.35 });
   const ftBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), ftBodyMat);
   const ftBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.46, 10), chromeMat);
   ftBarrel.rotation.x = Math.PI / 2;
   ftBarrel.position.set(0, 0.02, -0.44);
-  const ftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), ftTankMat);
+  const ftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), l4FtTankMat);
   ftTank.rotation.x = Math.PI / 2;
   ftTank.position.set(0, -0.10, -0.05);
-  l4FlamethrowerPickup.add(ftBody, ftBarrel, ftTank);
+  l4FtBeaconMat = new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xffa020, emissiveIntensity: 1.5 });
+  const ftBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), l4FtBeaconMat);
+  ftBeacon.position.set(0, 0.24, 0);
+  l4FtRingMat = new THREE.MeshBasicMaterial({ color: 0xffa82a, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const ftRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), l4FtRingMat);
+  ftRing.rotation.x = -Math.PI / 2;
+  ftRing.position.set(0, -0.04, 0);
+  l4FlamethrowerPickup.add(ftBody, ftBarrel, ftTank, ftBeacon, ftRing);
   const ftHit = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.9, 0.9),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
@@ -6853,9 +6871,9 @@ function buildLevel4Muthur(y3) {
   ftHit.userData.kind = 'l4Flamethrower';
   l4FlamethrowerPickup.add(ftHit);
   interactables.push(ftHit);
-  const ftLight = new THREE.PointLight(0xffb84d, 1.0, 3.8, 2);
-  ftLight.position.set(-21.2, y3 + 1.25, -82.3);
-  addObj(ftLight);
+  l4FtLight = new THREE.PointLight(0xffa82a, 1.8, 5.2, 1.8);
+  l4FtLight.position.set(-21.2, y3 + 1.25, -82.3);
+  addObj(l4FtLight);
 
   // Xenomorph that ambushes the skywalk entrance when returning from the spacewalk
   l4Alien = createAlienRig();
@@ -7553,9 +7571,9 @@ function buildLevel5Narcissus(y3) {
   l5HarpoonPickup.rotation.y = -0.55;
   addObj(l5HarpoonPickup);
   const hpBodyMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.65, roughness: 0.35 });
-  const hpYellowMat = new THREE.MeshStandardMaterial({ color: 0xe6a828, metalness: 0.35, roughness: 0.42 });
+  l5HpYellowMat = new THREE.MeshStandardMaterial({ color: 0xe6a828, emissive: 0x4ef0ff, emissiveIntensity: 0.35, metalness: 0.35, roughness: 0.42 });
   const hpBody = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.44), hpBodyMat);
-  const hpBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.36, 10), hpYellowMat);
+  const hpBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.36, 10), l5HpYellowMat);
   hpBarrel.rotation.x = Math.PI / 2;
   hpBarrel.position.set(0, 0.03, -0.32);
   const hpSpear = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.52, 8), chromeMat);
@@ -7564,7 +7582,14 @@ function buildLevel5Narcissus(y3) {
   const hpTip = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.09, 6), chromeMat);
   hpTip.rotation.x = -Math.PI / 2;
   hpTip.position.set(0, 0.03, -0.76);
-  l5HarpoonPickup.add(hpBody, hpBarrel, hpSpear, hpTip);
+  l5HpBeaconMat = new THREE.MeshStandardMaterial({ color: 0x8ef5ff, emissive: 0x4ef0ff, emissiveIntensity: 1.5 });
+  const hpBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), l5HpBeaconMat);
+  hpBeacon.position.set(0, 0.24, 0);
+  l5HpRingMat = new THREE.MeshBasicMaterial({ color: 0x4ef0ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const hpRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), l5HpRingMat);
+  hpRing.rotation.x = -Math.PI / 2;
+  hpRing.position.set(0, -0.04, 0);
+  l5HarpoonPickup.add(hpBody, hpBarrel, hpSpear, hpTip, hpBeacon, hpRing);
   const hpHit = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.9, 0.9),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
@@ -7573,9 +7598,9 @@ function buildLevel5Narcissus(y3) {
   hpHit.userData.kind = 'l5Harpoon';
   l5HarpoonPickup.add(hpHit);
   interactables.push(hpHit);
-  const hpLight = new THREE.PointLight(0x4ef0ff, 1.0, 3.8, 2);
-  hpLight.position.set(-4.6, y3 + 1.25, -85.3);
-  addObj(hpLight);
+  l5HpLight = new THREE.PointLight(0x4ef0ff, 1.8, 5.2, 1.8);
+  l5HpLight.position.set(-4.6, y3 + 1.25, -85.3);
+  addObj(l5HpLight);
 
   // Rear engine thruster cones & exhaust light
   l5ThrusterGroup = new THREE.Group();
@@ -8936,6 +8961,7 @@ function restartLevel() {
     if (harpoonBolt && harpoonBolt.mesh) { scene.remove(harpoonBolt.mesh); harpoonBolt = null; }
     if (harpoonGroup) harpoonGroup.visible = false;
     if (l5HarpoonPickup) l5HarpoonPickup.visible = true;
+    if (l5HpLight) l5HpLight.visible = true;
     l2JonesyState = 'follow';
     if (l2JonesyGroup) { l2JonesyGroup.visible = true; l2JonesyGroup.position.set(-3.8, LEVEL3_Y, -87.0); }
     if (l5Carrier && l5Carrier.userData.catGroup) l5Carrier.userData.catGroup.visible = false;
@@ -9721,6 +9747,11 @@ function resetLevel3Train() {
   }
   level4Active = false;
   l4MuthurOverridden = false;
+  l4MuthurOpen = false;
+  l4MuthurStep = 0;
+  l4MuthurLogLines = [];
+  const mTerm = document.getElementById('muthur-terminal');
+  if (mTerm) { mTerm.classList.remove('show'); mTerm.setAttribute('aria-hidden', 'true'); }
   if (l4AshGroup) l4AshGroup.visible = false;
   l4ExitLift = 0;
   l4EvaLift = 0;
@@ -9732,11 +9763,13 @@ function resetLevel3Train() {
   if (flamethrowerGroup) flamethrowerGroup.visible = false;
   if (flameLight) flameLight.intensity = 0;
   if (l4FlamethrowerPickup) l4FlamethrowerPickup.visible = true;
+  if (l4FtLight) l4FtLight.visible = true;
   hasHarpoon = false;
   harpoonLoaded = true;
   harpoonReloadT = 0;
   if (harpoonGroup) harpoonGroup.visible = false;
   if (l5HarpoonPickup) l5HarpoonPickup.visible = true;
+  if (l5HpLight) l5HpLight.visible = true;
   l4AlienState = 'idle';
   l4AlienHealth = 1.0;
   if (l4Alien) l4Alien.root.visible = false;
@@ -9809,8 +9842,58 @@ function resetLevel3Train() {
   stopClip(sharpButtonSnd);
 }
 
-function interactL4Muthur() {
-  if (!level4Active || l4MuthurOverridden) return;
+const MUTHUR_PROMPTS = [
+  'REQUEST CLARIFICATION ON SCIENCE INABILITY TO NEUTRALIZE ALIEN',
+  'QUERY RESTRICTED SCIENCE DIRECTIVE',
+  'EMERGENCY COMMAND OVERRIDE 100375. WHAT IS SPECIAL ORDER 937?',
+  'CONFIRM OVERRIDE AUTHORIZATION'
+];
+
+function renderMuthurTerminal() {
+  const logEl = document.getElementById('muthur-log');
+  const textEl = document.getElementById('muthur-cmd-text');
+  const badgeEl = document.getElementById('muthur-cmd-badge');
+  if (logEl) {
+    logEl.innerHTML = l4MuthurLogLines.map((l) => `<div class="muthur-line ${l.cls || 'sys'}">${l.text}</div>`).join('');
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  if (textEl && badgeEl) {
+    if (l4MuthurOverridden) {
+      textEl.textContent = 'CLOSE TERMINAL & PROCEED TO EVA AIRLOCK';
+      badgeEl.textContent = 'EXIT [E / ESC]';
+    } else {
+      textEl.textContent = '> ' + MUTHUR_PROMPTS[Math.min(l4MuthurStep, MUTHUR_PROMPTS.length - 1)];
+      badgeEl.textContent = 'TRANSMIT [ENTER]';
+    }
+  }
+}
+
+function openMuthurTerminal() {
+  if (l4MuthurOpen) return;
+  l4MuthurOpen = true;
+  if (l4MuthurLogLines.length === 0) {
+    l4MuthurLogLines = [
+      { cls: 'sys', text: 'MU-TH-UR 6000 // INTERFACE 2037 READY.' },
+      { cls: 'sys', text: 'COMMAND AUTHORITY: WARRANT OFFICER E. RIPLEY' }
+    ];
+  }
+  renderMuthurTerminal();
+  const el = document.getElementById('muthur-terminal');
+  if (el) { el.classList.add('show'); el.setAttribute('aria-hidden', 'false'); }
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  blip(640, 0.08, 'square', 0.05);
+}
+
+function closeMuthurTerminal() {
+  if (!l4MuthurOpen) return;
+  l4MuthurOpen = false;
+  const el = document.getElementById('muthur-terminal');
+  if (el) { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true'); }
+  if (state === 'play' && canvas.requestPointerLock) canvas.requestPointerLock();
+}
+
+function completeL4MuthurOverride() {
+  if (l4MuthurOverridden) return;
   l4MuthurOverridden = true;
   if (l4AshGroup) l4AshGroup.visible = true;
   playSharpButton();
@@ -9821,6 +9904,43 @@ function interactL4Muthur() {
     l4MuthurScreen.material.needsUpdate = true;
   }
   toast('EVA SPACEWALK UNLOCKED — PULL 4 COOLANT CANISTERS!');
+}
+
+function advanceMuthurTerminal() {
+  if (l4MuthurOverridden) {
+    closeMuthurTerminal();
+    return;
+  }
+  const cmd = MUTHUR_PROMPTS[l4MuthurStep];
+  if (!cmd) return;
+  l4MuthurLogLines.push({ cls: 'cmd', text: '> ' + cmd });
+  playSharpButton();
+  if (l4MuthurStep === 0) {
+    l4MuthurLogLines.push({ cls: 'sys', text: 'UNABLE TO CLARIFY.' });
+    blip(320, 0.09, 'square', 0.05);
+    l4MuthurStep = 1;
+  } else if (l4MuthurStep === 1) {
+    l4MuthurLogLines.push({ cls: 'warn', text: 'SPECIAL ORDER 937 — SCIENCE OFFICER EYES ONLY.' });
+    l4MuthurLogLines.push({ cls: 'warn', text: 'ACCESS DENIED.' });
+    deny();
+    l4MuthurStep = 2;
+  } else if (l4MuthurStep === 2) {
+    l4MuthurLogLines.push({ cls: 'sys', text: 'OVERRIDE 100375 ACCEPTED. CONFIRM AUTHORIZATION.' });
+    blip(780, 0.10, 'sine', 0.06);
+    l4MuthurStep = 3;
+  } else if (l4MuthurStep === 3) {
+    l4MuthurLogLines.push({ cls: 'warn', text: 'SPECIAL ORDER 937:\nNOSTROMO REROUTED TO NEW CO-ORDINATES.\nINVESTIGATE LIFE FORM. GATHER SPECIMEN.\nPRIORITY ONE. INSURE RETURN OF ORGANISM FOR ANALYSIS.\nALL OTHER CONSIDERATIONS SECONDARY.\nCREW EXPENDABLE.' });
+    l4MuthurLogLines.push({ cls: 'sys', text: 'EVA SPACEWALK AIRLOCK UNLOCKED.' });
+    scoreBlip();
+    completeL4MuthurOverride();
+    l4MuthurStep = 4;
+  }
+  renderMuthurTerminal();
+}
+
+function interactL4Muthur() {
+  if (!level4Active || l4MuthurOverridden) return;
+  openMuthurTerminal();
 }
 
 function interactL4Canister(idx) {
@@ -9877,6 +9997,7 @@ function pickupFlamethrower() {
   hasFlamethrower = true;
   flameFuel = 100;
   if (l4FlamethrowerPickup) l4FlamethrowerPickup.visible = false;
+  if (l4FtLight) l4FtLight.visible = false;
   scoreBlip();
   toast('FLAMETHROWER EQUIPPED — HOLD [F] OR RIGHT-CLICK TO FIRE');
 }
@@ -9887,6 +10008,7 @@ function pickupHarpoon() {
   harpoonLoaded = true;
   harpoonReloadT = 0;
   if (l5HarpoonPickup) l5HarpoonPickup.visible = false;
+  if (l5HpLight) l5HpLight.visible = false;
   scoreBlip();
   toast('ASSO-400 HARPOON GUN — PRESS [F] OR RIGHT-CLICK TO FIRE');
 }
@@ -10847,6 +10969,22 @@ function updateLevel3(dt) {
       const nowSec = performance.now() * 0.001;
       if (l4WallBlinkMat) {
         l4WallBlinkMat.emissiveIntensity = 0.65 + 0.35 * Math.sin(nowSec * 7.5);
+      }
+      if (level4Active && l4FlamethrowerPickup && l4FlamethrowerPickup.visible) {
+        const ftBlink = 0.5 + 0.5 * Math.sin(nowSec * 7.0);
+        if (l4FtLight) l4FtLight.intensity = 0.4 + ftBlink * 2.8;
+        if (l4FtBeaconMat) l4FtBeaconMat.emissiveIntensity = 0.3 + ftBlink * 2.4;
+        if (l4FtTankMat) l4FtTankMat.emissiveIntensity = 0.15 + ftBlink * 0.75;
+        if (l4FtRingMat) l4FtRingMat.opacity = 0.25 + ftBlink * 0.65;
+        l4FlamethrowerPickup.position.y = LEVEL3_Y + 0.62 + 0.035 * Math.sin(nowSec * 3.5);
+      }
+      if ((level4Active || level5Active) && l5HarpoonPickup && l5HarpoonPickup.visible) {
+        const hpBlink = 0.5 + 0.5 * Math.sin(nowSec * 7.0 + 1.2);
+        if (l5HpLight) l5HpLight.intensity = 0.4 + hpBlink * 2.8;
+        if (l5HpBeaconMat) l5HpBeaconMat.emissiveIntensity = 0.3 + hpBlink * 2.4;
+        if (l5HpYellowMat) l5HpYellowMat.emissiveIntensity = 0.15 + hpBlink * 0.75;
+        if (l5HpRingMat) l5HpRingMat.opacity = 0.25 + hpBlink * 0.65;
+        l5HarpoonPickup.position.y = LEVEL3_Y + 0.58 + 0.035 * Math.sin(nowSec * 3.5);
       }
 
       if (l4MuthurOverridden) {
@@ -12757,7 +12895,7 @@ function update(dt) {
   const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
   const l5BlowCutscene = level5Active && l5Step === 'blown' && l5BlowT < 3.2 && !params.has('selftest');
   const l5LaunchCutscene = level5Active && l5Step === 'launching' && l5LaunchT < 3.6 && !params.has('selftest');
-  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
   if (tunerOpen && state === 'play') {
     tunerTick += dt;
     if (tunerTick >= 0.42) {
@@ -12944,6 +13082,7 @@ let footstepsSnd = null;
 let giantFootstepsSnd = null;
 let glassBreakSnd = null;
 let elevatorSnd = null;
+let wakeAmbienceSnd = null;
 let distantTrainHornSnd = null;
 let trainRumbleSnd = null;
 let trainHornSnd = null;
@@ -13050,7 +13189,7 @@ function playTrainHorn() {
 function playElevatorMusic() {
   if (shot || params.has('selftest')) return;
   if (!elevatorSnd) {
-    elevatorSnd = new Audio('assets/audio/doors-elevator-music.mp3');
+    elevatorSnd = new Audio('assets/audio/elevator-door-closing.mp3');
     elevatorSnd.loop = true;
   }
   // Bump past any in-flight primeClip so its delayed pause cannot cut this off.
@@ -13059,6 +13198,20 @@ function playElevatorMusic() {
   try { elevatorSnd.currentTime = 0; } catch (e) { /* not seekable until the file has loaded */ }
   if (alertLoop) alertLoop.volume = 0.08;
   const playing = elevatorSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playWakeAmbience() {
+  if (shot || params.has('selftest')) return;
+  if (!wakeAmbienceSnd) {
+    wakeAmbienceSnd = new Audio('assets/audio/deep-space-ambience-sound.mp3');
+    wakeAmbienceSnd.loop = true;
+  }
+  wakeAmbienceSnd._primeGen = (wakeAmbienceSnd._primeGen || 0) + 1;
+  wakeAmbienceSnd.volume = 0.85;
+  try { wakeAmbienceSnd.currentTime = 0; } catch (e) { /* not seekable until the file has loaded */ }
+  if (alertLoop) alertLoop.volume = 0.08;
+  const playing = wakeAmbienceSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
 }
 
@@ -13745,7 +13898,7 @@ function beginWakeTour() {
   placeWakeCamera(0);
   camera.updateMatrixWorld();
   if (!params.has('waketest') && !params.has('selftest')) {
-    try { hydraulic(); playElevatorMusic(); } catch (e) { /* door hiss is best-effort */ }
+    try { hydraulic(); playWakeAmbience(); } catch (e) { /* door hiss is best-effort */ }
   }
   if (renderer) render();
 }
@@ -13780,7 +13933,7 @@ function endWakeTour() {
   if (messDoorMesh) messDoorMesh.position.y = 1.17;
   if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09;
   if (ashDoorMesh) ashDoorMesh.position.y = 1.17;
-  stopClip(elevatorSnd);
+  stopClip(wakeAmbienceSnd);
   if (flash) flash.intensity = 2.5;
   if (alertLoop) alertLoop.volume = 0.55;
   const card = document.getElementById('wake-tour');
@@ -13865,8 +14018,12 @@ function startGame(opts) {
     if (!giantFootstepsSnd) giantFootstepsSnd = new Audio('assets/audio/alien-footsteps.mp3');
     if (!glassBreakSnd) glassBreakSnd = new Audio('assets/audio/sharp-glass-break.mp3');
     if (!elevatorSnd) {
-      elevatorSnd = new Audio('assets/audio/doors-elevator-music.mp3');
+      elevatorSnd = new Audio('assets/audio/elevator-door-closing.mp3');
       elevatorSnd.loop = true;
+    }
+    if (!wakeAmbienceSnd) {
+      wakeAmbienceSnd = new Audio('assets/audio/deep-space-ambience-sound.mp3');
+      wakeAmbienceSnd.loop = true;
     }
     if (!distantTrainHornSnd) distantTrainHornSnd = new Audio('assets/audio/distant-night-train-horn.mp3');
     if (!trainRumbleSnd) {
@@ -13904,6 +14061,7 @@ function startGame(opts) {
     giantFootstepsSnd.volume = 0.95;
     glassBreakSnd.volume = 0.95;
     elevatorSnd.volume = 0.85;
+    wakeAmbienceSnd.volume = 0.85;
     distantTrainHornSnd.volume = 0.85;
     trainRumbleSnd.volume = 0.6;
     trainHornSnd.volume = 0.95;
@@ -13930,6 +14088,7 @@ function startGame(opts) {
     primeClip(giantFootstepsSnd);
     primeClip(glassBreakSnd);
     primeClip(elevatorSnd);
+    primeClip(wakeAmbienceSnd);
     primeClip(distantTrainHornSnd);
     primeClip(trainRumbleSnd);
     primeClip(trainHornSnd);
@@ -14706,6 +14865,8 @@ function runSelfTest() {
     assert(inside(-28.0, -87.0) && inside(-20.0, -87.0), 'Level 4 vestibule and MU-TH-UR 6000 room are walkable');
     player.pos.set(-19.5, LEVEL3_Y + EYE, -87.0);
     interactL4Muthur();
+    for (let mi = 0; mi < 4; mi++) advanceMuthurTerminal();
+    closeMuthurTerminal();
     assert(l4MuthurOverridden, 'interacting with MU-TH-UR 6000 overrides Special Order 937');
     for (let i = 0; i < 90; i++) update(1 / 60);
     for (let ci = 0; ci < 4; ci++) interactL4Canister(ci);
@@ -16550,6 +16711,8 @@ function closeCryoLog() {
 const cryoLogEl = document.getElementById('cryo-log-card');
 if (cryoLogEl) cryoLogEl.addEventListener('click', closeCryoLog);
 
+const muthurCmdBtnEl = document.getElementById('muthur-cmd-btn');
+if (muthurCmdBtnEl) muthurCmdBtnEl.addEventListener('click', advanceMuthurTerminal);
 if (playBasementBtn) playBasementBtn.addEventListener('click', startSurvivor);
 if (endLvlBtn) endLvlBtn.addEventListener('click', restartLevel);
 window.addEventListener('keydown', (e) => {
@@ -16569,6 +16732,16 @@ window.addEventListener('keydown', (e) => {
   if (tunerOpen) {
     if (e.code === 'KeyF') { e.preventDefault(); pressSecurityTunerF(); }
     else if (e.code === 'Escape') { e.preventDefault(); closeSecurityTuner(); }
+    return;
+  }
+  if (l4MuthurOpen) {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || (e.code === 'KeyE' && !l4MuthurOverridden)) {
+      e.preventDefault();
+      advanceMuthurTerminal();
+    } else if (e.code === 'Escape' || (e.code === 'KeyE' && l4MuthurOverridden)) {
+      e.preventDefault();
+      closeMuthurTerminal();
+    }
     return;
   }
   if (e.code === 'Enter' && state === 'menu') startGame();

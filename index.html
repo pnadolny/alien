@@ -250,6 +250,40 @@
   .cryo-term-alert { color: #ff9a3a; font-weight: 700; margin: 10px 0; }
   .cryo-term-dir { color: #7dffa8; font-weight: 700; margin-top: 12px; }
   .cryo-term-close { margin-top: 16px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #7dffa8; opacity: 0.85; }
+  #muthur-terminal {
+    position: fixed; inset: 0; z-index: 15; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(2, 6, 4, 0.82); backdrop-filter: blur(2px);
+  }
+  #muthur-terminal.show { display: flex; }
+  .muthur-crt {
+    width: min(640px, calc(100% - 28px));
+    background: radial-gradient(ellipse at center, #061b10 0%, #020a06 100%);
+    border: 2px solid #39ff88; border-radius: 10px; padding: 22px 26px 18px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.92), 0 0 34px rgba(57, 255, 136, 0.22);
+    font-family: ui-monospace, monospace; color: #b8ffd2;
+  }
+  .muthur-log {
+    background: rgba(1, 10, 5, 0.85); border: 1px solid rgba(57, 255, 136, 0.35);
+    border-radius: 6px; padding: 14px 16px; min-height: 210px; max-height: 300px;
+    overflow-y: auto; font-size: 13px; line-height: 1.6; letter-spacing: 0.04em;
+    margin-bottom: 14px;
+  }
+  .muthur-line { margin-bottom: 6px; white-space: pre-wrap; }
+  .muthur-line.cmd { color: #ffd26a; }
+  .muthur-line.warn { color: #ff6a4d; font-weight: 700; }
+  .muthur-line.sys { color: #39ff88; }
+  .muthur-cmd-btn {
+    width: 100%; text-align: left; cursor: pointer;
+    background: rgba(57, 255, 136, 0.12); color: #b8ffd2;
+    border: 1px solid #39ff88; border-radius: 6px; padding: 11px 14px;
+    font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.06em; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    transition: background 0.14s, box-shadow 0.14s;
+  }
+  .muthur-cmd-btn:hover { background: rgba(57, 255, 136, 0.24); box-shadow: 0 0 16px rgba(57, 255, 136, 0.25); }
+  .muthur-cmd-badge { color: #ffd26a; font-size: 11px; letter-spacing: 0.14em; white-space: nowrap; }
+  .muthur-foot { margin-top: 12px; text-align: center; font-size: 11px; letter-spacing: 0.18em; color: #7dffa8; opacity: 0.85; }
   #final-report {
     position: fixed; inset: 0; z-index: 16; display: none;
     flex-direction: column; align-items: center; justify-content: center; gap: 22px;
@@ -525,9 +559,20 @@
     <div class="cryo-term-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
   </div>
 </div>
+<div id="muthur-terminal" aria-hidden="true">
+  <div class="muthur-crt">
+    <div class="cryo-term-head"><span>MU-TH-UR 6000 // INTERFACE 2037</span><span>USCSS NOSTROMO</span></div>
+    <div id="muthur-log" class="muthur-log"></div>
+    <button id="muthur-cmd-btn" class="muthur-cmd-btn" type="button">
+      <span id="muthur-cmd-text"></span>
+      <span id="muthur-cmd-badge" class="muthur-cmd-badge">TRANSMIT [ENTER]</span>
+    </button>
+    <div class="muthur-foot">PRESS ENTER OR CLICK COMMAND TO TRANSMIT · ESC TO EXIT</div>
+  </div>
+</div>
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=93e10e20cf"></script>
+<script src="game.js?v=3566c63d88"></script>
 </body>
 </html>
