@@ -11595,6 +11595,10 @@ function updateLevel3(dt) {
             let tx = player.pos.x, tz = player.pos.z;
             if ((l4Alien.root.position.x < -25.0 && player.pos.x > -24.8) || (l4Alien.root.position.x > -24.8 && player.pos.x < -25.0)) {
               tx = -24.8; tz = -87.0;
+            } else if (l4Alien.root.position.z > -82.2 && l4Alien.root.position.z < -66.0 && player.pos.z >= -66.0) {
+              tx = -19.4;
+            } else if (l4Alien.root.position.z >= -66.0 && player.pos.z < -66.4) {
+              tx = -19.4; tz = -66.4;
             }
             const dx = tx - l4Alien.root.position.x;
             const dz = tz - l4Alien.root.position.z;
@@ -12846,6 +12850,12 @@ function updateUpperDeck(dt) {
         targetX = UPPER_EXIT_X;
         targetZ = 22.8;
       }
+      // Steer around the central Reactor Tower at (0, -6.3) instead of getting pinned behind it
+      if (pos.z < -6.3 && targetZ > -6.3 && Math.abs(pos.x) < 2.25 && Math.abs(targetX) < 2.25) {
+        const side = pos.x >= 0 ? 1 : -1;
+        targetX = side * 2.55;
+        targetZ = -6.3;
+      }
       const dx = targetX - pos.x;
       const dz = targetZ - pos.z;
       const dist = Math.hypot(dx, dz);
@@ -12934,15 +12944,16 @@ const FINAL_REPORT_LINES = [
   { text: 'FINAL REPORT', cls: 'amber', hold: 0.32, stamp: true },
   { text: 'COMMERCIAL STARSHIP NOSTROMO', cls: 'amber', hold: 0.22, stamp: true },
   { text: 'WARRANT OFFICER    RIPLEY, ELLEN', cls: 'amber', hold: 0.95, stamp: true },
-  { text: 'The rest of the crew did not make it.', hold: 0.6 },
-  { text: 'Dallas.    Kane.    Lambert.', hold: 0.55 },
-  { text: 'Parker.    Brett.    Ash.', hold: 0.9 },
-  { text: 'Cargo and ship are destroyed.', hold: 0.45 },
-  { text: 'I armed the destruct and watched it take them.', hold: 0.95 },
-  { text: 'I am aboard the Narcissus. Jones is with me.', hold: 0.55 },
-  { text: 'With luck, the frontier has us in six weeks.', hold: 0.9 },
-  { text: 'This is Ripley. Last survivor of the Nostromo.', hold: 0.6 },
-  { text: 'Signing off.', cls: 'amber', hold: 1.05 },
+  { text: 'Final report of the commercial starship Nostromo,', hold: 0.4 },
+  { text: 'third officer reporting.', hold: 0.65 },
+  { text: 'The other members of the crew —', hold: 0.35 },
+  { text: 'Kane, Lambert, Parker, Brett, Ash, and Captain Dallas —', hold: 0.45 },
+  { text: 'are dead.', hold: 0.85 },
+  { text: 'Cargo and ship destroyed.', hold: 0.7 },
+  { text: 'I should reach the frontier in about six weeks.', hold: 0.55 },
+  { text: 'With a little luck, the network will pick me up.', hold: 0.85 },
+  { text: 'This is Ripley, last survivor of the Nostromo,', hold: 0.5 },
+  { text: 'signing off.', cls: 'amber', hold: 1.05 },
 ];
 const FINAL_REPORT_STATUS = [
   ['HYPERSLEEP', 'ENGAGED'],
@@ -16793,9 +16804,24 @@ function moveNpcWithSlide(pos, stepX, stepZ, canStandFn) {
   if (canStandFn(pos.x + stepX, pos.z + stepZ)) {
     pos.x += stepX;
     pos.z += stepZ;
+  } else if (Math.abs(stepX) > 1e-4 && canStandFn(pos.x + stepX, pos.z)) {
+    pos.x += stepX;
+  } else if (Math.abs(stepZ) > 1e-4 && canStandFn(pos.x, pos.z + stepZ)) {
+    pos.z += stepZ;
   } else {
-    if (canStandFn(pos.x + stepX, pos.z)) pos.x += stepX;
-    if (canStandFn(pos.x, pos.z + stepZ)) pos.z += stepZ;
+    const stepLen = Math.hypot(stepX, stepZ);
+    if (stepLen > 1e-5) {
+      const baseAng = Math.atan2(stepZ, stepX);
+      for (const delta of [0.65, -0.65, 1.15, -1.15, 1.5, -1.5]) {
+        const tx = Math.cos(baseAng + delta) * stepLen;
+        const tz = Math.sin(baseAng + delta) * stepLen;
+        if (canStandFn(pos.x + tx, pos.z + tz)) {
+          pos.x += tx;
+          pos.z += tz;
+          break;
+        }
+      }
+    }
   }
 }
 
@@ -16835,7 +16861,12 @@ function l4NpcCanStand(x, z) {
   const inArch = x >= -25.2 && x <= -24.5 && z >= -88.2 + r && z <= -85.8 - r;
   const onDesk = x > -19.15 - r && x < -17.85 + r && z > -87.75 - r && z < -86.25 + r;
   const inMainframe = x >= -24.8 + r && x <= -14.0 - r && z >= -92.5 + r && z <= -81.5 - r && !onDesk;
-  return inVestibule || inArch || inMainframe;
+  const inEvaAirlock = l4EvaLift > 0.5 && x >= -20.4 + r && x <= -18.4 - r && z >= -82.2 && z <= -78.5;
+  const inSpacewalk = l4EvaLift > 0.5 && x >= -20.4 + r && x <= -18.4 - r && z >= -79.2 && z <= -65.6;
+  const onCanister = [[-21.4, -64.8], [-21.4, -63.2], [-17.4, -64.8], [-17.4, -63.2]].some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 0.28 + r);
+  const onSdPedestal = Math.hypot(x + 19.4, z + 62.4) < 0.28 + r;
+  const inReactorPlat = l4EvaLift > 0.5 && x >= -22.3 + r && x <= -16.5 - r && z >= -66.4 && z <= -61.9 - r && !onCanister && !onSdPedestal;
+  return inVestibule || inArch || inMainframe || inEvaAirlock || inSpacewalk || inReactorPlat;
 }
 
 function survNpcCanStand(x, z, y) {
