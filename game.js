@@ -228,6 +228,8 @@ let l4SelfDestructWarnMask = 0;
 const l4Lights = [];
 let hasFlamethrower = false;
 let flameFuel = 100;
+let activeWeapon = null;
+let leftMouseDown = false;
 let rightMouseDown = false;
 let flamethrowerGroup = null;
 let flameLight = null;
@@ -438,6 +440,13 @@ let lvState = 'locked'; // 'locked' | 'unlocked' | 'in_airlock' | 'suited' | 'cy
 let lvT = 0;
 let lvSuited = false;
 let lvEvaDone = false;
+let l1InfirmaryDoorOpen = false, l1InfirmaryDoorLift = 0, l1InfirmaryDoorMesh = null;
+let l1InfirmaryStage = 'ready', l1InfirmaryDone = false, l1InfirmaryT = 0;
+let l1InfirmaryCrtScreen = null, l1InfirmaryCrtTex = null, l1InfirmaryCrtCtx = null, l1InfirmaryCrtAccum = 0;
+let l1XrayScreen = null, l1XrayTex = null, l1XrayCtx = null;
+let l1KaneBody = null, l1Facehugger = null, l1FhTail = null, l1FhLegs = [];
+let l1AcidSpot = null, l1AcidDrops = [], l1AcidLight = null;
+let l1DallasGroup = null, l1AshGroup = null;
 let lvInnerDoorOpen = false, lvInnerDoorLift = 0, lvInnerDoorMesh = null;
 let lvOuterDoorOpen = false, lvOuterDoorLift = 0, lvOuterDoorMesh = null;
 let lvRampOpen = 0, lvRampGroup = null;
@@ -492,6 +501,7 @@ let bridgeLambertGroup = null, bridgeLamLegL = null, bridgeLamLegR = null, bridg
 let bridgeParkerGroup = null, bridgeParkerLegL = null, bridgeParkerLegR = null, bridgeParkerArmL = null, bridgeParkerArmR = null;
 let bridgeBrettGroup = null, bridgeBrettLegL = null, bridgeBrettLegR = null, bridgeBrettArmL = null, bridgeBrettArmR = null;
 let bridgeFacehugger = null;
+let bridgeXenoRig = null;
 const fhDeadLegs = [];
 const bridgeFhLegs = [];
 let bridgeBabyT = 0;
@@ -1132,6 +1142,15 @@ function inside(x, z) {
     if (x > 40.0 - R || z < 15.5 + R || z > 32.5 - R) return false;
     if (Math.hypot(x - 18.0, z - 17.5) < 1.35 + R) return false;
     if (Math.hypot(x - 34.5, z - 23.8) < 0.75 + R) return false;
+    return true;
+  }
+  if (x <= -6.2 + R && z >= 20.5 && z <= 27.1) {
+    if (x >= -6.36 - R) return l1InfirmaryDoorLift > 0.85 && z >= 22.9 + R && z <= 24.7 - R;
+    if (x < -12.6 + R || z < 20.5 + R || z > 27.1 - R) return false;
+    if (x > -10.8 - R && x < -8.4 + R && z > 23.3 - R && z < 24.3 + R) return false;
+    if (x > -11.9 - R && x < -10.9 + R && z > 23.2 - R && z < 24.4 + R) return false;
+    if (Math.hypot(x + 9.4, z - 22.8) < 0.35 + R) return false;
+    if (Math.hypot(x + 9.8, z - 24.8) < 0.35 + R) return false;
     return true;
   }
   if (z > Z_BACK - R) {
@@ -2472,7 +2491,23 @@ function buildCryoBay() {
   box(bayW, 0.2, len, 0, -0.1, midZ, cryoFloor, false);
   box(bayW, 0.14, len, 0, bayH + 0.07, midZ, cryoCeil, false);
   box(bayW, bayH, 0.16, 0, bayH / 2, z1 + 0.08, cryoWall, false);
-  box(0.16, bayH, len, -bayW / 2 - 0.08, bayH / 2, midZ, cryoWall, false);
+  box(0.16, bayH, 5.56, -bayW / 2 - 0.08, bayH / 2, 20.12, cryoWall, false);
+  box(0.16, bayH, 5.10, -bayW / 2 - 0.08, bayH / 2, 27.25, cryoWall, false);
+  box(0.16, bayH - 2.34, 1.8, -bayW / 2 - 0.08, 2.34 + (bayH - 2.34) / 2, 23.8, cryoWall, false);
+  l1InfirmaryDoorMesh = box(0.12, 2.34, 1.8, -6.28, 1.17, 23.8, new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 }), true);
+  l1InfirmaryDoorMesh.userData.kind = 'l1InfirmaryDoor';
+  interactables.push(l1InfirmaryDoorMesh);
+  dressNostromoDoor(l1InfirmaryDoorMesh, 1.8, 2.34, 0.12, { axis: 'x', icons: ['lifeSupport', 'hazard', 'pressurized'], led: 'cyan' });
+  const infSignTex = makeCanvas(256, 64, (g, w, h) => {
+    g.fillStyle = '#071214'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4ef0ff'; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = '#e8fffb'; g.font = '700 28px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('INFIRMARY', w / 2, h / 2);
+  });
+  const infSign = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.28), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: infSignTex, emissiveIntensity: 1.25 }));
+  infSign.position.set(-6.19, 2.55, 23.8);
+  infSign.rotation.y = Math.PI / 2;
+  addObj(infSign);
   box(0.16, bayH, 5.56, bayW / 2 + 0.08, bayH / 2, 20.12, cryoWall, false);
   box(0.16, bayH, 5.10, bayW / 2 + 0.08, bayH / 2, 27.25, cryoWall, false);
   box(0.16, bayH - 2.34, 1.8, bayW / 2 + 0.08, 2.34 + (bayH - 2.34) / 2, 23.8, cryoWall, false);
@@ -2627,6 +2662,191 @@ function buildCryoBay() {
   jonesyHit.userData.kind = 'jonesyCarrier';
   jonesyCarrierGroup.add(jonesyHit);
   interactables.push(jonesyHit);
+  buildLevel1Infirmary();
+}
+
+function buildLevel1Infirmary() {
+  const x0 = -12.6, x1 = -6.2, z0 = 20.5, z1 = 27.1;
+  const w = x1 - x0, d = z1 - z0, h = 3.4;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6eae4, roughness: 0.45, metalness: 0.08 });
+  const floorMat = repeatedMat(sharedFloorTex, 5, 5, 0.72, 0.22);
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f0, roughness: 0.45 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x262e34, metalness: 0.55, roughness: 0.42 });
+  const bedMat = new THREE.MeshStandardMaterial({ color: 0xf5f3ed, roughness: 0.35, metalness: 0.08 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xdce4e0, roughness: 0.72 });
+  box(w, 0.2, d, cx, -0.1, cz, floorMat, false);
+  box(w, 0.14, d, cx, h + 0.07, cz, ceilMat, false);
+  box(0.16, h, d, x0 - 0.08, h / 2, cz, wallMat, false);
+  box(w, h, 0.16, cx, h / 2, z0 - 0.08, wallMat, false);
+  box(w, h, 0.16, cx, h / 2, z1 + 0.08, wallMat, false);
+  const pnl = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.1), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xf2fffc, emissiveIntensity: 1.35 }));
+  pnl.position.set(-9.6, h - 0.02, 23.8);
+  addObj(pnl);
+  const infLight = new THREE.PointLight(0xeefeff, 2.2, 12, 1.4);
+  infLight.position.set(-9.6, h - 0.35, 23.8);
+  addObj(infLight);
+  // Med-bay examination bed
+  box(1.1, 0.52, 0.56, -9.6, 0.26, 23.8, bedMat, true);
+  box(2.2, 0.12, 0.92, -9.6, 0.84, 23.8, bedMat, true);
+  box(2.08, 0.06, 0.82, -9.6, 0.93, 23.8, padMat, true);
+  // Kane lying on the med-bed
+  const kSuit = new THREE.MeshStandardMaterial({ color: 0xd8d2c5, roughness: 0.78 });
+  const kSkin = new THREE.MeshStandardMaterial({ color: 0xc8b9aa, roughness: 0.6 });
+  l1KaneBody = new THREE.Group();
+  l1KaneBody.position.set(-9.6, 0.96, 23.8);
+  addObj(l1KaneBody);
+  l1KaneBody.add(capsuleMesh(v3(-0.35, 0.09, 0), v3(0.45, 0.10, 0), 0.14, kSuit));
+  l1KaneBody.add(capsuleMesh(v3(0.45, 0.09, -0.10), v3(0.92, 0.07, -0.10), 0.075, kSuit));
+  l1KaneBody.add(capsuleMesh(v3(0.45, 0.09, 0.10), v3(0.92, 0.07, 0.10), 0.075, kSuit));
+  l1KaneBody.add(capsuleMesh(v3(-0.30, 0.09, -0.17), v3(0.18, 0.07, -0.21), 0.048, kSuit));
+  l1KaneBody.add(capsuleMesh(v3(-0.30, 0.09, 0.17), v3(0.18, 0.07, 0.21), 0.048, kSuit));
+  const kBootMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.6 });
+  for (const bz of [-0.10, 0.10]) {
+    const bt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.10), kBootMat);
+    bt.position.set(0.96, 0.08, bz); l1KaneBody.add(bt);
+  }
+  const kHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), kSkin);
+  kHead.position.set(-0.56, 0.12, 0);
+  l1KaneBody.add(kHead);
+  const kHair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.82 }));
+  kHair.position.set(-0.57, 0.12, 0);
+  kHair.rotation.z = Math.PI * 0.55;
+  l1KaneBody.add(kHair);
+  for (const ez of [-0.038, 0.038]) {
+    const kEye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0x161a1e }));
+    kEye.position.set(-0.53, 0.225, ez);
+    l1KaneBody.add(kEye);
+  }
+  // Facehugger latched onto Kane's face
+  const fhMat = new THREE.MeshStandardMaterial({ color: 0xc2aa86, roughness: 0.48, metalness: 0.06 });
+  l1Facehugger = new THREE.Group();
+  l1Facehugger.position.set(-10.16, 1.18, 23.8);
+  addObj(l1Facehugger);
+  const fhBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), fhMat);
+  fhBody.scale.set(1.25, 0.55, 0.95);
+  l1Facehugger.add(fhBody);
+  l1FhLegs = [];
+  for (let i = 0; i < 4; i++) {
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Group();
+      leg.position.set((i - 1.5) * 0.055, 0, s * 0.07);
+      leg.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.09, s * 0.11), 0.014, fhMat));
+      l1Facehugger.add(leg);
+      l1FhLegs.push({ mesh: leg, phase: i * 0.7 + (s > 0 ? 0 : 1.5) });
+    }
+  }
+  l1FhTail = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 8, 16, Math.PI * 1.45), fhMat);
+  l1FhTail.position.set(0.14, -0.05, 0);
+  l1FhTail.rotation.y = Math.PI / 2;
+  l1Facehugger.add(l1FhTail);
+  const fhHit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  fhHit.layers.set(1); fhHit.userData.kind = 'l1InfirmaryFacehugger';
+  l1Facehugger.add(fhHit); interactables.push(fhHit);
+  // Medical Scanner CRT Console at head of bed
+  box(0.75, 1.05, 0.95, -11.4, 0.525, 23.8, trimMat, true);
+  box(0.55, 0.65, 0.85, -11.5, 1.375, 23.8, bedMat, true);
+  const crtC = document.createElement('canvas'); crtC.width = 256; crtC.height = 160;
+  l1InfirmaryCrtCtx = crtC.getContext('2d');
+  l1InfirmaryCrtTex = new THREE.CanvasTexture(crtC);
+  l1InfirmaryCrtTex.colorSpace = THREE.SRGBColorSpace;
+  l1InfirmaryCrtScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.68, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: l1InfirmaryCrtTex, emissiveIntensity: 1.25 })
+  );
+  l1InfirmaryCrtScreen.position.set(-11.21, 1.38, 23.8);
+  l1InfirmaryCrtScreen.rotation.y = Math.PI / 2;
+  addObj(l1InfirmaryCrtScreen);
+  const scanHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.75, 1.1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  scanHit.position.set(-11.4, 0.9, 23.8); scanHit.layers.set(1); scanHit.userData.kind = 'l1InfirmaryScanner';
+  addObj(scanHit); interactables.push(scanHit);
+  // Backlit Wall X-Ray Lightbox on West wall behind the scanner
+  box(0.06, 0.96, 1.48, -12.56, 2.15, 23.8, trimMat, true);
+  const xrayC = document.createElement('canvas'); xrayC.width = 384; xrayC.height = 240;
+  l1XrayCtx = xrayC.getContext('2d');
+  l1XrayTex = new THREE.CanvasTexture(xrayC);
+  l1XrayTex.colorSpace = THREE.SRGBColorSpace;
+  l1XrayScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.38, 0.86),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: l1XrayTex, emissiveIntensity: 1.25 })
+  );
+  l1XrayScreen.position.set(-12.50, 2.15, 23.8);
+  l1XrayScreen.rotation.y = Math.PI / 2;
+  addObj(l1XrayScreen);
+  // Acid burn spot & dripping acid (revealed if player tries to pull facehugger off)
+  const acidMat = new THREE.MeshStandardMaterial({ color: 0x39ff4a, emissive: 0x28d638, emissiveIntensity: 1.45, transparent: true, opacity: 0.9 });
+  l1AcidSpot = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 20), acidMat);
+  l1AcidSpot.rotation.x = -Math.PI / 2;
+  l1AcidSpot.position.set(-10.1, 0.018, 23.35);
+  l1AcidSpot.visible = false;
+  addObj(l1AcidSpot);
+  l1AcidLight = new THREE.PointLight(0x39ff4a, 0, 3.5, 2);
+  l1AcidLight.position.set(-10.1, 0.25, 23.35);
+  addObj(l1AcidLight);
+  l1AcidDrops = [];
+  for (let i = 0; i < 3; i++) {
+    const dr = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), acidMat);
+    dr.scale.set(0.8, 1.6, 0.8);
+    dr.position.set(-10.1, 0.85 - i * 0.25, 23.35);
+    dr.visible = false;
+    addObj(dr);
+    l1AcidDrops.push({ mesh: dr, phase: i * 0.33 });
+  }
+  // Dallas & Ash standing beside Kane's med-bed
+  function makeMedCrew(x, z, ry, look, isAsh) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; addObj(g);
+    const sMat = new THREE.MeshStandardMaterial({ color: look.suit, roughness: 0.72 });
+    const tMat = new THREE.MeshStandardMaterial({ color: look.torso, roughness: 0.62 });
+    const skMat = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.55 });
+    const hrMat = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.82 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, roughness: 0.55 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x161a1e });
+    g.add(capsuleMesh(v3(-0.10, 0.10, 0), v3(-0.10, 0.82, 0), 0.068, sMat));
+    g.add(capsuleMesh(v3(0.10, 0.10, 0), v3(0.10, 0.82, 0), 0.068, sMat));
+    for (const sx of [-0.10, 0.10]) {
+      const bt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.10, 0.22), bootMat);
+      bt.position.set(sx, 0.05, -0.03); g.add(bt);
+    }
+    g.add(capsuleMesh(v3(0, 0.86, 0), v3(0, 1.38, 0), 0.145, tMat));
+    if (isAsh) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0x7aa4c4, roughness: 0.6 }));
+      col.position.set(0, 1.42, 0); g.add(col);
+      const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 3), new THREE.MeshStandardMaterial({ color: 0xd04028 }));
+      patch.rotation.z = Math.PI / 2; patch.position.set(0.155, 1.31, 0); g.add(patch);
+    } else {
+      const patch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.07), new THREE.MeshStandardMaterial({ color: 0xd4882a }));
+      patch.position.set(-0.155, 1.30, 0); g.add(patch);
+    }
+    g.add(capsuleMesh(v3(-0.20, 1.34, 0), v3(-0.15, 0.96, -0.24), 0.048, tMat));
+    const armR = new THREE.Group(); armR.position.set(0.20, 1.34, 0);
+    armR.add(capsuleMesh(v3(0, 0, 0), v3(-0.04, -0.34, -0.26), 0.048, tMat));
+    if (isAsh) {
+      const probe = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.24, 8), new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: 0.85, roughness: 0.22 }));
+      probe.rotation.x = Math.PI / 2; probe.position.set(-0.04, -0.34, -0.38); armR.add(probe);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0x4ef0ff }));
+      tip.position.set(-0.04, -0.34, -0.50); armR.add(tip);
+    }
+    g.add(armR); g.userData.armR = armR;
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), skMat);
+    hd.position.set(0, 1.54, 0); g.add(hd);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.121, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hrMat);
+    hair.position.set(0, 1.555, 0.01); hair.rotation.x = 0.22; g.add(hair);
+    for (const ex of [-0.04, 0.04]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), eyeMat);
+      eye.position.set(ex, 1.55, -0.105); g.add(eye);
+    }
+    if (!isAsh) {
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.45), hrMat);
+      beard.position.set(0, 1.51, -0.02); g.add(beard);
+    }
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.75, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+    hit.position.set(0, 0.9, 0); hit.layers.set(1); hit.userData.kind = isAsh ? 'l1InfirmaryAsh' : 'l1InfirmaryDallas';
+    g.add(hit); interactables.push(hit);
+    return g;
+  }
+  l1DallasGroup = makeMedCrew(-9.4, 22.8, Math.PI, CRYO_LOOK.DALLAS, false);
+  l1AshGroup = makeMedCrew(-9.8, 24.8, 0, CRYO_LOOK.ASH, true);
+  drawL1InfirmaryCrt(0);
 }
 
 const CRYO_LOOK = {
@@ -4168,23 +4388,14 @@ function buildBridge(y0) {
   const dHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), dSkinMat);
   dHead.position.set(0, 0.14, -0.44);
   dallasGroup.add(dHead);
-  const fhDeadMat = new THREE.MeshStandardMaterial({ color: 0xc8b496, roughness: 0.48 });
-  const fhDeadGroup = new THREE.Group();
-  fhDeadGroup.position.set(0, 0.24, -0.44);
-  const fhDeadBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), fhDeadMat);
-  fhDeadBody.scale.set(0.95, 0.5, 1.3);
-  fhDeadGroup.add(fhDeadBody);
-  for (let l = 0; l < 8; l++) {
-    const a = (l / 8) * Math.PI * 2;
-    const legPiv = new THREE.Group();
-    legPiv.position.set(Math.cos(a) * 0.08, 0, Math.sin(a) * 0.08);
-    legPiv.rotation.y = -a;
-    legPiv.add(capsuleMesh(v3(0, 0, 0), v3(0.08, -0.11, 0), 0.015, fhDeadMat));
-    fhDeadGroup.add(legPiv);
-    fhDeadLegs.push(legPiv);
+  // Xenomorph claw slash marks & blood across Dallas's chest/shoulder (no facehugger)
+  const slashMat = new THREE.MeshStandardMaterial({ color: 0x3b070a, roughness: 0.25, metalness: 0.15, emissive: 0x1a0204, emissiveIntensity: 0.35 });
+  for (let s = 0; s < 3; s++) {
+    const slash = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.03, 0.34), slashMat);
+    slash.position.set(-0.07 + s * 0.07, 0.23, -0.06);
+    slash.rotation.y = 0.42;
+    dallasGroup.add(slash);
   }
-  fhDeadGroup.add(capsuleMesh(v3(0, 0, 0.12), v3(0.06, -0.08, 0.28), 0.02, fhDeadMat));
-  dallasGroup.add(fhDeadGroup);
   const dHair = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), dHairMat);
   dHair.position.set(0, 0.155, -0.45);
   dHair.rotation.x = -0.35;
@@ -4283,24 +4494,14 @@ function buildBridge(y0) {
   });
   bridgeBrettGroup = bBre.grp; bridgeBrettLegL = bBre.legL; bridgeBrettLegR = bBre.legR; bridgeBrettArmL = bBre.armL; bridgeBrettArmR = bBre.armR;
 
-  // Facehugger that drops from the Bridge ceiling onto Dallas in the Captain's chair
-  bridgeFacehugger = new THREE.Group();
-  const fhBridgeMat = new THREE.MeshStandardMaterial({ color: 0xc8b496, roughness: 0.48 });
-  const fhBridgeBody = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), fhBridgeMat);
-  fhBridgeBody.scale.set(1.0, 0.55, 1.35); bridgeFacehugger.add(fhBridgeBody);
-  for (let l = 0; l < 8; l++) {
-    const a = (l / 8) * Math.PI * 2;
-    const legPiv = new THREE.Group();
-    legPiv.position.set(Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09);
-    legPiv.rotation.y = -a;
-    legPiv.add(capsuleMesh(v3(0, 0, 0), v3(0.15, -0.10, 0), 0.016, fhBridgeMat));
-    bridgeFacehugger.add(legPiv);
-    bridgeFhLegs.push(legPiv);
-  }
-  bridgeFacehugger.add(capsuleMesh(v3(0, 0, -0.14), v3(0, 0.06, -0.48), 0.022, fhBridgeMat));
-  bridgeFacehugger.position.set(10.95, y0 + 4.3, 5.15);
-  bridgeFacehugger.visible = false;
-  addObj(bridgeFacehugger);
+  // Overhead Bridge ceiling vent & full-grown Xenomorph ambush rig
+  const brVentMat = new THREE.MeshStandardMaterial({ color: 0x182028, metalness: 0.72, roughness: 0.42 });
+  box(0.95, 0.08, 0.95, 13.15, y0 + 3.36, 2.5, brVentMat, true);
+  bridgeXenoRig = createAlienRig();
+  bridgeXenoRig.root.position.set(13.15, y0 + 3.6, 2.5);
+  bridgeXenoRig.root.rotation.y = Math.PI / 2;
+  bridgeXenoRig.root.visible = false;
+  addObj(bridgeXenoRig.root);
 
   // Loose Baby Xenomorph (chestburster) that drops from the Bridge ceiling & latches onto your face
   bridgeBaby = new THREE.Group();
@@ -8268,6 +8469,11 @@ function pickTarget() {
     if (ud.kind === 'survLocker2') return { type: 'survLocker2' };
     if (ud.kind === 'survLocker3') return { type: 'survLocker3' };
     if (ud.kind === 'survStun') return { type: 'survStun' };
+    if (ud.kind === 'l1InfirmaryDoor') return { type: 'l1InfirmaryDoor' };
+    if (ud.kind === 'l1InfirmaryScanner') return { type: 'l1InfirmaryScanner' };
+    if (ud.kind === 'l1InfirmaryFacehugger') return { type: 'l1InfirmaryFacehugger' };
+    if (ud.kind === 'l1InfirmaryDallas') return { type: 'l1InfirmaryDallas' };
+    if (ud.kind === 'l1InfirmaryAsh') return { type: 'l1InfirmaryAsh' };
 
     if (ud.kind === 'dallasBody') { if (!dallasGroup || !dallasGroup.visible) continue; return { type: 'dallasBody' }; }
     if (ud.kind === 'ashBody') return { type: 'ashBody' };
@@ -8398,6 +8604,48 @@ function tryInteract() {
       playDoorSound();
       toast('INFIRMARY');
     }
+  } else if (target.type === 'l1InfirmaryDoor') {
+    if (!lvEvaDone) {
+      toast('COMPLETE THE LV-426 MAIN AIRLOCK EXPEDITION FIRST');
+      return;
+    }
+    if (!l1InfirmaryDoorOpen) {
+      l1InfirmaryDoorOpen = true;
+      hydraulic();
+      playDoorSound();
+      toast('INFIRMARY QUARANTINE — SCAN KANE AT THE MED CONSOLE');
+    }
+  } else if (target.type === 'l1InfirmaryScanner') {
+    if (l1InfirmaryStage === 'ready') {
+      l1InfirmaryStage = 'scanned';
+      blip(780, 0.08, 'sine', 0.06);
+      toast('SCAN: TAIL WRAPPED AROUND AIRWAY — ACID BLOOD DETECTED');
+    } else if (l1InfirmaryStage === 'scanned' || l1InfirmaryStage === 'pulled') {
+      l1InfirmaryStage = 'detaching';
+      l1InfirmaryT = 0;
+      blip(620, 0.08, 'triangle', 0.05);
+      toast('STABILIZING O2 — MONITORING UNTIL IT RELEASES...');
+    }
+  } else if (target.type === 'l1InfirmaryDallas') {
+    blip(420, 0.05, 'triangle', 0.04);
+    if (l1InfirmaryStage === 'pulled') toast('DALLAS: "DON\'T TOUCH IT! THE ACID IS EATING THROUGH THE HULL!"');
+    else if (l1InfirmaryDone) toast('DALLAS: "IT DROPPED OFF ON ITS OWN. LET\'S GET HIM TO THE MESS HALL."');
+    else toast('DALLAS: "ASH, SCAN HIM — HOW DO WE GET THIS THING OFF?"');
+  } else if (target.type === 'l1InfirmaryAsh') {
+    blip(520, 0.05, 'sine', 0.04);
+    if (l1InfirmaryStage === 'pulled') toast('ASH: "LEAVE IT ALONE — STABILIZE HIS O2 AT THE CONSOLE."');
+    else if (l1InfirmaryDone) toast('ASH: "HE\'S WAKING UP. GO ON AHEAD TO THE MESS HALL."');
+    else toast('ASH: "IT\'S FEEDING HIM OXYGEN. IF WE CUT IT, IT\'LL KILL HIM."');
+  } else if (target.type === 'l1InfirmaryFacehugger') {
+    if (l1InfirmaryStage === 'ready' || l1InfirmaryStage === 'scanned') {
+      l1InfirmaryStage = 'pulled';
+      if (l1AcidSpot) l1AcidSpot.visible = true;
+      if (l1AcidLight) l1AcidLight.intensity = 1.6;
+      for (const d of l1AcidDrops) d.mesh.visible = true;
+      noiseBurst(0.55, 0.35, 2200);
+      blip(240, 0.16, 'sawtooth', 0.1);
+      toast('TAIL TIGHTENED & ACID BURNED FLOOR! STABILIZE O2 AT SCANNER!');
+    }
   } else if (target.type === 'messDoor') {
     if (!cryoComputerInspected) {
       toast('INSPECT THE CENTRAL HYPERSLEEP COMPUTER FIRST');
@@ -8405,6 +8653,10 @@ function tryInteract() {
     }
     if (!lvEvaDone) {
       toast('COMPLETE THE LV-426 MAIN AIRLOCK EXPEDITION FIRST');
+      return;
+    }
+    if (!l1InfirmaryDone) {
+      toast('EXAMINE KANE IN THE INFIRMARY FIRST (WEST CRYO DOOR)');
       return;
     }
     if (!messDoorOpen) {
@@ -9126,9 +9378,9 @@ function updateHud() {
     else if (lvState === 'egg_scene') need.textContent = 'LV-426 — Kane is inspecting an Ovomorph egg...';
     else if (lvState === 'return_walk') need.textContent = 'Kane is down! Return to the Nostromo Main Airlock';
     else if (lvState === 'quarantine') need.textContent = 'Quarantine standoff — Ash is at the override console...';
-    else need.textContent = 'Ash overrode quarantine — Head to the Mess Hall';
+    else need.textContent = !l1InfirmaryDone ? 'Examine Kane in the Infirmary (West Cryo Door)' : 'Kane recovered — Head to the Mess Hall';
   }
-  else if (inCryoBay) need.textContent = !cryoComputerInspected ? 'Hypersleep Chamber — Inspect the central MU-TH-UR computer' : (!messDoorOpen ? 'Hypersleep Chamber — Open the Mess Hall door' : 'Enter the Mess Hall');
+  else if (inCryoBay) need.textContent = !cryoComputerInspected ? 'Hypersleep Chamber — Inspect the central MU-TH-UR computer' : (!l1InfirmaryDone ? 'Examine Kane in the Infirmary (West Cryo Door)' : (!messDoorOpen ? 'Hypersleep Chamber — Open the Mess Hall door' : 'Enter the Mess Hall'));
   else need.textContent = 'Proceed through the Mess Hall to the EXIT';
 
   const invEl = document.getElementById('inv');
@@ -9140,10 +9392,19 @@ function updateHud() {
       items.push('CARDS ' + survCards + '/2');
       if (survDataDeleted) items.push('DATA WIPED');
       if (survStairLocked) items.push('STAIRS LOCKED');
-      if (hasStunBaton) items.push('STUN BATON (' + stunCharges + ') [G / CLICK]');
     }
-    if (hasFlamethrower && !level5Active) items.push(inPowerLoader ? 'FLAMETHROWER [STOWED IN P-5000]' : 'FLAMETHROWER ' + Math.ceil(flameFuel) + '% [F / R-CLICK]');
-    if (hasHarpoon && level5Active) items.push('ASSO-400 HARPOON GUN [F / R-CLICK]');
+    const ownedWeapons = getOwnedWeapons();
+    const curWeapon = ensureActiveWeapon();
+    ownedWeapons.forEach((wId, idx) => {
+      const mark = curWeapon === wId ? '► ' : '';
+      const slot = '[' + (idx + 1) + '] ';
+      if (wId === 'flame') items.push(mark + slot + 'FLAMETHROWER ' + Math.ceil(flameFuel) + '%');
+      else if (wId === 'stun') items.push(mark + slot + 'STUN BATON (' + stunCharges + ')');
+      else if (wId === 'harpoon') items.push(mark + slot + 'HARPOON GUN');
+    });
+    if (hasFlamethrower && inPowerLoader) items.push('FLAMETHROWER [STOWED IN P-5000]');
+    if (ownedWeapons.length > 1) items.push('[1-' + ownedWeapons.length + ' / Q / SCROLL]');
+    else if (ownedWeapons.length === 1) items.push('[CLICK / F]');
     invEl.textContent = items.length ? 'INVENTORY: ' + items.join(' · ') : '';
   }
   const prompt = document.getElementById('prompt');
@@ -9153,10 +9414,26 @@ function updateHud() {
   if (!target) { prompt.textContent = inPowerLoader ? 'E  —  EXIT P-5000 POWER LOADER' : ''; return; }
   if (target.type === 'opdoor') {
     prompt.textContent = opDoorOpen ? '' : 'E  —  OPEN INFIRMARY';
+  } else if (target.type === 'l1InfirmaryDoor') {
+    if (l1InfirmaryDoorOpen) prompt.textContent = '';
+    else if (!lvEvaDone) prompt.textContent = 'LOCKED  —  COMPLETE LV-426 EXPEDITION FIRST';
+    else prompt.textContent = 'E  —  OPEN INFIRMARY';
+  } else if (target.type === 'l1InfirmaryScanner') {
+    if (l1InfirmaryStage === 'ready') prompt.textContent = 'E  —  SCAN KANE\'S VITALS';
+    else if (l1InfirmaryStage === 'scanned' || l1InfirmaryStage === 'pulled') prompt.textContent = 'E  —  STABILIZE O2 & MONITOR';
+    else prompt.textContent = '';
+  } else if (target.type === 'l1InfirmaryDallas') {
+    prompt.textContent = 'E  —  TALK TO DALLAS';
+  } else if (target.type === 'l1InfirmaryAsh') {
+    prompt.textContent = 'E  —  TALK TO ASH';
+  } else if (target.type === 'l1InfirmaryFacehugger') {
+    if (l1InfirmaryStage === 'ready' || l1InfirmaryStage === 'scanned') prompt.textContent = 'E  —  TRY TO REMOVE FACEHUGGER';
+    else prompt.textContent = '';
   } else if (target.type === 'messDoor') {
     if (messDoorOpen) prompt.textContent = '';
     else if (!cryoComputerInspected) prompt.textContent = 'LOCKED  —  INSPECT CENTRAL COMPUTER FIRST';
     else if (!lvEvaDone) prompt.textContent = 'LOCKED  —  COMPLETE LV-426 MAIN AIRLOCK FIRST';
+    else if (!l1InfirmaryDone) prompt.textContent = 'LOCKED  —  EXAMINE KANE IN INFIRMARY FIRST';
     else prompt.textContent = 'E  —  OPEN MESS HALL';
   } else if (target.type === 'cargoDoor') {
     if (cargoDoorOpen) prompt.textContent = '';
@@ -9391,7 +9668,9 @@ function restartLevel() {
   facehuggerInOpRoom = false;
   facehuggerNextT = 0;
   l5ScreechT = 0;
+  leftMouseDown = false;
   rightMouseDown = false;
+  activeWeapon = null;
   for (const k in keys) keys[k] = false;
   if (alertLoop) alertLoop.volume = 0.55;
   pitch = 0;
@@ -9589,7 +9868,7 @@ function restartLevel() {
         if (aR) aR.rotation.x = 0;
       }
     }
-    if (bridgeFacehugger) bridgeFacehugger.visible = false;
+    if (bridgeXenoRig && bridgeXenoRig.root) bridgeXenoRig.root.visible = false;
     bridgeBabyT = 0;
     bridgeAttachT = 0;
     bridgeFinalScreamPlayed = false;
@@ -10494,28 +10773,62 @@ function interactL4SelfDestruct() {
     playAlienHiss();
     if (!shot && !params.has('selftest')) playAlienMix(true);
   }
-  toast('SELF-DESTRUCT ARMED — ALIEN AT THE SKYWALK ENTRANCE!');
+  toast('SELF-DESTRUCT ARMED — THE WOUNDED XENOMORPH SURVIVED THE TRAIN! USE THE FLAMETHROWER!');
+}
+
+function getOwnedWeapons() {
+  const list = [];
+  if (hasFlamethrower && !inPowerLoader) list.push('flame');
+  if (survivorActive && hasStunBaton) list.push('stun');
+  if (hasHarpoon && level5Active) list.push('harpoon');
+  return list;
+}
+
+function ensureActiveWeapon() {
+  const owned = getOwnedWeapons();
+  if (owned.length === 0) { activeWeapon = null; return null; }
+  if (!owned.includes(activeWeapon)) activeWeapon = owned[0];
+  return activeWeapon;
+}
+
+function switchWeapon(target) {
+  const owned = getOwnedWeapons();
+  if (owned.length === 0) { activeWeapon = null; return; }
+  if (owned.length === 1) { activeWeapon = owned[0]; return; }
+  const curIdx = Math.max(0, owned.indexOf(ensureActiveWeapon()));
+  let next = activeWeapon;
+  if (target === 'next') next = owned[(curIdx + 1) % owned.length];
+  else if (target === 'prev') next = owned[(curIdx - 1 + owned.length) % owned.length];
+  else if (typeof target === 'number') { if (target >= 0 && target < owned.length) next = owned[target]; else return; }
+  else if (owned.includes(target)) next = target;
+  if (next === activeWeapon) return;
+  activeWeapon = next;
+  blip(540, 0.03, 'triangle', 0.03);
+  const names = { flame: 'FLAMETHROWER', stun: 'STUN BATON', harpoon: 'ASSO-400 HARPOON GUN' };
+  toast('EQUIPPED: ' + (names[activeWeapon] || activeWeapon.toUpperCase()));
 }
 
 function pickupFlamethrower() {
   if (hasFlamethrower) return;
   hasFlamethrower = true;
   flameFuel = 100;
+  activeWeapon = 'flame';
   if (l4FlamethrowerPickup) l4FlamethrowerPickup.visible = false;
   if (l4FtLight) l4FtLight.visible = false;
   scoreBlip();
-  toast('FLAMETHROWER EQUIPPED — HOLD [F] OR RIGHT-CLICK TO FIRE');
+  toast('FLAMETHROWER EQUIPPED — CLICK / [F] TO FIRE');
 }
 
 function pickupHarpoon() {
   if (hasHarpoon) return;
   hasHarpoon = true;
+  activeWeapon = 'harpoon';
   harpoonLoaded = true;
   harpoonReloadT = 0;
   if (l5HarpoonPickup) l5HarpoonPickup.visible = false;
   if (l5HpLight) l5HpLight.visible = false;
   scoreBlip();
-  toast('ASSO-400 HARPOON GUN — PRESS [F] OR RIGHT-CLICK TO FIRE');
+  toast('ASSO-400 HARPOON GUN — CLICK / [F] TO FIRE');
 }
 
 function buildHarpoonViewmodel() {
@@ -10595,7 +10908,7 @@ function useStunBaton() {
 function updateStunBaton(dt) {
   if (stunCooldown > 0) stunCooldown = Math.max(0, stunCooldown - dt);
   if (stunSwingT > 0) stunSwingT = Math.max(0, stunSwingT - dt);
-  const show = survivorActive && hasStunBaton && state === 'play';
+  const show = survivorActive && hasStunBaton && state === 'play' && ensureActiveWeapon() === 'stun';
   if (stunViewGroup) {
     stunViewGroup.visible = show;
     if (show) {
@@ -10608,7 +10921,7 @@ function updateStunBaton(dt) {
 }
 
 function fireHarpoon() {
-  if (!hasHarpoon || !level5Active || state !== 'play' || !harpoonLoaded) return;
+  if (!hasHarpoon || !level5Active || state !== 'play' || !harpoonLoaded || ensureActiveWeapon() !== 'harpoon') return;
   harpoonLoaded = false;
   harpoonReloadT = 1.2;
   hydraulic();
@@ -10654,7 +10967,7 @@ function fireHarpoon() {
 }
 
 function updateHarpoon(dt) {
-  const canUse = hasHarpoon && level5Active && state === 'play';
+  const canUse = hasHarpoon && level5Active && state === 'play' && ensureActiveWeapon() === 'harpoon';
   if (harpoonGroup) harpoonGroup.visible = canUse;
   if (harpoonSpearMesh) harpoonSpearMesh.visible = harpoonLoaded;
   if (!harpoonLoaded && l5Step !== 'blown' && l5Step !== 'launching') {
@@ -10698,9 +11011,9 @@ function buildFlamethrowerViewmodel() {
 }
 
 function updateFlamethrower(dt) {
-  const canUse = hasFlamethrower && !level5Active && !inPowerLoader && state === 'play';
+  const canUse = hasFlamethrower && !inPowerLoader && state === 'play' && ensureActiveWeapon() === 'flame';
   if (flamethrowerGroup) flamethrowerGroup.visible = canUse;
-  const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown) && flameFuel > 0;
+  const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown || (leftMouseDown && !pickTarget())) && flameFuel > 0;
   if (firing) {
     flameFuel = Math.max(0, flameFuel - 6.5 * dt);
     if (flameLight) flameLight.intensity = 3.2 + Math.random() * 2.2;
@@ -11250,45 +11563,9 @@ function spawnL3SmushFX(y3) {
   const ox = -34.1;
   const oy = y3 - 0.1;
   const oz = 22.8;
-  const shellMat = new THREE.MeshStandardMaterial({ color: 0x14181c, metalness: 0.78, roughness: 0.26 });
-  const fleshMat = new THREE.MeshStandardMaterial({ color: 0x4a1216, emissive: 0x240608, roughness: 0.45 });
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xe4dccb, roughness: 0.35 });
   const acidMat = new THREE.MeshStandardMaterial({
     color: 0x39ff4a, emissive: 0x28d638, emissiveIntensity: 1.35, roughness: 0.15, transparent: true, opacity: 0.92
   });
-
-  // Flying alien body parts (dome shard, tail, limbs, claws)
-  const partSpecs = [
-    { geo: new THREE.SphereGeometry(0.18, 12, 10), sx: 0.65, sy: 0.8, sz: 1.5, mat: shellMat },
-    { geo: new THREE.CapsuleGeometry(0.055, 0.36, 4, 8), sx: 1, sy: 1, sz: 1, mat: shellMat },
-    { geo: new THREE.CapsuleGeometry(0.05, 0.32, 4, 8), sx: 1, sy: 1, sz: 1, mat: shellMat },
-    { geo: new THREE.CapsuleGeometry(0.04, 0.34, 4, 8), sx: 1, sy: 1, sz: 1, mat: shellMat },
-    { geo: new THREE.CapsuleGeometry(0.035, 0.28, 4, 8), sx: 1, sy: 1, sz: 1, mat: shellMat },
-    { geo: new THREE.ConeGeometry(0.04, 0.2, 6), sx: 1, sy: 1, sz: 1, mat: shellMat },
-    { geo: new THREE.SphereGeometry(0.12, 10, 8), sx: 1.1, sy: 0.8, sz: 0.9, mat: fleshMat },
-    { geo: new THREE.SphereGeometry(0.1, 10, 8), sx: 0.9, sy: 1.1, sz: 0.8, mat: fleshMat },
-    { geo: new THREE.ConeGeometry(0.02, 0.11, 5), sx: 1, sy: 1, sz: 1, mat: boneMat },
-    { geo: new THREE.ConeGeometry(0.02, 0.11, 5), sx: 1, sy: 1, sz: 1, mat: boneMat }
-  ];
-  for (let i = 0; i < partSpecs.length; i++) {
-    const sp = partSpecs[i];
-    const m = new THREE.Mesh(sp.geo, sp.mat);
-    m.scale.set(sp.sx, sp.sy, sp.sz);
-    m.position.set(ox + (Math.random() - 0.5) * 0.4, oy + Math.random() * 0.45, oz + (Math.random() - 0.5) * 0.4);
-    m.castShadow = true;
-    parent.add(m);
-    const towardPlatform = i % 2 === 0;
-    l3ImpactParts.push({
-      mesh: m,
-      vx: towardPlatform ? (2.8 + Math.random() * 4.2) : (-2.2 + Math.random() * 4.4),
-      vy: 3.4 + Math.random() * 4.2,
-      vz: -2.0 - Math.random() * 6.5 + (towardPlatform ? 2.5 : 0),
-      rx: (Math.random() - 0.5) * 14,
-      ry: (Math.random() - 0.5) * 14,
-      rz: (Math.random() - 0.5) * 14,
-      landed: false
-    });
-  }
 
   // Green acid blood droplets bursting outward & splatting on landing
   for (let i = 0; i < 28; i++) {
@@ -11356,8 +11633,22 @@ function updateLevel3(dt) {
   if (!level3Active || state !== 'play') return;
   if (l3AlienState === 'smushed') {
     l3ImpactT += dt;
+    if (l3Alien && l3Alien.root && l3Alien.root.visible) {
+      const ku = clamp(l3ImpactT / 1.15, 0, 1);
+      // Leap up onto the far tunnel wall above the train, then scramble into the dark shaft
+      if (ku < 0.45) {
+        const u1 = ku / 0.45;
+        l3Alien.root.position.set(lerp(-34.1, -37.2, u1), lerp(LEVEL3_Y - 0.35, LEVEL3_Y + 1.85, Math.sin(u1 * Math.PI * 0.5)), lerp(22.8, 22.2, u1));
+        l3Alien.root.rotation.set(-0.25 * u1, yawForForward(new THREE.Vector3(1, 0, 0)), 0.2 * u1);
+      } else {
+        const u2 = (ku - 0.45) / 0.55;
+        l3Alien.root.position.set(lerp(-37.2, -38.5, u2), lerp(LEVEL3_Y + 1.85, LEVEL3_Y + 2.4, u2), lerp(22.2, 16.0, u2));
+        l3Alien.root.rotation.set(0.2, yawForForward(new THREE.Vector3(-1.3, 0, -6.2)), 0);
+      }
+      if (ku >= 1) l3Alien.root.visible = false;
+    }
     if (l3SmushSplat && l3SmushSplat.visible) {
-      const su = clamp(l3ImpactT / 0.22, 0.2, 1.35);
+      const su = clamp(l3ImpactT / 0.22, 0.1, 0.32);
       l3SmushSplat.scale.set(su, su, 1);
     }
     for (const p of l3ImpactParts) {
@@ -11476,17 +11767,18 @@ function updateLevel3(dt) {
         noiseBurst(0.18, 0.25, 110);
       }
     }
-    if (l3Alien && (l3AlienState === 'tracks' || l3AlienState === 'falling') && 17.2 + trainOffsetZ <= 23.2) {
+    if (l3Alien && (l3AlienState === 'tracks' || l3AlienState === 'falling') && 17.2 + trainOffsetZ <= 27.5) {
       l3AlienState = 'smushed';
       l3ImpactT = 0;
-      l3Alien.root.position.set(-34.1, LEVEL3_Y - 0.42, 22.8);
-      l3Alien.root.rotation.set(Math.PI / 2, 0, 0);
-      l3Alien.root.scale.set(1.35, 0.14, 1.35);
+      l3Alien.root.position.set(-34.1, LEVEL3_Y - 0.35, 22.8);
+      l3Alien.root.scale.set(1, 1, 1);
       if (l3SmushSplat) l3SmushSplat.visible = true;
       spawnL3SmushFX(LEVEL3_Y);
       stopClip(alienSnd);
-      playAlienTrainSmush();
-      noiseBurst(0.22, 0.32, 120);
+      screech();
+      playAlienHiss();
+      noiseBurst(0.18, 0.24, 140);
+      toast('THE XENOMORPH LEAPT CLEAR OF THE TRAIN INTO THE SHAFTS!');
     }
     if (u >= 1) {
       trainState = 'arrived';
@@ -11657,11 +11949,23 @@ function updateLevel3(dt) {
   }
 }
 
+function resetL1Infirmary() {
+  l1InfirmaryDoorOpen = false; l1InfirmaryDoorLift = 0;
+  if (l1InfirmaryDoorMesh) l1InfirmaryDoorMesh.position.y = 1.17;
+  l1InfirmaryStage = 'ready'; l1InfirmaryDone = false; l1InfirmaryT = 0;
+  if (l1Facehugger) { l1Facehugger.position.set(-10.16, 1.18, 23.8); l1Facehugger.rotation.set(0, 0, 0); }
+  if (l1AcidSpot) l1AcidSpot.visible = false;
+  if (l1AcidLight) l1AcidLight.intensity = 0;
+  for (const d of l1AcidDrops) d.mesh.visible = false;
+  drawL1InfirmaryCrt(0);
+}
+
 function resetLv426() {
   lvState = 'locked';
   lvT = 0;
   lvSuited = false;
   lvEvaDone = false;
+  resetL1Infirmary();
   lvInnerDoorOpen = false;
   lvInnerDoorLift = 0;
   if (lvInnerDoorMesh) lvInnerDoorMesh.position.y = 1.17;
@@ -11888,12 +12192,222 @@ function updateLv426(dt) {
       if (lvLambert) lvLambert.grp.visible = false;
       if (lvFacehugger) lvFacehugger.visible = false;
       if (lvAsh) lvAsh.grp.visible = false;
-      toast('KANE BROUGHT ABOARD — PROCEED TO THE MESS HALL');
+      toast('KANE BROUGHT TO INFIRMARY — CHECK WEST CRYO DOOR');
     }
   }
 }
 
+function drawL1InfirmaryCrt(t) {
+  if (!l1InfirmaryCrtCtx || !l1InfirmaryCrtTex) return;
+  const g = l1InfirmaryCrtCtx, w = 256, h = 160;
+  g.fillStyle = l1InfirmaryStage === 'pulled' ? '#1a0406' : '#03130d';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = l1InfirmaryStage === 'pulled' ? '#ff4a4a' : '#4ef0ff';
+  g.lineWidth = 3; g.strokeRect(4, 4, w - 8, h - 8);
+  g.fillStyle = l1InfirmaryStage === 'pulled' ? '#ff8888' : '#7dffa8';
+  g.font = '700 14px ui-monospace, monospace';
+  g.fillText('MED-BAY // KANE, G.', 12, 24);
+  const hr = l1InfirmaryStage === 'pulled' ? 188 : (l1InfirmaryStage === 'detached' ? 76 : 112);
+  const col = l1InfirmaryStage === 'pulled' ? '#ff4a4a' : '#39ff88';
+  g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
+  for (let px = 12; px < w - 12; px += 4) {
+    const ph = ((px * 0.14 - t * (l1InfirmaryStage === 'pulled' ? 9 : 4.5)) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const spike = ph < 0.45 ? -22 * Math.sin((ph / 0.45) * Math.PI) : 0;
+    const py = 78 + spike + Math.sin(px * 0.25 + t * 2) * 3;
+    if (px === 12) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+  g.fillStyle = col; g.font = '700 13px ui-monospace, monospace';
+  g.fillText('HR ' + hr + ' BPM   O2 ' + (l1InfirmaryStage === 'pulled' ? '64%' : '96%'), 12, 118);
+  const msg = l1InfirmaryStage === 'ready' ? 'STATUS: PARASITE ATTACHED' : (l1InfirmaryStage === 'scanned' ? 'X-RAY: AIRWAY CONSTRICTED' : (l1InfirmaryStage === 'pulled' ? 'ALERT: ACID BLOOD / HYPOXIA' : (l1InfirmaryStage === 'detaching' ? 'RELEASING GRIP...' : 'DETACHED — VITALS STABLE')));
+  g.fillStyle = l1InfirmaryStage === 'pulled' ? '#ffd26a' : '#4ef0ff';
+  g.fillText(msg, 12, 142);
+  l1InfirmaryCrtTex.needsUpdate = true;
+  drawL1Xray(t);
+}
+
+function drawL1Xray(t) {
+  if (!l1XrayCtx || !l1XrayTex) return;
+  const g = l1XrayCtx, w = 384, h = 240;
+  const st = l1InfirmaryStage;
+  const isAlert = st === 'pulled';
+  const hasScan = st !== 'ready';
+  const hasProboscis = st === 'scanned' || st === 'pulled';
+  const pulse = 0.5 + 0.5 * Math.sin(t * (isAlert ? 8 : 3.2));
+
+  // Backlit X-ray film background
+  g.fillStyle = st === 'ready' ? '#040b12' : (isAlert ? '#12080c' : '#081a28');
+  g.fillRect(0, 0, w, h);
+  // Subtle clinical film grid
+  g.strokeStyle = 'rgba(110, 200, 240, 0.08)';
+  g.lineWidth = 1;
+  for (let gx = 24; gx < w; gx += 24) { g.beginPath(); g.moveTo(gx, 28); g.lineTo(gx, h - 24); g.stroke(); }
+  for (let gy = 36; gy < h - 24; gy += 24) { g.beginPath(); g.moveTo(12, gy); g.lineTo(w - 12, gy); g.stroke(); }
+  // Lightbox bezel border
+  g.strokeStyle = isAlert ? '#ff5555' : (hasScan ? '#6ce8ff' : '#2a4d66');
+  g.lineWidth = 3;
+  g.strokeRect(4, 4, w - 8, h - 8);
+
+  // Header
+  g.fillStyle = hasScan ? '#b8f2ff' : '#4d7a96';
+  g.font = '700 13px ui-monospace, monospace';
+  g.fillText('MED-BAY X-RAY // KANE, G.', 14, 24);
+  g.fillStyle = isAlert ? '#ff6a6a' : (hasScan ? '#4ef0ff' : '#4d7a96');
+  const tag = st === 'ready' ? 'STANDBY' : (isAlert ? 'CRITICAL' : (hasProboscis ? 'ANOMALY' : 'POST-DETACH'));
+  g.fillText(tag, w - 102, 24);
+
+  if (!hasScan) {
+    // Standby reticle
+    g.strokeStyle = 'rgba(78, 240, 255, 0.28)';
+    g.lineWidth = 1.5;
+    g.strokeRect(112, 54, 160, 124);
+    g.beginPath(); g.moveTo(192, 66); g.lineTo(192, 166); g.moveTo(128, 116); g.lineTo(256, 116); g.stroke();
+    g.fillStyle = '#62a4c4';
+    g.font = '700 14px ui-monospace, monospace';
+    g.fillText('AWAITING BIOMETRIC SCAN', 92, 112);
+    g.font = '600 12px ui-monospace, monospace';
+    g.fillStyle = '#477a96';
+    g.fillText('ACTIVATE MEDICAL SCANNER', 98, 134);
+    l1XrayTex.needsUpdate = true;
+    return;
+  }
+
+  // Radiograph: Skull (top-left) + Spine + Ribcage (center)
+  const boneCol = 'rgba(185, 238, 255, 0.78)';
+  const boneDim = 'rgba(120, 200, 235, 0.35)';
+  // Skull & jaw
+  g.strokeStyle = boneCol; g.lineWidth = 2.4;
+  g.beginPath(); g.arc(92, 86, 26, Math.PI * 0.65, Math.PI * 2.15); g.stroke();
+  g.beginPath(); g.moveTo(72, 104); g.lineTo(82, 120); g.lineTo(106, 118); g.lineTo(112, 102); g.stroke();
+  // Eye socket
+  g.fillStyle = 'rgba(8, 22, 34, 0.9)'; g.beginPath(); g.arc(102, 84, 6, 0, Math.PI * 2); g.fill();
+  // Cervical & thoracic spine
+  g.strokeStyle = boneDim; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(88, 118); g.quadraticCurveTo(108, 148, 178, 162); g.lineTo(298, 164); g.stroke();
+  // Trachea / airway tube
+  g.strokeStyle = 'rgba(90, 175, 215, 0.45)'; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(106, 112); g.quadraticCurveTo(132, 126, 186, 132); g.stroke();
+
+  // Ribcage (6 rib arches across thorax)
+  g.strokeStyle = boneCol; g.lineWidth = 2.6;
+  for (let r = 0; r < 6; r++) {
+    const rx = 164 + r * 20;
+    const ryTop = 84 + Math.abs(r - 2.5) * 3.5;
+    const ryBot = 172 - Math.abs(r - 2.5) * 3.5;
+    g.beginPath();
+    g.moveTo(rx, 162);
+    g.bezierCurveTo(rx - 8, ryTop, rx + 16, ryTop, rx + 12, 128);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(rx, 162);
+    g.bezierCurveTo(rx - 6, ryBot, rx + 14, ryBot, rx + 12, 128);
+    g.stroke();
+  }
+
+  // Facehugger proboscis down the trachea (when attached)
+  if (hasProboscis) {
+    g.strokeStyle = isAlert ? '#ff6a4a' : '#ffd26a';
+    g.lineWidth = 4.2;
+    g.beginPath();
+    g.moveTo(112, 92);
+    g.bezierCurveTo(126, 108, 122, 124, 146, 128);
+    g.quadraticCurveTo(166, 131, 186, 132);
+    g.stroke();
+    // Callout label for proboscis
+    g.fillStyle = isAlert ? '#ff8888' : '#ffd26a';
+    g.font = '700 11px ui-monospace, monospace';
+    g.fillText('PROBOSCIS IN TRACHEA', 18, 152);
+    g.strokeStyle = 'rgba(255, 210, 106, 0.65)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(128, 140); g.lineTo(148, 129); g.stroke();
+  } else {
+    g.fillStyle = '#7dffa8';
+    g.font = '700 11px ui-monospace, monospace';
+    g.fillText('AIRWAY CLEAR', 22, 152);
+  }
+
+  // Glowing chest mass / embryo inside the ribcage (persists even after detachment!)
+  const ex = 216, ey = 128;
+  const grad = g.createRadialGradient(ex, ey, 3, ex, ey, 26 + pulse * 6);
+  grad.addColorStop(0, 'rgba(255, 220, 120, 0.95)');
+  grad.addColorStop(0.45, 'rgba(255, 110, 40, 0.65)');
+  grad.addColorStop(1, 'rgba(255, 80, 20, 0)');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(ex, ey, 28 + pulse * 6, 0, Math.PI * 2); g.fill();
+  // Organic embryo silhouette
+  g.fillStyle = '#ffb84d';
+  g.beginPath(); g.ellipse(ex, ey, 11, 7, -0.35, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255, 190, 90, 0.85)'; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(ex, ey, 17 + pulse * 3, 0, Math.PI * 2); g.stroke();
+
+  // Callout to chest mass
+  g.strokeStyle = 'rgba(255, 184, 77, 0.8)'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(232, 118); g.lineTo(266, 82); g.lineTo(366, 82); g.stroke();
+  g.fillStyle = '#ffd26a';
+  g.font = '700 11px ui-monospace, monospace';
+  g.fillText('EMBRYO / CHEST MASS', 252, 76);
+  g.fillStyle = '#ff9855';
+  g.fillText(hasProboscis ? 'IMPLANT DETECTED' : 'STILL PRESENT', 268, 96);
+
+  // Animated X-ray scan sweep bar
+  const scanX = 16 + ((t * 95) % (w - 32));
+  g.fillStyle = 'rgba(120, 240, 255, 0.18)';
+  g.fillRect(scanX, 32, 8, h - 62);
+
+  // Footer banner
+  g.fillStyle = isAlert ? '#ff7a7a' : (hasProboscis ? '#ffd26a' : '#ffaa44');
+  g.font = '700 12px ui-monospace, monospace';
+  const foot = isAlert
+    ? 'ALERT: AIRWAY CONSTRICTED · CHEST MASS'
+    : (hasProboscis ? 'TRACHEA OCCLUDED · CHEST MASS DETECTED' : 'AIRWAY CLEAR · CHEST MASS PERSISTS');
+  g.fillText(foot, 14, h - 14);
+  l1XrayTex.needsUpdate = true;
+}
+
+function updateLevel1Infirmary(dt) {
+  if (l1InfirmaryDoorOpen && l1InfirmaryDoorMesh) {
+    l1InfirmaryDoorLift += (1 - l1InfirmaryDoorLift) * (1 - Math.exp(-dt * 5));
+    l1InfirmaryDoorMesh.position.y = 1.17 + l1InfirmaryDoorLift * 2.5;
+  }
+  const nowT = performance.now() * 0.001;
+  if (l1DallasGroup) l1DallasGroup.rotation.y = Math.PI + Math.sin(nowT * 0.9) * 0.14;
+  if (l1AshGroup) {
+    l1AshGroup.rotation.y = Math.sin(nowT * 0.7 + 1.0) * 0.12;
+    if (l1AshGroup.userData.armR) l1AshGroup.userData.armR.rotation.x = Math.sin(nowT * 2.2) * 0.08;
+  }
+  if (l1Facehugger && l1InfirmaryStage !== 'detached') {
+    const spd = l1InfirmaryStage === 'pulled' ? 14 : 4.5;
+    for (const lg of l1FhLegs) lg.mesh.rotation.x = Math.sin(nowT * spd + lg.phase) * 0.22;
+    if (l1FhTail) l1FhTail.scale.setScalar(l1InfirmaryStage === 'pulled' ? 0.86 : 1.0);
+  }
+  if (l1AcidSpot && l1AcidSpot.visible) {
+    for (const d of l1AcidDrops) {
+      const u = (nowT * 1.4 + d.phase) % 1;
+      d.mesh.position.y = lerp(0.88, 0.04, u);
+    }
+  }
+  if (l1InfirmaryStage === 'detaching') {
+    l1InfirmaryT += dt;
+    if (l1Facehugger) {
+      const u = Math.min(1, l1InfirmaryT / 3.8);
+      l1Facehugger.position.set(lerp(-10.16, -9.95, u), lerp(1.18, 0.08, u * u), lerp(23.8, 23.1, u));
+      l1Facehugger.rotation.set(u * 0.5, u * 1.2, u * Math.PI);
+    }
+    if (l1InfirmaryT >= 3.8) {
+      l1InfirmaryStage = 'detached';
+      l1InfirmaryDone = true;
+      score += POINTS;
+      scoreBlip();
+      toast('FACEHUGGER DETACHED & DEAD — KANE RECOVERED! HEAD TO MESS HALL');
+    }
+  }
+  if (player.pos.x < -5.0 && player.pos.z > 19.5 && player.pos.z < 28.0) {
+    l1InfirmaryCrtAccum += dt;
+    if (l1InfirmaryCrtAccum >= 0.08) { l1InfirmaryCrtAccum = 0; drawL1InfirmaryCrt(nowT); }
+  }
+}
+
 function updateMessHall(dt) {
+  updateLevel1Infirmary(dt);
   const nowSecBr = performance.now() * 0.001;
   if (messDoorOpen && messDoorMesh) {
     messDoorLift += (1 - messDoorLift) * (1 - Math.exp(-dt * 5));
@@ -12099,36 +12613,41 @@ function updateBridge(dt) {
       }
       if (t < 6.7) {
         const fu = smooth(t, 6.0, 6.7);
-        if (bridgeFacehugger) {
-          bridgeFacehugger.visible = true;
-          bridgeFacehugger.position.set(lerp(12.75, 12.70, fu), lerp(y0 + 4.3, y0 + 1.18, fu * fu), 2.5);
-          bridgeFacehugger.rotation.set(fu * 0.45, -Math.PI / 2, 0);
+        if (bridgeXenoRig && bridgeXenoRig.root) {
+          bridgeXenoRig.root.visible = true;
+          bridgeXenoRig.root.position.set(lerp(13.15, 12.95, fu), lerp(y0 + 3.6, y0 + 0.0, fu * fu), 2.5);
+          bridgeXenoRig.root.rotation.set(lerp(0.25, 0.0, fu), Math.PI / 2, 0);
+          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38 * fu;
+          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = fu > 0.65;
+          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = fu > 0.65 ? 2.2 : 0;
         }
-        if (t >= 6.45 && t - dt < 6.45) {
-          playFacehuggerThrill();
+        if (t >= 6.35 && t - dt < 6.35) {
+          playAlienHiss();
           playManScream();
-          noiseBurst(0.28, 0.4, 95);
-          toast('FACEHUGGER ATTACKED DALLAS!');
+          noiseBurst(0.32, 0.45, 90);
+          toast('XENOMORPH AMBUSHED DALLAS!');
         }
       } else if (t < 8.2) {
-        if (t >= 7.15 && t - dt < 7.15) playFacehuggerThrill();
-        if (t >= 7.85 && t - dt < 7.85) playFacehuggerThrill();
-        const cu = smooth(t, 7.4, 8.2);
+        if (t >= 7.15 && t - dt < 7.15) playAlienHiss();
+        const cu = smooth(t, 7.2, 8.2);
         const thrash = Math.sin(t * 28) * 0.14 * (1 - cu);
         if (bridgeDallasSitGroup) {
           bridgeDallasSitGroup.position.set(lerp(12.75, 8.8, cu) + Math.sin(t * 32) * 0.04 * (1 - cu), y0 - 0.34 + cu * 0.44, lerp(2.5, 0.2, cu));
           bridgeDallasSitGroup.rotation.set(cu * (Math.PI / 2 - 0.1), lerp(-Math.PI / 2, 0.35, cu), thrash);
         }
-        if (bridgeFacehugger && bridgeDallasSitGroup) {
-          bridgeFacehugger.position.set(bridgeDallasSitGroup.position.x, bridgeDallasSitGroup.position.y + 1.48 * (1 - cu) + 0.18 * cu, bridgeDallasSitGroup.position.z + 0.06);
-          bridgeFacehugger.rotation.set(0.5, thrash, thrash);
+        if (bridgeXenoRig && bridgeXenoRig.root) {
+          const ret = smooth(t, 7.35, 8.2);
+          bridgeXenoRig.root.position.set(lerp(12.95, 13.15, ret), lerp(y0, y0 + 3.6, ret * ret), lerp(2.5, 2.5, ret));
+          bridgeXenoRig.root.rotation.set(-0.22 * ret, Math.PI / 2 + Math.sin(t * 16) * 0.12 * (1 - ret), 0);
+          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38 * (1 - ret);
+          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = ret < 0.35;
+          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = ret < 0.35 ? 2.0 : 0;
         }
       } else if (t - dt < 8.2) {
         if (bridgeDallasSitGroup) bridgeDallasSitGroup.visible = false;
-        if (bridgeFacehugger) bridgeFacehugger.visible = false;
+        if (bridgeXenoRig && bridgeXenoRig.root) bridgeXenoRig.root.visible = false;
         if (dallasGroup) dallasGroup.visible = true;
-        dallasTrillIn = 2.2;
-        playFacehuggerThrill();
+        playAlienHiss();
       }
       // Other crew stand up and flee out the Bridge doorway (6.1, -1.5) into the hallway
       const brRunners = [
@@ -12176,24 +12695,7 @@ function updateBridge(dt) {
       }
     }
   }
-  if (bridgeSceneState === 'done' && dallasGroup && dallasGroup.visible && !upperActive && !level3Active && player.pos.x > 5.5) {
-    dallasTrillIn -= dt;
-    if (dallasTrillIn <= 0) {
-      playFacehuggerThrill();
-      dallasTrillIn = 3.0 + Math.random() * 1.5;
-    }
-  }
-  const nowSecFh = performance.now() * 0.001;
-  if (bridgeFacehugger && bridgeFacehugger.visible) {
-    for (let i = 0; i < bridgeFhLegs.length; i++) {
-      bridgeFhLegs[i].rotation.z = Math.sin(nowSecFh * 12 + i * 0.9) * 0.28;
-    }
-  }
-  if (dallasGroup && dallasGroup.visible) {
-    for (let i = 0; i < fhDeadLegs.length; i++) {
-      fhDeadLegs[i].rotation.z = Math.sin(nowSecFh * 7.5 + i * 0.85) * 0.22;
-    }
-  }
+
 }
 
 function updateScienceLab(dt) {
@@ -16456,21 +16958,23 @@ function interactSurvReadyDoor() {
 function pickupSurvStun() {
   if (!survivorActive || hasStunBaton) return;
   hasStunBaton = true;
+  activeWeapon = 'stun';
   stunCharges = 4;
   survTookPrep = true;
   if (survStunPickup) survStunPickup.visible = false;
   scoreBlip();
-  toast('STUN BATON (4 CHARGES) — PRESS G OR CLICK TO SHOCK WORKING JOE');
+  toast('STUN BATON (4 CHARGES) — CLICK / [G] TO SHOCK · [1-2 / Q / SCROLL] TO SWITCH');
 }
 
 function pickupSurvFlame() {
   if (!survivorActive || hasFlamethrower) return;
   hasFlamethrower = true;
+  activeWeapon = 'flame';
   flameFuel = 100;
   survTookPrep = true;
   if (survFlamePickup) survFlamePickup.visible = false;
   scoreBlip();
-  toast('FLAMETHROWER (100% FUEL) — HOLD F OR RIGHT-CLICK');
+  toast('FLAMETHROWER (100% FUEL) — CLICK / [F] TO FIRE · [1-2 / Q / SCROLL] TO SWITCH');
 }
 
 function pickupSurvCard(n) {
@@ -17496,8 +18000,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Enter' && state === 'menu') startGame();
-  if (e.code === 'KeyG' && survivorActive && hasStunBaton) useStunBaton();
-  if (e.code === 'KeyF' && hasHarpoon && level5Active) fireHarpoon();
+  if (state === 'play' && !cryoLogOpen) {
+    if (e.code === 'Digit1') switchWeapon(0);
+    else if (e.code === 'Digit2') switchWeapon(1);
+    else if (e.code === 'Digit3') switchWeapon(2);
+    else if (e.code === 'KeyQ') switchWeapon('next');
+    else if (e.code === 'KeyF') {
+      const w = ensureActiveWeapon();
+      if (w === 'stun') useStunBaton();
+      else if (w === 'harpoon') fireHarpoon();
+    }
+  }
+  if (e.code === 'KeyG' && survivorActive && hasStunBaton) { activeWeapon = 'stun'; useStunBaton(); }
   if (cryoLogOpen && (e.code === 'KeyE' || e.code === 'Escape' || e.code === 'Space')) {
     e.preventDefault();
     closeCryoLog();
@@ -17524,7 +18038,13 @@ window.addEventListener('mousemove', (e) => {
 canvas.addEventListener('mousedown', (e) => {
   if (state === 'menu') return;
   if (state === 'waking') { requestWakeSkip(); return; }
-  if (e.button === 2) { rightMouseDown = true; if (hasHarpoon && level5Active) fireHarpoon(); return; }
+  if (e.button === 2) {
+    rightMouseDown = true;
+    const w = ensureActiveWeapon();
+    if (w === 'harpoon') fireHarpoon();
+    else if (w === 'stun') useStunBaton();
+    return;
+  }
   if (e.button === 0 && canFlee()) { tryFlee(); return; }
   if (!pointerLocked()) {
     dragging = true;
@@ -17535,11 +18055,21 @@ canvas.addEventListener('mousedown', (e) => {
     return;
   }
   if (e.button === 0) {
-    if (survivorActive && hasStunBaton && !pickTarget()) useStunBaton();
-    else tryInteract();
+    leftMouseDown = true;
+    if (pickTarget()) tryInteract();
+    else {
+      const w = ensureActiveWeapon();
+      if (w === 'stun') useStunBaton();
+      else if (w === 'harpoon') fireHarpoon();
+    }
   }
 });
-window.addEventListener('mouseup', (e) => { dragging = false; if (e.button === 2) rightMouseDown = false; });
+window.addEventListener('mouseup', (e) => { dragging = false; if (e.button === 0) leftMouseDown = false; if (e.button === 2) rightMouseDown = false; });
+window.addEventListener('wheel', (e) => {
+  if (state === 'play' && !tunerOpen && !l4MuthurOpen && !cryoLogOpen && !finalReportOn && !wakeTourOn && Math.abs(e.deltaY) > 4) {
+    switchWeapon(e.deltaY > 0 ? 'next' : 'prev');
+  }
+}, { passive: true });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 boot();
