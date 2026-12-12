@@ -529,6 +529,8 @@ const cryoBlinkButtons = [];
 const newtonsCradles = [];
 const lavaBlobs = [];
 const radarSweeps = [];
+const bridgeCrtFeeds = [];
+let bridgeCrtAccum = 0;
 let jonesyTail = null;
 const deathFrom = new THREE.Vector3();
 const fleeFrom = new THREE.Vector3();
@@ -1140,6 +1142,16 @@ function inside(x, z) {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       if (Math.hypot(x - Math.cos(a) * 2.65, z - (23.8 + Math.sin(a) * 2.65)) < 0.65 + R) return false;
+    }
+    return true;
+  }
+  if (x >= 6.1 + R && x <= 15.8 - R && z >= -2.5 + R && z <= 7.6 - R) {
+    if (x > 9.85 - R && x < 12.05 + R && z > 1.4 - R && z < 3.6 + R) return false;
+    if (z > 6.55 - R && x > 7.2 - R && x < 14.7 + R) return false;
+    if (x < 6.85 + R && z > 0.0 - R && z < 5.8 + R) return false;
+    if (x > 15.05 - R && z > 0.0 - R && z < 5.8 + R) return false;
+    for (const [cx, cz] of [[10.95, 5.15], [8.4, 5.4], [13.5, 5.4], [9.15, 2.5], [12.75, 2.5], [10.95, 0.7]]) {
+      if (Math.hypot(x - cx, z - cz) < 0.40 + R) return false;
     }
     return true;
   }
@@ -3736,8 +3748,259 @@ function buildBridge(y0) {
   addFlightChair(12.75, 2.5, -Math.PI / 2);   // Science/Comm chair
   addFlightChair(10.95, 0.7, 0);              // Aft table chair
 
-  // Forward & side CRT console banks with blinking button grids
-  function addBridgeConsole(cx, cz, w, d, rotY, label) {
+  // 1979 CRT post-FX (scanlines, rolling refresh bar, curved-tube corner vignette, glass glint)
+  function drawCrtPostFx(g, cw, ch, t) {
+    g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1);
+    const rollY = ((t * 42) % (ch + 28)) - 28;
+    const rollGrad = g.createLinearGradient(0, rollY, 0, rollY + 24);
+    rollGrad.addColorStop(0, 'rgba(180, 255, 220, 0)');
+    rollGrad.addColorStop(0.5, 'rgba(180, 255, 220, 0.07)');
+    rollGrad.addColorStop(1, 'rgba(180, 255, 220, 0)');
+    g.fillStyle = rollGrad;
+    g.fillRect(0, rollY, cw, 24);
+    const vig = g.createRadialGradient(cw * 0.5, ch * 0.5, cw * 0.24, cw * 0.5, ch * 0.5, cw * 0.64);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(0.72, 'rgba(0, 0, 0, 0.22)');
+    vig.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, cw, ch);
+    g.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    g.beginPath();
+    g.ellipse(cw * 0.24, ch * 0.22, cw * 0.16, ch * 0.08, -0.35, 0, Math.PI * 2);
+    g.fill();
+  }
+  bridgeCrtFeeds.length = 0;
+  function makeBridgeCrtFeed(drawFn, phase) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, 256, 128, phase);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    bridgeCrtFeeds.push({ tex, ctx, w: 256, h: 128, draw: drawFn, phase });
+    return tex;
+  }
+  // Animated 1979 CRT feeds for the Forward Helm
+  const helmFeeds = [
+    // 0: Attitude / Artificial Horizon
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#03140d'; g.fillRect(0, 0, w, h);
+      g.save(); g.translate(w * 0.5, h * 0.54);
+      const roll = Math.sin(t * 1.25) * 0.32;
+      const pitch = Math.sin(t * 0.95) * 16;
+      g.rotate(roll);
+      g.strokeStyle = '#46ff96'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(-94, pitch); g.lineTo(94, pitch); g.stroke();
+      g.strokeStyle = '#9effc4'; g.lineWidth = 2;
+      for (const p of [-24, -12, 12, 24]) {
+        const pw = Math.abs(p) === 24 ? 30 : 46;
+        g.beginPath(); g.moveTo(-pw, pitch + p); g.lineTo(-10, pitch + p); g.moveTo(10, pitch + p); g.lineTo(pw, pitch + p); g.stroke();
+      }
+      g.restore();
+      g.strokeStyle = '#ffc04a'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(w * 0.5 - 18, h * 0.54); g.lineTo(w * 0.5 - 6, h * 0.54); g.lineTo(w * 0.5, h * 0.54 + 7); g.lineTo(w * 0.5 + 6, h * 0.54); g.lineTo(w * 0.5 + 18, h * 0.54); g.stroke();
+      g.fillStyle = '#9effc4'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('ATTITUDE // GYRO', 10, 18);
+      g.fillStyle = '#ffc04a'; g.fillText('PIT ' + (Math.sin(t * 0.95) * 6.8).toFixed(1), 10, h - 10);
+      g.fillText('ROL ' + (Math.sin(t * 1.25) * 18.4).toFixed(1), w - 76, h - 10);
+      drawCrtPostFx(g, w, h, t);
+    }, 0.2),
+    // 1: LV-426 Approach Vector
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#031218'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#15505e'; g.lineWidth = 1;
+      for (let gx = 24; gx < w; gx += 32) { g.beginPath(); g.moveTo(gx, 20); g.lineTo(gx, h - 12); g.stroke(); }
+      for (let gy = 28; gy < h; gy += 24) { g.beginPath(); g.moveTo(10, gy); g.lineTo(w - 10, gy); g.stroke(); }
+      g.strokeStyle = '#5cf4ff'; g.lineWidth = 2.5; g.setLineDash([7, 6]); g.lineDashOffset = -t * 36;
+      g.beginPath(); g.moveTo(22, h - 22); g.quadraticCurveTo(w * 0.48, h * 0.22, w - 42, 42); g.stroke();
+      g.setLineDash([]);
+      const u = (t * 0.45) % 1;
+      const bx = (1 - u) * (1 - u) * 22 + 2 * (1 - u) * u * (w * 0.48) + u * u * (w - 42);
+      const by = (1 - u) * (1 - u) * (h - 22) + 2 * (1 - u) * u * (h * 0.22) + u * u * 42;
+      g.fillStyle = '#46ff96'; g.beginPath(); g.arc(bx, by, 4.5, 0, Math.PI * 2); g.fill();
+      const pulse = 7 + Math.sin(t * 5.5) * 4;
+      g.strokeStyle = '#ffc04a'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(w - 42, 42, pulse, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#ffc04a'; g.beginPath(); g.arc(w - 42, 42, 3.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#5cf4ff'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('NAV // LV-426 VECTOR', 10, 18);
+      const rng = (14.2 - u * 1.8).toFixed(2);
+      g.fillStyle = '#9effc4'; g.fillText('RNG ' + rng + ' KM   VEL 0.84', 10, h - 10);
+      drawCrtPostFx(g, w, h, t);
+    }, 1.1),
+    // 2: Main Thrusters M1-M4
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#04140c'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#9effc4'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('PROPULSION // M1-M4', 10, 18);
+      for (let i = 0; i < 4; i++) {
+        const bx = 24 + i * 54;
+        const val = 0.52 + 0.40 * Math.sin(t * (2.6 + i * 0.7) + i * 1.4);
+        const bh = Math.round(val * 72);
+        g.strokeStyle = '#2d724a'; g.lineWidth = 2; g.strokeRect(bx, 28, 30, 74);
+        g.fillStyle = val > 0.78 ? '#ffc04a' : '#46ff96';
+        g.fillRect(bx + 3, 100 - bh, 24, bh);
+        g.fillStyle = '#ffffff'; g.fillRect(bx + 3, 98 - bh, 24, 2);
+        g.fillStyle = '#b4f8d2'; g.font = '700 11px ui-monospace, monospace';
+        g.fillText('M' + (i + 1), bx + 8, h - 10);
+      }
+      drawCrtPostFx(g, w, h, t);
+    }, 2.4),
+    // 3: Coolant & Atmos Bars
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#051412'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#5cf4ff'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('ATMOS // COOLANT', 10, 18);
+      const items = [
+        ['O2  20.9%', 0.72 + Math.sin(t * 2.2) * 0.12, '#46ff96'],
+        ['N2  78.1%', 0.80 + Math.cos(t * 1.8) * 0.10, '#5cf4ff'],
+        ['COOL 412K', 0.56 + Math.sin(t * 3.1) * 0.28, '#ffc04a']
+      ];
+      items.forEach(([lbl, v, col], idx) => {
+        const y = 38 + idx * 28;
+        g.fillStyle = '#c8f8e6'; g.font = '700 12px ui-monospace, monospace'; g.fillText(lbl, 10, y);
+        g.strokeStyle = '#285a52'; g.lineWidth = 2; g.strokeRect(92, y - 11, 148, 13);
+        g.fillStyle = col; g.fillRect(94, y - 9, Math.round(144 * v), 9);
+      });
+      drawCrtPostFx(g, w, h, t);
+    }, 3.7),
+    // 4: Heading / Gyro Compass Tape
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#03140e'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#9effc4'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('HDG // GYRO COMPASS', 10, 18);
+      const hdg = 326 + Math.sin(t * 0.9) * 28;
+      const pxPerDeg = 6;
+      g.strokeStyle = '#46ff96'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(10, 62); g.lineTo(w - 10, 62); g.stroke();
+      for (let deg = Math.floor(hdg - 24); deg <= Math.ceil(hdg + 24); deg += 2) {
+        const sx = w * 0.5 + (deg - hdg) * pxPerDeg;
+        if (sx < 12 || sx > w - 12) continue;
+        const major = deg % 10 === 0;
+        g.beginPath(); g.moveTo(sx, 62); g.lineTo(sx, major ? 78 : 70); g.stroke();
+        if (major) {
+          g.fillStyle = '#9effc4'; g.font = '700 12px ui-monospace, monospace';
+          g.fillText(String((deg + 360) % 360), sx - 11, 94);
+        }
+      }
+      g.fillStyle = '#ffc04a';
+      g.beginPath(); g.moveTo(w * 0.5, 58); g.lineTo(w * 0.5 - 7, 45); g.lineTo(w * 0.5 + 7, 45); g.closePath(); g.fill();
+      g.font = '700 14px ui-monospace, monospace';
+      g.fillText('TRK ' + ((Math.round(hdg) + 360) % 360) + ' DEG  LOCKED', 10, h - 10);
+      drawCrtPostFx(g, w, h, t);
+    }, 4.5),
+    // 5: Rolling Helm Teletype Log
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#02120a'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#46ff96'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('MU-TH-UR // HELM LOG', 10, 18);
+      const lines = [
+        '> NAV SYNC ......... OK',
+        '> ORBIT CALPAMOS ... 1.02',
+        '> BEACON ZETA-2 .... LOCK',
+        '> FUEL RESERVE ..... 84.2%',
+        '> AUTO-PILOT ....... STBY',
+        '> HULL SEAL ........ 100%'
+      ];
+      const shift = Math.floor(t * 1.4);
+      g.font = '600 12px ui-monospace, monospace';
+      for (let i = 0; i < 4; i++) {
+        const txt = lines[(shift + i) % lines.length];
+        g.fillStyle = txt.includes('BEACON') ? '#ffc04a' : '#9effc4';
+        g.fillText(txt, 10, 42 + i * 20);
+      }
+      if (Math.floor(t * 3.0) % 2 === 0) {
+        g.fillStyle = '#46ff96'; g.fillRect(10, 108, 10, 12);
+      }
+      drawCrtPostFx(g, w, h, t);
+    }, 5.3),
+    // 6: Dual-Trace Gyro Waveform
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#03121a'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#144454'; g.lineWidth = 1;
+      for (let gx = 16; gx < w; gx += 32) { g.beginPath(); g.moveTo(gx, 24); g.lineTo(gx, h - 12); g.stroke(); }
+      g.strokeStyle = '#46ff96'; g.lineWidth = 2.6; g.beginPath();
+      for (let px = 12; px < w - 12; px += 4) {
+        const py = 68 + Math.sin(px * 0.08 - t * 6.5) * 24 + Math.sin(px * 0.19 + t * 3.0) * 9;
+        if (px === 12) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.stroke();
+      g.strokeStyle = '#5cf4ff'; g.lineWidth = 2; g.beginPath();
+      for (let px = 12; px < w - 12; px += 4) {
+        const py = 68 + Math.cos(px * 0.06 + t * 4.5) * 18;
+        if (px === 12) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.stroke();
+      g.fillStyle = '#5cf4ff'; g.font = '700 13px ui-monospace, monospace';
+      g.fillText('GYRO // HARMONIC', 10, 18);
+      drawCrtPostFx(g, w, h, t);
+    }, 6.1),
+    // 7: Aux / CRT Static Snow & Sync Tear
+    makeBridgeCrtFeed((g, w, h, t) => {
+      g.fillStyle = '#080c0d'; g.fillRect(0, 0, w, h);
+      const seed = Math.floor(t * 14);
+      for (let i = 0; i < 160; i++) {
+        const nx = ((i * 73 + seed * 37) % 244) + 6;
+        const ny = ((i * 41 + seed * 19) % 116) + 6;
+        const br = 40 + ((i * 29 + seed * 13) % 140);
+        g.fillStyle = `rgb(${br},${br + 12},${br + 8})`;
+        g.fillRect(nx, ny, 4 + (i % 6), 2);
+      }
+      if (Math.floor(t * 2) % 2 === 0) {
+        g.fillStyle = '#ffb03a'; g.font = '700 13px ui-monospace, monospace';
+        g.fillText('AUX-07 // NO CARRIER', 12, 22);
+      }
+      drawCrtPostFx(g, w, h, t);
+    }, 7.0)
+  ];
+
+  // Station-specific animated feeds for COMM // SENSOR and ENG // TELEMETRY
+  const radarSweepFeed = makeBridgeCrtFeed((g, w, h, t) => {
+    g.fillStyle = '#02120a'; g.fillRect(0, 0, w, h);
+    const cx = w * 0.32, cy = h * 0.54, rad = 44;
+    g.strokeStyle = '#1b5e3c'; g.lineWidth = 1.5;
+    for (const r of [16, 30, 44]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
+    const ang = t * 2.6;
+    g.strokeStyle = '#46ff96'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad); g.stroke();
+    g.fillStyle = 'rgba(70, 255, 150, 0.16)';
+    g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, rad, ang - 0.55, ang); g.closePath(); g.fill();
+    const blipA = 0.5 + 0.5 * Math.sin(t * 4.2);
+    g.fillStyle = `rgba(255, 192, 74, ${blipA.toFixed(2)})`;
+    g.beginPath(); g.arc(cx + 22, cy - 14, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#9effc4'; g.font = '700 13px ui-monospace, monospace';
+    g.fillText('COMM // PROXIMITY', 10, 18);
+    g.fillStyle = '#5cf4ff'; g.font = '600 12px ui-monospace, monospace';
+    g.fillText('BAND: ZETA-2', 146, 52);
+    g.fillStyle = '#ffc04a'; g.fillText('SIG: ' + (68 + Math.round(Math.sin(t * 3) * 14)) + ' dB', 146, 74);
+    drawCrtPostFx(g, w, h, t);
+  }, 0.8);
+  const reactorFlowFeed = makeBridgeCrtFeed((g, w, h, t) => {
+    g.fillStyle = '#041216'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#5cf4ff'; g.font = '700 13px ui-monospace, monospace';
+    g.fillText('ENG // REACTOR GRID', 10, 18);
+    g.strokeStyle = '#256070'; g.lineWidth = 3;
+    g.strokeRect(22, 36, 62, 62); g.strokeRect(172, 36, 62, 62);
+    g.beginPath(); g.moveTo(84, 54); g.lineTo(172, 54); g.moveTo(84, 80); g.lineTo(172, 80); g.stroke();
+    const px1 = 84 + ((t * 68) % 88);
+    const px2 = 172 - ((t * 54) % 88);
+    g.fillStyle = '#46ff96'; g.beginPath(); g.arc(px1, 54, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffc04a'; g.beginPath(); g.arc(px2, 80, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#9effc4'; g.font = '700 11px ui-monospace, monospace';
+    g.fillText('CORE', 36, 71); g.fillText('DIST', 186, 71);
+    g.fillStyle = '#ffc04a'; g.fillText('LOAD ' + (74 + Math.round(Math.sin(t * 2.4) * 11)) + '%', 10, h - 10);
+    drawCrtPostFx(g, w, h, t);
+  }, 1.9);
+  const commFeeds = [radarSweepFeed, helmFeeds[5], helmFeeds[6], helmFeeds[1], helmFeeds[3], helmFeeds[7], radarSweepFeed, helmFeeds[6]];
+  const engFeeds = [reactorFlowFeed, helmFeeds[2], helmFeeds[3], helmFeeds[6], helmFeeds[5], helmFeeds[7], reactorFlowFeed, helmFeeds[2]];
+
+  // Forward & side CRT console banks with 1979 CRT bezels, hoods & blinking button grids
+  const crtBezelMat = new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.48, metalness: 0.35 });
+  const crtHoodMat = new THREE.MeshStandardMaterial({ color: 0x1e2429, roughness: 0.52, metalness: 0.32 });
+  function addBridgeConsole(cx, cz, w, d, rotY, label, customFeeds) {
     const bg = new THREE.Group();
     bg.position.set(cx, y0, cz);
     bg.rotation.y = rotY;
@@ -3751,6 +4014,7 @@ function buildBridge(y0) {
       g.strokeStyle = '#ffb03a'; g.lineWidth = 4; g.strokeRect(5, 5, cw - 10, ch - 10);
       g.fillStyle = '#7dffa8'; g.font = '700 22px ui-monospace, monospace'; g.fillText(label, 14, 40);
       g.fillStyle = '#4ef0ff'; g.font = '600 18px ui-monospace, monospace'; g.fillText('TELEMETRY ACTIVE', 14, 88);
+      drawCrtPostFx(g, cw, ch, 0);
     });
     const scrTexB = makeCanvas(256, 128, (g, cw, ch) => {
       g.fillStyle = '#041018'; g.fillRect(0, 0, cw, ch);
@@ -3761,16 +4025,36 @@ function buildBridge(y0) {
         if (px === 16) g.moveTo(px, py); else g.lineTo(px, py);
       }
       g.stroke();
+      drawCrtPostFx(g, cw, ch, 1.2);
     });
     const colsPerRow = Math.max(4, Math.floor(w / 0.82));
+    const helmMap = [
+      0, 2, 1, 4, 3, 5, 6, 1,
+      5, 6, 3, 0, 2, 7, 4, 5
+    ];
     for (let row = 0; row < 2; row++) {
       for (let s = 0; s < colsPerRow; s++) {
         const ox = (s - (colsPerRow - 1) / 2) * (w / colsPerRow);
+        const sy = 1.12 + row * 0.34;
+        const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.33, 0.045), crtBezelMat);
+        bezel.position.set(ox, sy, d * 0.21);
+        bg.add(bezel);
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.022, 0.08), crtHoodMat);
+        hood.position.set(ox, sy + 0.16, d * 0.21 + 0.04);
+        hood.rotation.x = 0.12;
+        bg.add(hood);
+        let mapTex = (s + row) % 2 === 0 ? scrTexA : scrTexB;
+        let emitInt = 1.15;
+        if (customFeeds) {
+          const feedIdx = helmMap[(row * colsPerRow + s) % helmMap.length];
+          mapTex = customFeeds[feedIdx];
+          emitInt = feedIdx === 7 ? 0.95 : 1.25;
+        }
         const scr = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.46, 0.28),
-          new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: (s + row) % 2 === 0 ? scrTexA : scrTexB, emissiveIntensity: 1.05 })
+          new THREE.PlaneGeometry(0.45, 0.27),
+          new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: mapTex, emissiveIntensity: emitInt, roughness: 0.22, metalness: 0.08 })
         );
-        scr.position.set(ox, 1.12 + row * 0.34, d * 0.22);
+        scr.position.set(ox, sy, d * 0.21 + 0.026);
         bg.add(scr);
       }
     }
@@ -3783,9 +4067,9 @@ function buildBridge(y0) {
       cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 5.0, thresh: -0.15 + Math.random() * 0.45 });
     }
   }
-  addBridgeConsole(10.95, 7.05, 7.2, 0.85, Math.PI, 'NOSTROMO HELM');
-  addBridgeConsole(6.52, 2.9, 5.2, 0.68, Math.PI / 2, 'COMM // SENSOR');
-  addBridgeConsole(15.38, 2.9, 5.2, 0.68, -Math.PI / 2, 'ENG // TELEMETRY');
+  addBridgeConsole(10.95, 7.05, 7.2, 0.85, Math.PI, 'NOSTROMO HELM', helmFeeds);
+  addBridgeConsole(6.52, 2.9, 5.2, 0.68, Math.PI / 2, 'COMM // SENSOR', commFeeds);
+  addBridgeConsole(15.38, 2.9, 5.2, 0.68, -Math.PI / 2, 'ENG // TELEMETRY', engFeeds);
   createDrinkingBird(10.95, y0 + 0.92, 6.95, Math.PI);
 
   // Ron Cobb Semiotic Symbol Panels mounted on the Bridge bulkheads
@@ -13377,6 +13661,16 @@ function update(dt) {
     lb.mesh.position.y = lerp(lb.minY, lb.maxY, u);
   }
   for (const sw of radarSweeps) sw.rotation.z -= 2.4 * dt;
+  if (bridgeCrtFeeds.length > 0 && !upperActive && !level3Active && !survivorActive && !bayActive) {
+    bridgeCrtAccum += dt;
+    if (bridgeCrtAccum >= 0.06) {
+      bridgeCrtAccum = 0;
+      for (const feed of bridgeCrtFeeds) {
+        feed.draw(feed.ctx, feed.w, feed.h, birdT + feed.phase);
+        feed.tex.needsUpdate = true;
+      }
+    }
+  }
   if (jonesyTail) jonesyTail.rotation.y = Math.sin(birdT * 2.2) * 0.35;
   updateHud();
   updateToast();
