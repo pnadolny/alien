@@ -222,6 +222,9 @@ let l4CanistersPulled = 0;
 let l4SelfDestructLeverArm = null;
 let l4SelfDestructLight = null;
 let l4SelfDestructArmed = false;
+let l4SelfDestructTimer = 60.0;
+let l4SelfDestructBeep = 0;
+let l4SelfDestructWarnMask = 0;
 const l4Lights = [];
 let hasFlamethrower = false;
 let flameFuel = 100;
@@ -229,6 +232,9 @@ let rightMouseDown = false;
 let flamethrowerGroup = null;
 let flameLight = null;
 const flameParticles = [];
+const ventPuffs = [];
+let bayAlienScreechPlayed = false;
+let upperAlienScreechPlayed = false;
 let flameEmitT = 0;
 let l4FlamethrowerPickup = null;
 let l4FtLight = null;
@@ -385,6 +391,7 @@ let survJoeWP = 0;
 let survJoeStunT = 0;
 let survJoeVoiceCooldown = 0;
 let survJoeStepT = 0;
+let survJoeBurnT = 0;
 let survJoeLastClip = -1;
 let survJoeDeathT = 0;
 let survJoeScreamPlayed = false;
@@ -399,6 +406,7 @@ let survAlienWP = 0;
 let survAlienHealth = 1.0;
 let survPingT = 0;
 const survLights = [];
+let joeBurnEmitT = 0;
 let hasUpperExitKey = false;
 let opKeysGroup = null;
 let messDoorOpen = false;
@@ -1042,6 +1050,7 @@ function canExit() {
 
 function inside(x, z) {
   if (survivorActive) return survInside(x, z);
+
   if (level3Active) {
     const inElev2 = x >= -20.3 + R && x <= -18.0 - R && z >= 21.7 + R && z <= 23.9 - R;
     const inDoorGap = x >= -20.6 && x <= -19.8 && z >= 21.8 + R && z <= 23.8 - R;
@@ -3278,7 +3287,151 @@ function createAlienRig() {
     drool.push({ mesh: drop, kind: 'drop', x, y0: 1.34, z: -0.45 - (i % 2) * 0.04, phase: i * 0.25 });
   }
 
-  return { root, jaw, inner, throat, mouth, mawLight, eyes, drool };
+  for (const ch of root.children) {
+    if (!ch.isLight) ch.userData.isProceduralPart = true;
+  }
+  const rig = { root, jaw, inner, throat, mouth, mawLight, eyes, drool, glbGroup: null };
+  glbAlienRigs.push(rig);
+  if (useGlbXenomorph) syncRigGlbDemo(rig);
+  return rig;
+}
+
+let useGlbXenomorph = params.get('glb') === '1' || (typeof localStorage !== 'undefined' && localStorage.getItem('xenomorphGlb') === '1');
+let glbXenomorphTemplate = null;
+let glbXenomorphLoading = false;
+const glbAlienRigs = [];
+
+function parseGLBToGroup(arrayBuffer) {
+  const dv = new DataView(arrayBuffer);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('Invalid GLB header');
+  const jsonLen = dv.getUint32(12, true);
+  const jsonText = new TextDecoder().decode(new Uint8Array(arrayBuffer, 20, jsonLen));
+  const gltf = JSON.parse(jsonText);
+  const binOff = 20 + jsonLen + 8;
+  const mats = (gltf.materials || []).map((m) => {
+    const pbr = m.pbrMetallicRoughness || {};
+    const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+    const em = m.emissiveFactor || [0, 0, 0];
+    return new THREE.MeshStandardMaterial({
+      color: new THREE.Color(bc[0], bc[1], bc[2]),
+      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0,
+      roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 1,
+      emissive: new THREE.Color(em[0], em[1], em[2]),
+      transparent: m.alphaMode === 'BLEND',
+      opacity: bc[3] !== undefined ? bc[3] : 1
+    });
+  });
+  function readAccessor(idx) {
+    const acc = gltf.accessors[idx];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const off = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const comps = acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : 1);
+    const len = acc.count * comps;
+    if (acc.componentType === 5126) return new Float32Array(arrayBuffer, off, len);
+    if (acc.componentType === 5123) return new Uint16Array(arrayBuffer, off, len);
+    if (acc.componentType === 5125) return new Uint32Array(arrayBuffer, off, len);
+    return null;
+  }
+  const builtMeshes = (gltf.meshes || []).map((meshDef) => {
+    const prim = meshDef.primitives[0];
+    const geo = new THREE.BufferGeometry();
+    const pos = readAccessor(prim.attributes.POSITION);
+    if (pos) geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (prim.attributes.NORMAL !== undefined) {
+      const norm = readAccessor(prim.attributes.NORMAL);
+      if (norm) geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    }
+    if (prim.indices !== undefined) {
+      const idx = readAccessor(prim.indices);
+      if (idx) geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    }
+    return { geo, mat: mats[prim.material] || new THREE.MeshStandardMaterial({ color: 0x14181c }) };
+  });
+  function buildGlbNode(nodeIdx) {
+    const nd = gltf.nodes[nodeIdx];
+    let obj;
+    if (nd.mesh !== undefined) {
+      const bm = builtMeshes[nd.mesh];
+      obj = new THREE.Mesh(bm.geo, bm.mat);
+      obj.castShadow = true;
+    } else {
+      obj = new THREE.Group();
+    }
+    if (nd.translation) obj.position.set(nd.translation[0], nd.translation[1], nd.translation[2]);
+    if (nd.rotation) obj.quaternion.set(nd.rotation[0], nd.rotation[1], nd.rotation[2], nd.rotation[3]);
+    if (nd.scale) obj.scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+    if (nd.children) {
+      for (const cid of nd.children) obj.add(buildGlbNode(cid));
+    }
+    return obj;
+  }
+  const sceneDef = gltf.scenes[gltf.scene || 0];
+  const group = new THREE.Group();
+  for (const nid of sceneDef.nodes) group.add(buildGlbNode(nid));
+  return group;
+}
+
+function syncRigGlbDemo(rig) {
+  if (!rig || !rig.root) return;
+  if (useGlbXenomorph) {
+    if (!glbXenomorphTemplate) {
+      if (typeof window !== 'undefined' && window.XENOMORPH_GLB_B64) {
+        try {
+          const binStr = atob(window.XENOMORPH_GLB_B64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+          glbXenomorphTemplate = parseGLBToGroup(bytes.buffer);
+        } catch (e) {
+          useGlbXenomorph = false;
+          applyXenoModelMode();
+          toast('GLB DECODE FAILED');
+          return;
+        }
+      } else {
+        if (!glbXenomorphLoading) {
+          glbXenomorphLoading = true;
+          fetch('assets/models/xenomorph-sample.glb')
+            .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+            .then((buf) => {
+              glbXenomorphTemplate = parseGLBToGroup(buf);
+              glbXenomorphLoading = false;
+              applyXenoModelMode();
+              toast('XENOMORPH GLB SAMPLE LOADED');
+            })
+            .catch(() => {
+              glbXenomorphLoading = false;
+              useGlbXenomorph = false;
+              applyXenoModelMode();
+              toast('GLB LOAD FAILED');
+            });
+        }
+        return;
+      }
+    }
+    if (!rig.glbGroup) {
+      rig.glbGroup = glbXenomorphTemplate.clone();
+      rig.root.add(rig.glbGroup);
+    }
+    rig.glbGroup.visible = true;
+    for (const ch of rig.root.children) {
+      if (ch.userData && ch.userData.isProceduralPart) {
+        if (ch.userData.wasVisible === undefined) ch.userData.wasVisible = ch.visible;
+        ch.visible = false;
+      }
+    }
+  } else {
+    if (rig.glbGroup) rig.glbGroup.visible = false;
+    for (const ch of rig.root.children) {
+      if (ch.userData && ch.userData.isProceduralPart) {
+        ch.visible = ch.userData.wasVisible !== undefined ? ch.userData.wasVisible : ch.visible;
+        delete ch.userData.wasVisible;
+      }
+    }
+  }
+}
+
+function applyXenoModelMode() {
+  for (const rig of glbAlienRigs) syncRigGlbDemo(rig);
 }
 
 function buildAlien() {
@@ -7831,6 +7984,7 @@ function pickTarget() {
     if (ud.kind === 'survLocker2') return { type: 'survLocker2' };
     if (ud.kind === 'survLocker3') return { type: 'survLocker3' };
     if (ud.kind === 'survStun') return { type: 'survStun' };
+
     if (ud.kind === 'dallasBody') { if (!dallasGroup || !dallasGroup.visible) continue; return { type: 'dallasBody' }; }
     if (ud.kind === 'ashBody') return { type: 'ashBody' };
     if (ud.kind === 'kaneBody') { if (!kaneGroup || !kaneGroup.visible) continue; return { type: 'kaneBody' }; }
@@ -8135,6 +8289,7 @@ function tryInteract() {
     interactSurvLocker(target.type === 'survLocker1' ? 1 : (target.type === 'survLocker2' ? 2 : 3));
   } else if (target.type === 'survStun') {
     pickupSurvStun();
+
   } else if (target.type === 'dallasBody') {
     inspectDallas();
   } else if (target.type === 'ashBody') {
@@ -8658,7 +8813,7 @@ function updateHud() {
   else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to override Special Order 937';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
-  else if (level4Active && l4SelfDestructArmed) need.textContent = 'SELF-DESTRUCT ARMED — Race back to the Shuttle Bay!';
+  else if (level4Active && l4SelfDestructArmed) need.textContent = 'SELF-DESTRUCT T-MINUS ' + Math.ceil(l4SelfDestructTimer) + 's — ' + (level5Active ? 'LAUNCH THE NARCISSUS!' : 'Race to the Shuttle Bay!');
   else if (level3Active && l3TrainStep === 'departing') need.textContent = 'Sector 4 Express — Departing station...';
   else if (inSubwayCar && l3TrainStep === 'locked') need.textContent = 'Inspect the flashing cab monitor';
   else if (level3Active && l3TrainStep === 'inspected') need.textContent = 'Pull Brake Release lever near front wreckage';
@@ -8757,14 +8912,14 @@ function updateHud() {
     else if (l3TrainStep === 'inspected') prompt.textContent = 'E  —  PULL BRAKE RELEASE LEVER';
     else prompt.textContent = 'BRAKE RELEASED';
   } else if (target.type === 'l4Muthur') {
-    prompt.textContent = l4MuthurOverridden ? 'EVA SPACEWALK UNLOCKED' : 'E  —  ACCESS MU-TH-UR 6000';
+    prompt.textContent = l4SelfDestructArmed ? 'E  —  CHECK MU-TH-UR (DESTRUCT ARMED)' : (l4MuthurOverridden ? 'EVA SPACEWALK UNLOCKED' : 'E  —  ACCESS MU-TH-UR 6000');
   } else if (target.type === 'l4Flamethrower') {
     prompt.textContent = hasFlamethrower ? '' : 'E  —  PICK UP FLAMETHROWER';
   } else if (target.type === 'l4Canister') {
     const c = l4Canisters[target.idx];
     prompt.textContent = (c && c.pulled) ? 'CANISTER PULLED (' + l4CanistersPulled + '/4)' : 'E  —  PULL COOLANT CANISTER (' + l4CanistersPulled + '/4)';
   } else if (target.type === 'l4SelfDestruct') {
-    if (l4SelfDestructArmed) prompt.textContent = 'SELF-DESTRUCT ARMED';
+    if (l4SelfDestructArmed) prompt.textContent = 'E  —  ABORT SELF-DESTRUCT (T-MINUS ' + Math.ceil(l4SelfDestructTimer) + 's)';
     else if (l4CanistersPulled < 4) prompt.textContent = 'PULL ALL 4 COOLANT CANISTERS FIRST (' + l4CanistersPulled + '/4)';
     else prompt.textContent = 'E  —  ARM SELF-DESTRUCT';
   } else if (target.type === 'l5Console') {
@@ -8806,6 +8961,7 @@ function updateHud() {
     prompt.textContent = survLocker3Open ? 'E  —  CLOSE LOCKER' : 'E  —  OPEN LOCKER';
   } else if (target.type === 'survStun') {
     prompt.textContent = hasStunBaton ? '' : 'E  —  PICK UP STUN BATON (QUIET · 4 CHARGES)';
+
   } else if (target.type === 'dallasBody') {
     prompt.textContent = dallasInspected ? 'DALLAS (ID INSPECTED)' : 'E  —  INSPECT DALLAS';
   } else if (target.type === 'ashBody') {
@@ -8874,6 +9030,7 @@ function finishDeath() {
   if (state === 'dead') return;
   dismissFinalReport();
   if (survivorActive) { finishSurvivorDeath(); return; }
+
   state = 'dead';
   stopClip(lockerBreathingSnd);
   if (document.exitPointerLock) document.exitPointerLock();
@@ -8897,7 +9054,34 @@ function finishDeath() {
   end.classList.add('show');
 }
 
+function triggerSelfDestructBlast() {
+  if (state === 'dead') return;
+  dismissFinalReport();
+  state = 'dead';
+  stopClip(lockerBreathingSnd);
+  stopClip(fireBurningSnd);
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  noiseBurst(1.2, 0.55, 160);
+  blip(55, 0.7, 'sawtooth', 0.25);
+  document.getElementById('redflash').style.opacity = '0.85';
+  if (document.exitPointerLock) document.exitPointerLock();
+  document.body.classList.remove('playing');
+  const end = document.getElementById('end');
+  const lvlBtn = document.getElementById('end-lvl-btn');
+  if (lvlBtn) {
+    lvlBtn.style.display = 'inline-block';
+    lvlBtn.textContent = level5Active ? 'RESTART POD ESCAPE' : 'RESTART LEVEL 3';
+  }
+  document.getElementById('end-kicker').textContent = 'USCSS NOSTROMO // SELF-DESTRUCT';
+  document.getElementById('end-title').textContent = 'NOSTROMO DETONATED';
+  document.getElementById('end-body').textContent = 'You failed to launch the Narcissus before the reactor went critical. Restart or start the entire game over?';
+  document.getElementById('end-score').textContent = 'Self-destruct timer expired';
+  document.getElementById('end-btn').textContent = 'RESTART GAME';
+  end.classList.add('show');
+}
+
 function restartLevel() {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   document.getElementById('end').classList.remove('show');
   document.body.classList.remove('dying', 'can-flee');
   document.getElementById('blood').style.opacity = '0';
@@ -8911,7 +9095,6 @@ function restartLevel() {
   stopClip(manScreamSnd);
   stopClip(catMeowSnd);
   stopClip(catMeow1Snd);
-  stopClip(catAngrySnd);
   stopClip(crowdChatterSnd);
   stopClip(alienSnd);
   stopClip(trainRumbleSnd);
@@ -8937,6 +9120,7 @@ function restartLevel() {
     startSurvivor();
     return;
   }
+
   if (level5Active) {
     if (level1Group) level1Group.visible = false;
     if (level2Group) level2Group.visible = false;
@@ -8949,6 +9133,9 @@ function restartLevel() {
     l3TrainStep = 'arrived4';
     l4MuthurOverridden = true;
     l4SelfDestructArmed = true;
+    l4SelfDestructTimer = 60.0;
+    l4SelfDestructBeep = 0;
+    l4SelfDestructWarnMask = 0;
     l4ExitLift = 1;
     if (l4ExitDoorMesh) l4ExitDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
     if (l4Alien) l4Alien.root.visible = false;
@@ -9449,24 +9636,39 @@ function updateCargoBay(dt) {
   if (!baySealed && player.pos.z < -10.5) {
     baySealed = true;
     bayAlienDropped = true;
+    bayAlienScreechPlayed = false;
     bayDropT = 0;
     bayStepT = 0;
-    alien.root.position.set(0, 3.2, -11.5);
+    let dropX = 2.2, dropZ = -11.5;
+    for (const [cx, cz] of [[2.2, -11.5], [-2.2, -11.5], [0, -9.2], [2.2, -9.5], [-2.2, -9.5], [0, -13.2]]) {
+      if (bayNpcCanStand(cx, cz)) { dropX = cx; dropZ = cz; break; }
+    }
+    alien.root.visible = false;
+    alien.root.position.set(dropX, 3.2, dropZ);
     alien.root.rotation.set(0, yawForForward(new THREE.Vector3(0, 0, -1)), 0);
     hydraulic();
-    screech();
-    playAlienMix(true);
-    toast('AIRLOCK SEALED — RUN!');
+    spawnVentSteamCue(dropX, 3.35, dropZ);
+    toast('AIRLOCK SEALED — OVERHEAD VENT HISSING!');
   }
   if (bayAlienDropped) {
-    if (alien) alien.root.visible = true;
     if (bayAlienStunT > 0) bayAlienStunT = Math.max(0, bayAlienStunT - dt);
     bayDropT += dt;
-    if (bayDropT < 0.45) {
-      const u = smooth(bayDropT, 0, 0.45);
+    if (bayDropT < 0.80) {
+      if (alien) alien.root.visible = false;
+    } else if (bayDropT < 1.25) {
+      if (alien) alien.root.visible = true;
+      if (!bayAlienScreechPlayed) {
+        bayAlienScreechPlayed = true;
+        screech();
+        playAlienHiss();
+        playAlienMix(true);
+        toast('XENOMORPH DROPPED — RUN!');
+      }
+      const u = smooth(bayDropT, 0.80, 1.25);
       alien.root.position.y = lerp(3.2, 0, u);
-      if (bayDropT >= 0.42) noiseBurst(0.24, 0.35, 90);
+      if (bayDropT >= 1.21) noiseBurst(0.24, 0.35, 90);
     } else {
+      if (alien) alien.root.visible = true;
       const dx = player.pos.x - alien.root.position.x;
       const dz = player.pos.z - alien.root.position.z;
       const dist = Math.hypot(dx, dz);
@@ -9643,18 +9845,18 @@ function interrogateAsh() {
 function releaseUpperAlien() {
   if (upperAlienFree || !upperDropAlien) return;
   upperAlienFree = true;
+  upperAlienScreechPlayed = false;
   upperAlienStepT = 0;
   upperAlienDropT = 0;
   freeAlien = upperDropAlien;
   freeAlien.brokenOut = true;
-  freeAlien.rig.root.visible = true;
+  freeAlien.rig.root.visible = false;
   freeAlien.rig.root.position.set(freeAlien.tx, ELEV_RISE + 5.2, freeAlien.tz);
   freeAlien.rig.root.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - freeAlien.tx, 0, player.pos.z - freeAlien.tz));
   playCatAngry();
   l2JonesyAngryIn = 3.4;
-  screech();
-  playAlienMix(true);
-  toast('XENOMORPH DROPPED BEHIND YOU — RUN INTO THE TUNNEL!');
+  spawnVentSteamCue(freeAlien.tx, ELEV_RISE + 3.45, freeAlien.tz);
+  toast('OVERHEAD VENT HISSING — SOMETHING IS IN THE DUCT!');
 }
 
 function triggerSteamEmergency() {
@@ -9757,6 +9959,9 @@ function resetLevel3Train() {
   l4EvaLift = 0;
   l4CanistersPulled = 0;
   l4SelfDestructArmed = false;
+  l4SelfDestructTimer = 60.0;
+  l4SelfDestructBeep = 0;
+  l4SelfDestructWarnMask = 0;
   hasFlamethrower = false;
   flameFuel = 100;
   rightMouseDown = false;
@@ -9939,7 +10144,13 @@ function advanceMuthurTerminal() {
 }
 
 function interactL4Muthur() {
-  if (!level4Active || l4MuthurOverridden) return;
+  if (!level4Active) return;
+  if (l4SelfDestructArmed) {
+    deny();
+    toast('MU-TH-UR 6000: OPTION TO OVERRIDE EXPIRED — SEQUENCE IRREVERSIBLE!');
+    return;
+  }
+  if (l4MuthurOverridden) return;
   openMuthurTerminal();
 }
 
@@ -9962,13 +10173,22 @@ function interactL4Canister(idx) {
 }
 
 function interactL4SelfDestruct() {
-  if (!level4Active || l4SelfDestructArmed) return;
+  if (!level4Active) return;
+  if (l4SelfDestructArmed) {
+    deny();
+    toast('OPTION TO OVERRIDE EXPIRED — DESTRUCT SEQUENCE IRREVERSIBLE!');
+    return;
+  }
   if (l4CanistersPulled < 4) {
     deny();
     toast('PULL ALL 4 COOLANT CANISTERS FIRST (' + l4CanistersPulled + '/4)');
     return;
   }
   l4SelfDestructArmed = true;
+  l4SelfDestructTimer = 60.0;
+  l4SelfDestructBeep = 0;
+  l4SelfDestructWarnMask = 0;
+  playMotherDestruct(60);
   playTrainIronLever();
   hydraulic();
   playDoorSound();
@@ -9987,6 +10207,7 @@ function interactL4SelfDestruct() {
     l4Alien.root.position.set(-19.4, LEVEL3_Y, -81.2);
     l4Alien.root.rotation.set(0, yawForForward(new THREE.Vector3(0, 0, 1)), 0);
     screech();
+    playAlienHiss();
     if (!shot && !params.has('selftest')) playAlienMix(true);
   }
   toast('SELF-DESTRUCT ARMED — ALIEN AT THE SKYWALK ENTRANCE!');
@@ -10242,6 +10463,24 @@ function updateFlamethrower(dt) {
         }
       }
     }
+    if (survivorActive && survJoeGroup && survJoeGroup.visible) {
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const toJoe = new THREE.Vector3(
+        survJoeGroup.position.x - camera.position.x,
+        survJoeGroup.position.y + 1.2 - camera.position.y,
+        survJoeGroup.position.z - camera.position.z
+      );
+      const dist = toJoe.length();
+      if (dist < 7.5 && dist > 0.1) {
+        toJoe.multiplyScalar(1 / dist);
+        if (camDir.dot(toJoe) > 0.72) {
+          const wasBurning = survJoeBurnT > 0.2;
+          survJoeBurnT = 6.5;
+          if (!wasBurning) toast('WORKING JOE IGNITED — FIRE WON\'T KILL IT!');
+        }
+      }
+    }
     if (bayActive && !upperActive && bayAlienDropped && alien) {
       const bToAlien = new THREE.Vector3(
         alien.root.position.x - camera.position.x,
@@ -10297,6 +10536,44 @@ function updateFlamethrower(dt) {
     const sc = 1 + u * 3.4;
     p.mesh.scale.set(sc, sc, sc);
     p.mat.opacity = 0.88 * (1 - u);
+  }
+}
+
+function spawnVentSteamCue(x, y, z) {
+  noiseBurst(0.65, 0.24, 2400);
+  noiseBurst(0.35, 0.16, 4200);
+  for (let i = 0; i < 10; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xc8f6ff : 0xe8f4f8, transparent: true, opacity: 0.72, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.14 + Math.random() * 0.12, 8, 6), mat);
+    mesh.position.set(x + (Math.random() - 0.5) * 0.55, y + (Math.random() - 0.5) * 0.2, z + (Math.random() - 0.5) * 0.55);
+    scene.add(mesh);
+    const vel = new THREE.Vector3((Math.random() - 0.5) * 1.4, -1.6 - Math.random() * 1.2, (Math.random() - 0.5) * 1.4);
+    ventPuffs.push({ mesh, mat, vel, age: 0, life: 0.85, baseScale: 1, grow: 2.8 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.95, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), mat);
+    mesh.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4);
+    scene.add(mesh);
+    const vel = new THREE.Vector3((Math.random() - 0.5) * 2.4, -2.5 - Math.random() * 1.8, (Math.random() - 0.5) * 2.4);
+    ventPuffs.push({ mesh, mat, vel, age: 0, life: 0.55, baseScale: 1, grow: -0.6 });
+  }
+}
+
+function updateVentPuffs(dt) {
+  for (let i = ventPuffs.length - 1; i >= 0; i--) {
+    const p = ventPuffs[i];
+    p.age += dt;
+    if (p.age >= p.life) {
+      scene.remove(p.mesh);
+      ventPuffs.splice(i, 1);
+      continue;
+    }
+    const u = p.age / p.life;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    const sc = Math.max(0.1, p.baseScale + u * p.grow);
+    p.mesh.scale.set(sc, sc, sc);
+    p.mat.opacity = 0.78 * (1 - u);
   }
 }
 
@@ -11006,6 +11283,28 @@ function updateLevel3(dt) {
         if (l4ExitDoorMesh) l4ExitDoorMesh.position.y = LEVEL3_Y + 1.18 + l4ExitLift * 2.5;
         const pulse = Math.sin(nowSec * 6.5) > 0;
         for (const lt of l4Lights) lt.color.setHex(pulse ? 0xff3828 : 0xffe6c4);
+        if (state === 'play' && (!level5Active || l5Step === 'bay') && !params.has('selftest') && !shot) {
+          l4SelfDestructTimer = Math.max(0, l4SelfDestructTimer - dt);
+          l4SelfDestructBeep -= dt;
+          if (l4SelfDestructBeep <= 0) {
+            l4SelfDestructBeep = l4SelfDestructTimer <= 10 ? 0.5 : 1.0;
+            blip(l4SelfDestructTimer <= 10 ? 980 : 720, 0.08, 'square', 0.05);
+          }
+          if (l4SelfDestructTimer <= 30 && !(l4SelfDestructWarnMask & 1)) {
+            l4SelfDestructWarnMask |= 1;
+            playMotherDestruct(30);
+            toast('MU-TH-UR: T-MINUS 30 SECONDS TO DETONATION!');
+          }
+          if (l4SelfDestructTimer <= 10 && !(l4SelfDestructWarnMask & 2)) {
+            l4SelfDestructWarnMask |= 2;
+            playMotherDestruct(10);
+            toast('MU-TH-UR: T-MINUS 10 SECONDS — LAUNCH NOW!');
+          }
+          if (l4SelfDestructTimer <= 0) {
+            triggerSelfDestructBlast();
+            return;
+          }
+        }
         if (!level5Active && l4Alien && l4Alien.root.visible) {
           if (l4AlienTorchedT > 0) l4AlienTorchedT = Math.max(0, l4AlienTorchedT - dt);
           if (l4AlienState === 'stalking') {
@@ -12237,9 +12536,20 @@ function updateUpperDeck(dt) {
   }
   if (upperAlienFree && freeAlien && state === 'play' && !level3Active) {
     const pos = freeAlien.rig.root.position;
-    if (upperAlienDropT < 0.75) {
+    if (upperAlienDropT < 0.80) {
       upperAlienDropT += dt;
-      const u = Math.min(1, upperAlienDropT / 0.75);
+      freeAlien.rig.root.visible = false;
+    } else if (upperAlienDropT < 1.55) {
+      upperAlienDropT += dt;
+      freeAlien.rig.root.visible = true;
+      if (!upperAlienScreechPlayed) {
+        upperAlienScreechPlayed = true;
+        screech();
+        playAlienHiss();
+        playAlienMix(true);
+        toast('XENOMORPH DROPPED BEHIND YOU — RUN INTO THE TUNNEL!');
+      }
+      const u = Math.min(1, (upperAlienDropT - 0.80) / 0.75);
       pos.y = lerp(ELEV_RISE + 5.2, ELEV_RISE, u * u);
       if (u >= 1) blip(70, 0.2, 'sawtooth', 0.14);
     } else if (!steamActive) {
@@ -12876,6 +13186,46 @@ function screech() {
   noiseBurst(0.7, 0.22, 1400);
 }
 
+function playAlienHiss() {
+  if (shot || params.has('selftest')) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const dur = 0.82;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(1600, now);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(3400, now);
+  bp.frequency.exponentialRampToValueAtTime(2100, now + dur);
+  bp.Q.value = 2.4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.28, now + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(master);
+  src.start(now);
+  src.stop(now + dur + 0.02);
+  // Subtle guttural rasp underneath the hiss
+  const rasp = ctx.createOscillator();
+  const rg = ctx.createGain();
+  rasp.type = 'sawtooth';
+  rasp.frequency.setValueAtTime(145, now);
+  rasp.frequency.exponentialRampToValueAtTime(75, now + 0.55);
+  rg.gain.setValueAtTime(0.055, now);
+  rg.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+  rasp.connect(rg); rg.connect(master);
+  rasp.start(now);
+  rasp.stop(now + 0.6);
+}
+
 function aimFlash() {
   const d = new THREE.Vector3();
   camera.getWorldDirection(d);
@@ -13000,6 +13350,7 @@ function update(dt) {
   if (scriptedDeath || fleeing) aimAlienEyes();
   aimFlash();
   updateFlamethrower(dt);
+  updateVentPuffs(dt);
   updateHarpoon(dt);
   updateStunBaton(dt);
   updateDoors(dt);
@@ -13068,7 +13419,6 @@ let finalScreamSnd = null;
 let manScreamSnd = null;
 let catMeowSnd = null;
 let catMeow1Snd = null;
-let catAngrySnd = null;
 let crowdChatterSnd = null;
 let finalScreamPlayed = false;
 let zombieSnd = null;
@@ -13213,6 +13563,27 @@ function playWakeAmbience() {
   if (alertLoop) alertLoop.volume = 0.08;
   const playing = wakeAmbienceSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playMotherDestruct(sec) {
+  if (shot || params.has('selftest') || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const lines = {
+    60: 'Attention. The ship will automatically destruct in T minus sixty seconds.',
+    30: 'Attention. The ship will automatically destruct in T minus thirty seconds.',
+    10: 'You now have ten seconds to reach minimum safe distance.'
+  };
+  const text = lines[sec];
+  if (!text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    u.voice = voices.find((v) => /Karen|Samantha|Victoria|Serena|Kate|Female/i.test(v.name)) || null;
+    u.rate = 0.92;
+    u.pitch = 0.95;
+    u.volume = 0.95;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
 }
 
 function startFireBurning() {
@@ -13428,13 +13799,7 @@ function playCrowdChatter() {
   const p = crowdChatterSnd.play();
   if (p) p.catch(() => {});
 }
-function playCatAngry() {
-  if (params.has('selftest') || shot) return;
-  if (!catAngrySnd) { catAngrySnd = new Audio('assets/audio/cat-angry.mp3'); catAngrySnd.volume = 1; }
-  catAngrySnd.currentTime = 0;
-  const p = catAngrySnd.play();
-  if (p && p.catch) p.catch(() => {});
-}
+function playCatAngry() {}
 
 const WORKING_JOE_FILES = [
   'assets/audio/working-joe-hysterical-made-with-Voicemod.mp3',
@@ -14009,7 +14374,6 @@ function startGame(opts) {
     if (!manScreamSnd) manScreamSnd = new Audio('assets/audio/man-scream.mp3');
     if (!catMeowSnd) catMeowSnd = new Audio('assets/audio/cat-meow.mp3');
     if (!catMeow1Snd) catMeow1Snd = new Audio('assets/audio/cat-meow-1.mp3');
-    if (!catAngrySnd) catAngrySnd = new Audio('assets/audio/cat-angry.mp3');
     if (!crowdChatterSnd) crowdChatterSnd = new Audio('assets/audio/crowd-background-chatter.mp3');
     if (!alienSnd) alienSnd = new Audio('assets/audio/xenomorph-screech.mp3');
     if (!robotMiniSnd) robotMiniSnd = new Audio('assets/audio/robot-mini.mp3');
@@ -14051,7 +14415,6 @@ function startGame(opts) {
     manScreamSnd.volume = 1;
     catMeowSnd.volume = 0.9;
     catMeow1Snd.volume = 0.9;
-    catAngrySnd.volume = 1;
     crowdChatterSnd.loop = true;
     crowdChatterSnd.volume = 0.85;
     alienSnd.volume = 0.8;
@@ -14079,7 +14442,6 @@ function startGame(opts) {
     primeClip(manScreamSnd);
     primeClip(catMeowSnd);
     primeClip(catMeow1Snd);
-    primeClip(catAngrySnd);
     primeClip(crowdChatterSnd);
     primeClip(alienSnd);
     primeClip(robotMiniSnd);
@@ -14966,6 +15328,7 @@ function startLevel2() {
   bayActive = false;
   survivorActive = false;
   if (survivorGroup) survivorGroup.visible = false;
+
   bayAlienDropped = false;
   messDoorOpen = false;
   messDoorLift = 0;
@@ -15113,6 +15476,9 @@ function startLevel5() {
   level4Active = true;
   l4MuthurOverridden = true;
   l4SelfDestructArmed = true;
+  l4SelfDestructTimer = 60.0;
+  l4SelfDestructBeep = 0;
+  l4SelfDestructWarnMask = 0;
   l4ExitLift = 1;
   hasFlamethrower = false;
   if (flamethrowerGroup) flamethrowerGroup.visible = false;
@@ -15216,8 +15582,8 @@ function survInside(x, z) {
   const inWest2 = dx >= -12.0 + R && dx <= -9.0 - R && z >= -10.0 + R && z <= 9.5 - R;
   const inEast2 = dx >= 9.0 + R && dx <= 12.0 - R && z >= -10.0 + R && z <= 9.5 - R;
   const inSouth2 = dx >= -12.0 + R && dx <= 12.0 - R && z >= 6.5 + R && z <= 9.5 - R;
-  const inDataGap = dx >= 11.4 && dx <= 12.6 && z >= -7.0 + R && z <= -5.0 - R;
-  const onDataTerm = dx > 14.2 - R && dx < 15.8 + R && z > -7.2 - R && z < -5.8 + R;
+  const inDataGap = dx >= 11.4 && dx <= 12.6 && z >= -7.0 + R && z <= -3.0 - R;
+  const onDataTerm = dx > 14.45 - R && dx < 15.55 + R && z > -7.05 - R && z < -5.95 + R;
   const onLocker2Box = dx > 15.22 - R && dx < 16.5 + R && z > -4.45 - R && z < -2.95 + R;
   const inData = dx >= 12.0 + R && dx <= 16.5 - R && z >= -9.0 + R && z <= -3.0 - R && !onDataTerm && !onLocker2Box;
   const inLocker2 = ((survLocker2Open && dx >= 14.9) || (!survLocker2Open && player.pos.x - SURV_X > 15.1 && dx >= 15.35)) && dx <= 16.35 - R && z >= -4.3 + R && z <= -3.1 - R;
@@ -15225,8 +15591,8 @@ function survInside(x, z) {
   const onGen = dx > -16.1 - R && dx < -14.2 + R && z > 3.1 - R && z < 4.9 + R;
   const onDesk2 = dx > -14.0 - R && dx < -12.6 + R && z > 1.2 - R && z < 2.4 + R;
   const inGen = dx >= -16.5 + R && dx <= -12.0 - R && z >= 1.0 + R && z <= 7.0 - R && !onGen && !onDesk2;
-  const inElevGap = survElevDoorOpen > 0.75 && Math.abs(dx) <= 1.0 - R && z >= 8.8 && z <= 10.6;
-  const inElev = survElevDoorOpen > 0.75 && Math.abs(dx) <= 1.4 - R && z >= 10.0 + R && z <= 12.6 - R;
+  const inElevGap = survElevDoorOpen > 0.75 && Math.abs(dx) <= 1.0 - R && z >= 8.8 && z <= 10.2;
+  const inElev = survElevDoorOpen > 0.75 && Math.abs(dx) <= 1.4 - R && z >= 9.6 + R && z <= 12.6 - R;
   return inNorth2 || inWest2 || inEast2 || inSouth2 || inDataGap || inData || inLocker2 || inGenGap || inGen || inElevGap || inElev;
 }
 
@@ -15267,10 +15633,18 @@ function buildSurvivorBasement() {
   survFlamePickup.rotation.y = 0.4;
   addObj(survFlamePickup);
   const ftBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 }));
-  const ftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xd99220, metalness: 0.45, roughness: 0.35 }));
+  const ftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xd99220, emissive: 0xff9a20, emissiveIntensity: 0.45, metalness: 0.45, roughness: 0.35 }));
   ftTank.rotation.x = Math.PI / 2;
   ftTank.position.set(0, -0.1, -0.05);
-  survFlamePickup.add(ftBody, ftTank);
+  const sftBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xffa020, emissiveIntensity: 1.5 }));
+  sftBeacon.position.set(0, 0.24, 0);
+  const sftRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ color: 0xffa82a, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  sftRing.rotation.x = -Math.PI / 2;
+  sftRing.position.set(0, -0.04, 0);
+  const sftLight = new THREE.PointLight(0xffa838, 1.5, 4.5, 1.8);
+  sftLight.position.set(0, 0.28, 0);
+  survFlamePickup.userData.halo = { ring: sftRing, beacon: sftBeacon, light: sftLight, baseY: y1 + 0.62, phase: 0 };
+  survFlamePickup.add(ftBody, ftTank, sftBeacon, sftRing, sftLight);
   const sftHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   sftHit.layers.set(1);
   sftHit.userData.kind = 'survFlame';
@@ -15373,7 +15747,15 @@ function buildSurvivorBasement() {
   sbShaft.rotation.z = Math.PI / 2; sbShaft.position.set(-0.27, 0, 0);
   const sbTip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.024, 0.04), new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x4ef0ff, emissiveIntensity: 1.5 }));
   sbTip.position.set(-0.43, 0, 0);
-  survStunPickup.add(sbGrip, sbCollar, sbShaft, sbTip);
+  const sstBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x4ef0ff, emissiveIntensity: 1.5 }));
+  sstBeacon.position.set(-0.18, 0.24, 0);
+  const sstRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ color: 0x4ef0ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  sstRing.rotation.x = -Math.PI / 2;
+  sstRing.position.set(-0.18, -0.02, 0);
+  const sstLight = new THREE.PointLight(0x4ef0ff, 1.5, 4.5, 1.8);
+  sstLight.position.set(-0.18, 0.28, 0);
+  survStunPickup.userData.halo = { ring: sstRing, beacon: sstBeacon, light: sstLight, baseY: y1 + 0.80, phase: 1.2 };
+  survStunPickup.add(sbGrip, sbCollar, sbShaft, sbTip, sstBeacon, sstRing, sstLight);
   const sbHit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   sbHit.layers.set(1); sbHit.userData.kind = 'survStun';
   survStunPickup.add(sbHit); interactables.push(sbHit);
@@ -15404,7 +15786,7 @@ function buildSurvivorBasement() {
   const joeOrangeMat = new THREE.MeshStandardMaterial({ color: 0xd95a1e, roughness: 0.48 });
   const joeBlackMat = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.58 });
   const joeZipMat = new THREE.MeshStandardMaterial({ color: 0x8a929a, metalness: 0.75, roughness: 0.3 });
-  const joeEyeMat = new THREE.MeshStandardMaterial({ color: 0x44ff77, emissive: 0x39ff66, emissiveIntensity: 2.0 });
+  const joeEyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.0 });
   function makeJoeLeg(side) {
     const lg = new THREE.Group();
     lg.position.set(side * 0.11, 0.88, 0);
@@ -15460,10 +15842,10 @@ function buildSurvivorBasement() {
   survJoeRightArm = makeJoeArm(1);
   const jHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), joeSkinMat);
   jHead.scale.set(0.92, 1.12, 0.96); jHead.position.set(0, 1.61, 0); survJoeGroup.add(jHead);
-  survJoeLeftEye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), joeEyeMat);
-  survJoeLeftEye.position.set(-0.042, 1.63, -0.108); survJoeGroup.add(survJoeLeftEye);
-  survJoeRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), joeEyeMat.clone());
-  survJoeRightEye.position.set(0.042, 1.63, -0.108); survJoeGroup.add(survJoeRightEye);
+  survJoeLeftEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), joeEyeMat);
+  survJoeLeftEye.position.set(-0.042, 1.63, -0.115); survJoeGroup.add(survJoeLeftEye);
+  survJoeRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), joeEyeMat.clone());
+  survJoeRightEye.position.set(0.042, 1.63, -0.115); survJoeGroup.add(survJoeRightEye);
 
   // Central Stairwell (dx in [-2.0, 2.0], z in [-7.0, 5.5]) climbing from y1=0 at z=4.5 to y2=3.6 at z=-6.0
   box(0.18, h + y2, 12.5, sx - 2.0 - 0.09, (h + y2) / 2, -0.75, wlMat, false);
@@ -15511,6 +15893,7 @@ function buildSurvivorBasement() {
   box(24.0, h, 0.18, sx, y2 + h / 2, -10.0 - 0.09, wlMat, false);
   box(11.0, h, 0.18, sx - 6.5, y2 + h / 2, 9.5 + 0.09, wlMat, false);
   box(11.0, h, 0.18, sx + 6.5, y2 + h / 2, 9.5 + 0.09, wlMat, false);
+  box(2.0, h - 2.4, 0.18, sx, y2 + 2.4 + (h - 2.4) / 2, 9.5 + 0.09, wlMat, false);
   box(0.18, h, 7.0, sx + 12.0 + 0.09, y2 + h / 2, 6.0, wlMat, false);
   box(0.18, h, 3.0, sx + 12.0 + 0.09, y2 + h / 2, -8.5, wlMat, false);
   box(0.18, h, 6.0, sx + 12.0 + 0.09, y2 + h / 2, 0.0, wlMat, false);
@@ -15626,13 +16009,13 @@ function buildSurvivorBasement() {
   addObj(genHit);
   interactables.push(genHit);
 
-  // Central Elevator Exit (y2, dx in [-1.4, 1.4], z in [10.0, 12.6])
-  box(2.8, 0.2, 2.6, sx, y2 - 0.1, 11.3, flMat, false);
-  box(2.8, 0.16, 2.6, sx, y2 + h + 0.08, 11.3, clMat, false);
+  // Central Elevator Exit (y2, dx in [-1.4, 1.4], z in [9.59, 12.6])
+  box(2.8, 0.2, 3.01, sx, y2 - 0.1, 11.095, flMat, false);
+  box(2.8, 0.16, 3.01, sx, y2 + h + 0.08, 11.095, clMat, false);
   box(2.8, h, 0.18, sx, y2 + h / 2, 12.6 + 0.09, wlMat, false);
-  box(0.18, h, 2.6, sx - 1.4 - 0.09, y2 + h / 2, 11.3, wlMat, false);
-  box(0.18, h, 2.6, sx + 1.4 + 0.09, y2 + h / 2, 11.3, wlMat, false);
-  survElevDoorMesh = box(2.0, 2.4, 0.1, sx, y2 + 1.2, 9.6, trimMat, true);
+  box(0.18, h, 3.01, sx - 1.4 - 0.09, y2 + h / 2, 11.095, wlMat, false);
+  box(0.18, h, 3.01, sx + 1.4 + 0.09, y2 + h / 2, 11.095, wlMat, false);
+  survElevDoorMesh = box(2.0, 2.4, 0.1, sx, y2 + 1.2, 9.59, trimMat, true);
   survElevDoorMesh.userData.kind = 'survElev';
   interactables.push(survElevDoorMesh);
   dressNostromoDoor(survElevDoorMesh, 2.0, 2.4, 0.1, { axis: 'z', iris: true, icons: ['airlock', 'lifeSupport', 'hazard'], led: 'red' });
@@ -15677,6 +16060,7 @@ function resetSurvivor() {
     survDataScreen.material.emissiveMap = survDataReadyTex;
     survDataScreen.material.needsUpdate = true;
   }
+  survJoeBurnT = 0;
   survStairLocked = false;
   survStairCountdown = 0;
   survStairDoorDrop = 0;
@@ -15711,8 +16095,8 @@ function resetSurvivor() {
     survJoeGroup.position.set(SURV_X + 10.5, SURV_Y, -8.5);
     survJoeGroup.rotation.set(0, 0, 0);
   }
-  if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0x44ff77); survJoeLeftEye.material.emissive.setHex(0x39ff66); }
-  if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0x44ff77); survJoeRightEye.material.emissive.setHex(0x39ff66); }
+  if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0xf2f6ff); survJoeLeftEye.material.emissive.setHex(0xdbe6ff); }
+  if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0xf2f6ff); survJoeRightEye.material.emissive.setHex(0xdbe6ff); }
   survAlienState = 'patrol';
   survAlienFloor = 2;
   survAlienStepT = 0;
@@ -15744,6 +16128,7 @@ function startSurvivor() {
   level4Active = false;
   level5Active = false;
   survivorActive = true;
+
   resetSurvivor();
   player.pos.set(SURV_X, SURV_Y + EYE, 12.6);
   yaw = 0;
@@ -15864,6 +16249,7 @@ function pressSecurityTunerF() {
         bayCraftGateOpen = true;
         hydraulic();
         toast('ACCESS GRANTED — WORKBENCH GATE OPEN!');
+
       } else {
         survStairCountdown = 4.0;
         toast('ACCESS GRANTED — STAIRWELL LOCKDOWN IN 4S!');
@@ -15891,6 +16277,7 @@ function interactSurvGenerator() {
   if (survAlien && survAlien.root.visible && survAlienState === 'patrol') {
     survAlienState = 'chase';
     screech();
+    playAlienHiss();
   }
   if (survGenProgress >= 1.0) {
     survGenDone = true;
@@ -15925,8 +16312,21 @@ function interactSurvElevator() {
   finishSurvivorWin();
 }
 
+function pulsePickupHalo(grp, nowSec) {
+  if (!grp || !grp.visible || !grp.userData.halo) return;
+  const h = grp.userData.halo;
+  const b = 0.5 + 0.5 * Math.sin(nowSec * 7.0 + h.phase);
+  if (h.light) h.light.intensity = 0.4 + b * 2.4;
+  if (h.beacon) h.beacon.material.emissiveIntensity = 0.3 + b * 2.2;
+  if (h.ring) h.ring.material.opacity = 0.25 + b * 0.65;
+  grp.position.y = h.baseY + 0.03 * Math.sin(nowSec * 3.5 + h.phase);
+}
+
 function updateSurvivor(dt) {
   if (!survivorActive || state !== 'play') return;
+  const nowSec = performance.now() * 0.001;
+  pulsePickupHalo(survFlamePickup, nowSec);
+  pulsePickupHalo(survStunPickup, nowSec);
   player.pos.y = survGroundY(player.pos.x, player.pos.z) + EYE;
   survReadyDoorLift += ((survReadyDoorOpen ? 1 : 0) - survReadyDoorLift) * (1 - Math.exp(-dt * 6));
   if (survReadyDoorMesh) survReadyDoorMesh.position.y = SURV_Y + 1.19 + survReadyDoorLift * 2.5;
@@ -15995,6 +16395,7 @@ function updateSurvivor(dt) {
   if (!hidden && sameFloor && distToPlayer < detectDist && survAlienState !== 'chase') {
     survAlienState = 'chase';
     screech();
+    playAlienHiss();
     if (!shot && !params.has('selftest')) playAlienMix(true);
   }
   if (hidden && survAlienState === 'chase') survAlienState = 'patrol';
@@ -16185,8 +16586,31 @@ function survMoveNpc(pos, stepX, stepZ, y) {
   }
 }
 
+function emitJoeFireAndSmoke(pos, dt) {
+  joeBurnEmitT -= dt;
+  if (joeBurnEmitT > 0) return;
+  joeBurnEmitT = 0.055;
+  const fCol = Math.random() < 0.5 ? 0xff6a1a : 0xffd24a;
+  const fMat = new THREE.MeshBasicMaterial({ color: fCol, transparent: true, opacity: 0.85, depthWrite: false });
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), fMat);
+  flame.position.set(pos.x + (Math.random() - 0.5) * 0.34, pos.y + 0.65 + Math.random() * 0.95, pos.z + (Math.random() - 0.5) * 0.34);
+  scene.add(flame);
+  flameParticles.push({ mesh: flame, mat: fMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.35 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4), age: 0, life: 0.42 });
+
+  const sCol = Math.random() < 0.5 ? 0x262626 : 0x444444;
+  const sMat = new THREE.MeshBasicMaterial({ color: sCol, transparent: true, opacity: 0.62, depthWrite: false });
+  const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), sMat);
+  smoke.position.set(pos.x + (Math.random() - 0.5) * 0.38, pos.y + 1.35 + Math.random() * 0.5, pos.z + (Math.random() - 0.5) * 0.38);
+  scene.add(smoke);
+  flameParticles.push({ mesh: smoke, mat: sMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.5, 1.6 + Math.random() * 0.7, (Math.random() - 0.5) * 0.5), age: 0, life: 0.95 });
+}
+
 function updateWorkingJoe(dt) {
   if (!survJoeGroup || !survJoeGroup.visible) return;
+  if (survJoeBurnT > 0) {
+    survJoeBurnT = Math.max(0, survJoeBurnT - dt);
+    emitJoeFireAndSmoke(survJoeGroup.position, dt);
+  }
   if (survJoeVoiceCooldown > 0) survJoeVoiceCooldown -= dt;
   const setJoeEyes = (hex, emHex, emInt) => {
     for (const eye of [survJoeLeftEye, survJoeRightEye]) {
@@ -16204,7 +16628,7 @@ function updateWorkingJoe(dt) {
     if (survJoeStunT <= 0) {
       survJoeState = 'patrol';
       survJoeGroup.rotation.x = 0;
-      setJoeEyes(0x44ff77, 0x39ff66, 2.0);
+      setJoeEyes(0xf2f6ff, 0xdbe6ff, 2.0);
       toast('WORKING JOE REBOOTED');
     }
     return;
@@ -16226,8 +16650,8 @@ function updateWorkingJoe(dt) {
   } else if (hidden || !sameFloor || distP > 13.0) {
     survJoeState = 'patrol';
   }
-  if (survJoeState === 'chase') setJoeEyes(0xff1e18, 0xff2218, 2.5);
-  else setJoeEyes(0x44ff77, 0x39ff66, 2.0);
+  if (survJoeState === 'chase') setJoeEyes(0xff0000, 0xff0000, 1.5);
+  else setJoeEyes(0xffffff, 0xffffff, 2.2);
 
   let tx, tz, spd;
   if (survJoeState === 'chase') {
@@ -16259,7 +16683,7 @@ function updateWorkingJoe(dt) {
     survJoeScreamPlayed = false;
     closeSecurityTuner();
     document.body.classList.add('dying');
-    setJoeEyes(0xff1e18, 0xff2218, 2.6);
+    setJoeEyes(0xff0000, 0xff0000, 1.6);
     playWorkingJoeLine();
     toast('WORKING JOE IS CHOKING YOU!');
   }
@@ -16310,8 +16734,10 @@ function updateMotionTracker(dt) {
   for (const r of [24, 48, 70]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
   g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 52, cy - 52); g.moveTo(cx, cy); g.lineTo(cx + 52, cy - 52); g.stroke();
 
-  const hasAlien = survStarted && survAlien && survAlien.root.visible && Math.abs(player.pos.y - EYE - survAlien.root.position.y) < 1.8;
-  const hasJoe = survStarted && survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && Math.abs(player.pos.y - EYE - survJoeGroup.position.y) < 1.8;
+  const aRig = survAlien;
+  const jGrp = survJoeGroup;
+  const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(player.pos.y - EYE - aRig.root.position.y) < 1.8;
+  const hasJoe = survStarted && jGrp && jGrp.visible && survJoeState !== 'stunned' && Math.abs(player.pos.y - EYE - jGrp.position.y) < 1.8;
   if (!hasAlien && !hasJoe) {
     g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
     g.fillText('--.-m', cx, h - 12);
@@ -16321,8 +16747,8 @@ function updateMotionTracker(dt) {
   const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.012);
   let nearestDist = 999;
   if (hasAlien) {
-    const dx = survAlien.root.position.x - player.pos.x;
-    const dz = survAlien.root.position.z - player.pos.z;
+    const dx = aRig.root.position.x - player.pos.x;
+    const dz = aRig.root.position.z - player.pos.z;
     const dist = Math.hypot(dx, dz);
     nearestDist = Math.min(nearestDist, dist);
     const relAngle = Math.atan2(dx, -dz) + yaw;
@@ -16333,8 +16759,8 @@ function updateMotionTracker(dt) {
     g.beginPath(); g.arc(bx, by, 5.5, 0, Math.PI * 2); g.fill();
   }
   if (hasJoe) {
-    const jdx = survJoeGroup.position.x - player.pos.x;
-    const jdz = survJoeGroup.position.z - player.pos.z;
+    const jdx = jGrp.position.x - player.pos.x;
+    const jdz = jGrp.position.z - player.pos.z;
     const jdist = Math.hypot(jdx, jdz);
     nearestDist = Math.min(nearestDist, jdist);
     const relAngle = Math.atan2(jdx, -jdz) + yaw;
