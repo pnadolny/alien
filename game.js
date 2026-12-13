@@ -387,6 +387,8 @@ let survTrackerGroup = null;
 let survTrackerTex = null;
 let survTrackerLight = null;
 let survTrackerLift = 0;
+let survTrackerDrawAccum = 0;
+const survVentLights = [];
 let hasStunBaton = false;
 let stunCharges = 0;
 let stunCooldown = 0;
@@ -8216,9 +8218,9 @@ function buildLevel5Narcissus(y3) {
   l5Alien.throat.visible = false;
   l5Alien.mawLight.intensity = 0.25;
 
-  // ASSO-400 Harpoon Grappling Gun pickup floating outside the Narcissus airlock
+  // ASSO-400 Harpoon Grappling Gun pickup floating inside the Narcissus escape pod
   l5HarpoonPickup = new THREE.Group();
-  l5HarpoonPickup.position.set(-4.6, y3 + 0.82, -85.3);
+  l5HarpoonPickup.position.set(-1.35, y3 + 0.92, -87.0);
   l5HarpoonPickup.rotation.y = -0.55;
   addObj(l5HarpoonPickup);
   const hpBodyMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.65, roughness: 0.35 });
@@ -8250,7 +8252,7 @@ function buildLevel5Narcissus(y3) {
   l5HarpoonPickup.add(hpHit);
   interactables.push(hpHit);
   l5HpLight = new THREE.PointLight(0x4ef0ff, 1.8, 5.2, 1.8);
-  l5HpLight.position.set(-4.6, y3 + 1.25, -85.3);
+  l5HpLight.position.set(-1.35, y3 + 1.35, -87.0);
   addObj(l5HpLight);
 
   // Rear engine thruster cones & exhaust light
@@ -11920,7 +11922,7 @@ function updateLevel3(dt) {
         if (l5HpBeaconMat) l5HpBeaconMat.emissiveIntensity = 0.3 + hpBlink * 2.4;
         if (l5HpYellowMat) l5HpYellowMat.emissiveIntensity = 0.15 + hpBlink * 0.75;
         if (l5HpRingMat) l5HpRingMat.opacity = 0.25 + hpBlink * 0.65;
-        l5HarpoonPickup.position.y = LEVEL3_Y + 0.82 + 0.035 * Math.sin(nowSec * 3.5);
+        l5HarpoonPickup.position.y = LEVEL3_Y + 0.92 + 0.035 * Math.sin(nowSec * 3.5);
       }
 
       if (l4MuthurOverridden) {
@@ -14252,19 +14254,21 @@ function update(dt) {
     const dip = Math.pow(Math.max(0, Math.sin(birdT * 0.7 + b.phase)), 6) * 0.92;
     b.pivot.rotation.x = rock + dip;
   }
-  for (const r of tapeReels) r.rotation.y += 1.6 * dt;
-  for (const led of recLeds) led.emissiveIntensity = Math.sin(birdT * 4.5) > 0 ? 1.6 : 0.15;
-  for (const cb of cryoBlinkButtons) cb.mat.emissiveIntensity = Math.sin(birdT * cb.speed + cb.phase) > cb.thresh ? 1.45 : 0.08;
-  for (const nc of newtonsCradles) {
-    const s = Math.sin(birdT * 4.2 + nc.phase);
-    nc.left.rotation.z = s > 0 ? -s * 0.42 : 0;
-    nc.right.rotation.z = s < 0 ? -s * 0.42 : 0;
+  if (!upperActive && !level3Active && !survivorActive && !bayActive) {
+    for (const r of tapeReels) r.rotation.y += 1.6 * dt;
+    for (const led of recLeds) led.emissiveIntensity = Math.sin(birdT * 4.5) > 0 ? 1.6 : 0.15;
+    for (const cb of cryoBlinkButtons) cb.mat.emissiveIntensity = Math.sin(birdT * cb.speed + cb.phase) > cb.thresh ? 1.45 : 0.08;
+    for (const nc of newtonsCradles) {
+      const s = Math.sin(birdT * 4.2 + nc.phase);
+      nc.left.rotation.z = s > 0 ? -s * 0.42 : 0;
+      nc.right.rotation.z = s < 0 ? -s * 0.42 : 0;
+    }
+    for (const lb of lavaBlobs) {
+      const u = 0.5 + 0.5 * Math.sin(birdT * lb.speed + lb.phase);
+      lb.mesh.position.y = lerp(lb.minY, lb.maxY, u);
+    }
+    for (const sw of radarSweeps) sw.rotation.z -= 2.4 * dt;
   }
-  for (const lb of lavaBlobs) {
-    const u = 0.5 + 0.5 * Math.sin(birdT * lb.speed + lb.phase);
-    lb.mesh.position.y = lerp(lb.minY, lb.maxY, u);
-  }
-  for (const sw of radarSweeps) sw.rotation.z -= 2.4 * dt;
   if (bridgeCrtFeeds.length > 0 && !upperActive && !level3Active && !survivorActive && !bayActive) {
     bridgeCrtAccum += dt;
     if (bridgeCrtAccum >= 0.06) {
@@ -17208,9 +17212,11 @@ function buildSurvivorBasement() {
       if (!(holeSide === 1 && nearHole)) addPart(0.06, dh, 0.08, dw / 2 - 0.02, dh / 2, rz, ribMat);
     }
     if (withLight) {
-      const vl = new THREE.PointLight(0x7be0ff, 0.65, 7.5, 1.7);
+      const vl = new THREE.PointLight(0x7be0ff, 0.65, 9.0, 1.6);
       vl.position.set(0, dh - 0.15, 0);
+      vl.visible = false;
       grp.add(vl);
+      survVentLights.push(vl);
     }
   }
 
@@ -17235,11 +17241,11 @@ function buildSurvivorBasement() {
       addPart(0.08, 0.06, dw + 0.04, rx, dh - 0.02, 0, ribMat);
     }
     if (withLight) {
-      for (const lx of [-len * 0.3, 0, len * 0.3]) {
-        const vl = new THREE.PointLight(0xffb86a, 0.55, 8.5, 1.7);
-        vl.position.set(lx, dh - 0.15, 0);
-        grp.add(vl);
-      }
+      const vl = new THREE.PointLight(0xffb86a, 0.65, 14.0, 1.5);
+      vl.position.set(0, dh - 0.15, 0);
+      vl.visible = false;
+      grp.add(vl);
+      survVentLights.push(vl);
     }
   }
 
@@ -17650,6 +17656,7 @@ function updateSurvivor(dt) {
   pulsePickupHalo(survFlamePickup, nowSec);
   pulsePickupHalo(survStunPickup, nowSec);
   pulsePickupHalo(survTrackerPickup, nowSec);
+  for (const vl of survVentLights) vl.visible = survInVent;
   survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : EYE, 1 - Math.exp(-dt * 12));
   player.pos.y = survGroundY(player.pos.x, player.pos.z) + survEyeCur;
   const ventMoving = survInVent && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || (pointerLocked() && (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)));
@@ -18181,15 +18188,19 @@ function updateMotionTracker(dt) {
   }
   const c = document.getElementById('motion-tracker');
   if (!c || !active) return;
+  survTrackerDrawAccum += dt;
+  const drawNow = survTrackerDrawAccum >= 0.05;
+  if (drawNow) survTrackerDrawAccum = 0;
   const g = c.getContext('2d');
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
-  g.fillStyle = '#031209';
-  g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(57, 255, 136, 0.42)';
-  g.lineWidth = 1.5;
-  for (const r of [24, 48, 70]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
-  g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 52, cy - 52); g.moveTo(cx, cy); g.lineTo(cx + 52, cy - 52); g.stroke();
-  if (survTrackerTex) survTrackerTex.needsUpdate = true;
+  if (drawNow) {
+    g.fillStyle = '#031209';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(57, 255, 136, 0.42)';
+    g.lineWidth = 1.5;
+    for (const r of [24, 48, 70]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 52, cy - 52); g.moveTo(cx, cy); g.lineTo(cx + 52, cy - 52); g.stroke();
+  }
 
   const aRig = survAlien;
   const jGrp = survJoeGroup;
@@ -18198,8 +18209,11 @@ function updateMotionTracker(dt) {
   const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(pFootY - aRig.root.position.y) < floorTol;
   const hasJoe = survStarted && jGrp && jGrp.visible && survJoeState !== 'stunned' && Math.abs(pFootY - jGrp.position.y) < floorTol;
   if (!hasAlien && !hasJoe) {
-    g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
-    g.fillText('--.-m', cx, h - 12);
+    if (drawNow) {
+      g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
+      g.fillText('--.-m', cx, h - 12);
+      if (survTrackerTex) survTrackerTex.needsUpdate = true;
+    }
     return;
   }
   const maxR = 24.0;
@@ -18212,29 +18226,36 @@ function updateMotionTracker(dt) {
     const dz = aRig.root.position.z - player.pos.z;
     alienDist = Math.hypot(dx, dz);
     nearestDist = Math.min(nearestDist, alienDist);
-    const relAngle = Math.atan2(dx, -dz) + yaw;
-    const pr = Math.min(68, (alienDist / maxR) * 68);
-    const bx = cx + Math.sin(relAngle) * pr;
-    const by = cy - Math.cos(relAngle) * pr;
-    g.fillStyle = alienDist < 8 ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(125, 255, 168, ' + pulse + ')';
-    g.beginPath(); g.arc(bx, by, 5.5, 0, Math.PI * 2); g.fill();
+    if (drawNow) {
+      const relAngle = Math.atan2(dx, -dz) + yaw;
+      const pr = Math.min(68, (alienDist / maxR) * 68);
+      const bx = cx + Math.sin(relAngle) * pr;
+      const by = cy - Math.cos(relAngle) * pr;
+      g.fillStyle = alienDist < 8 ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(125, 255, 168, ' + pulse + ')';
+      g.beginPath(); g.arc(bx, by, 5.5, 0, Math.PI * 2); g.fill();
+    }
   }
   if (hasJoe) {
     const jdx = jGrp.position.x - player.pos.x;
     const jdz = jGrp.position.z - player.pos.z;
     joeDist = Math.hypot(jdx, jdz);
     nearestDist = Math.min(nearestDist, joeDist);
-    const relAngle = Math.atan2(jdx, -jdz) + yaw;
-    const pr = Math.min(68, (joeDist / maxR) * 68);
-    const jx = cx + Math.sin(relAngle) * pr;
-    const jy = cy - Math.cos(relAngle) * pr;
-    g.fillStyle = survJoeState === 'chase' ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(255, 174, 66, ' + pulse + ')';
-    g.beginPath(); g.arc(jx, jy, 4.8, 0, Math.PI * 2); g.fill();
+    if (drawNow) {
+      const relAngle = Math.atan2(jdx, -jdz) + yaw;
+      const pr = Math.min(68, (joeDist / maxR) * 68);
+      const jx = cx + Math.sin(relAngle) * pr;
+      const jy = cy - Math.cos(relAngle) * pr;
+      g.fillStyle = survJoeState === 'chase' ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(255, 174, 66, ' + pulse + ')';
+      g.beginPath(); g.arc(jx, jy, 4.8, 0, Math.PI * 2); g.fill();
+    }
   }
-  g.fillStyle = nearestDist < 8 ? '#ff6a56' : '#7dffa8';
-  g.font = '700 13px ui-monospace, monospace';
-  g.textAlign = 'center';
-  g.fillText(nearestDist.toFixed(1) + 'm', cx, h - 10);
+  if (drawNow) {
+    g.fillStyle = nearestDist < 8 ? '#ff6a56' : '#7dffa8';
+    g.font = '700 13px ui-monospace, monospace';
+    g.textAlign = 'center';
+    g.fillText(nearestDist.toFixed(1) + 'm', cx, h - 10);
+    if (survTrackerTex) survTrackerTex.needsUpdate = true;
+  }
 
   survPingT -= dt;
   if (survPingT <= 0 && nearestDist < 22) {
