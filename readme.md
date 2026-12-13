@@ -5,22 +5,23 @@ A first-person 3D sci-fi horror game built with **Three.js**, inspired by *Alien
 
 ## Campaign Levels (*USCSS Nostromo*)
 
-1. **Level 1 — Deck C Corridor & Cargo Bay**  
-   Wake up in the Hypersleep Bay (`POD 01`–`POD 06`), search 6 compartments for 3 emergency power cells while avoiding the Xenomorph, break free if grabbed (`Space` / `E`), and sprint across the Cargo Bay to the elevator.
+1. **Level 1 — Hypersleep, LV-426 Derelict, Infirmary, Mess Hall & Cargo Bay**  
+   Wake up in the Hypersleep Bay (`POD 01`–`POD 06`), suit up for the **LV-426 Derelict Ship** expedition (Space Jockey & Egg Chamber), examine Kane in the **Infirmary Quarantine** (with Dallas, Ash, live Medical Scanner, and backlit **Wall X-Ray Lightbox**), witness the **Mess Hall** chestburster, search compartments for 3 emergency power cells while avoiding the Xenomorph, break free if grabbed (`Space` / `E`), and sprint across the Cargo Bay to the elevator.
 2. **Level 2 — Upper Deck**  
-   Explore the Containment Lab, Operating Room, Mess Hall, Science Lab (interrogate Ash), and *Nostromo* Bridge to unlock the Escape Tunnel and trigger the Steam Emergency.
+   Explore the Containment Lab, Operating Room, *Nostromo* **Bridge** (upgraded 1979 CRT consoles & Xenomorph ceiling ambush on Dallas), and Science Lab (interrogate Ash) to unlock the Escape Tunnel and trigger the Steam Emergency.
 3. **Level 3 — Space Subway**  
-   Wait on the Sector 4 platform, clear the bogie collision using the manual Brake Release lever, and override the cab console to depart.
+   Wait on the Sector 4 platform as the Xenomorph leaps clear of the arriving train, clear the bogie collision using the manual Brake Release lever, and override the cab console to depart.
 4. **Level 4 — MU-TH-UR 6000 & EVA Spacewalk**  
-   Override Special Order 937, pick up the **Flamethrower**, head out onto the exterior EVA Spacewalk to pull 4 coolant canisters, arm Self-Destruct, and drive back the Xenomorph at the skywalk entrance.
+   Override Special Order 937, pick up the **Flamethrower**, head out onto the exterior EVA Spacewalk to pull 4 coolant canisters, arm Self-Destruct (with klaxon alarm & MU-TH-UR countdown), and drive back the Xenomorph at the skywalk entrance.
 5. **Level 5 — *Narcissus* Escape Pod**  
-   Grab the **ASSO-400 Harpoon Grappling Gun** outside the airlock, launch the shuttle, survive the stowaway (hide in the slotted locker, pull the Airlock Blowout lever, or shoot it with the harpoon gun), and fire the main engines.
+   Grab the **ASSO-400 Harpoon Grappling Gun** outside the airlock (while keeping your Flamethrower), launch the shuttle to watch the *Nostromo* detonate, survive the stowaway (hide in the slotted locker, pull the Airlock Blowout lever, or shoot it with the harpoon gun), and record Ripley's final log.
 
 ## Bonus Mode — Survivor Mode: *The Basement*
 
 A standalone timed challenge accessible directly from the main menu:
 
-- **Live Clock & Motion Tracker:** Track the Xenomorph's distance and direction on the green radar HUD with proximity sonar pings.
+- **Live Clock & Motion Tracker:** Track the Xenomorph and Working Joe on the green radar HUD with proximity sonar pings that speed up in red range (`< 8m`).
+- **Threats & Stealth:** Evade both the patrolling **Xenomorph** and the **Seegson Working Joe** (use the **Stun Baton** to short-circuit him for 10s, **Flamethrower** to ignite him, or hide in **3 Slotted Lockers** while they search outside).
 - **Main Objective:** Climb the central stairwell to the upper floor, crank the **Power Generator**, and escape via the **Central Elevator**.
 - **Optional Objectives & Bonuses:** Collect **2 Crew ID Cards**, **Delete System Data**, trigger the **Stairwell Lockdown**, and earn **No Preparation (+4,000)** or **No Hiding (+2,000)** multipliers.
 
@@ -32,7 +33,9 @@ A standalone timed challenge accessible directly from the main menu:
 | Sprint | `Shift` |
 | Look | Mouse (click canvas to lock) or Arrow Keys |
 | Interact / Open / Flee | `E` or Left-Click |
-| Fire Flamethrower / Harpoon Gun | `F` or Right-Click |
+| Fire Equipped Weapon | `F`, Left-Click, or Right-Click |
+| Quick-Stun Baton | `G` |
+| Switch Weapons | `1` / `2` / `3`, `Q`, or Mouse Wheel |
 
 ## Project Structure
 

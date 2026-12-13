@@ -374,6 +374,19 @@ let survLocker2Open = false;
 let survLocker2Door = null;
 let survLocker3Open = false;
 let survLocker3Door = null;
+const VENT_EYE = 0.82;
+let survInVent = false;
+let survVentId = 0;
+let survVentFloor = 1;
+let survEyeCur = EYE;
+let hasSurvTracker = false;
+let survTrackerPickup = null;
+let survTrackerOut = false;
+let survTrackerAlertT = 0;
+let survTrackerGroup = null;
+let survTrackerTex = null;
+let survTrackerLight = null;
+let survTrackerLift = 0;
 let hasStunBaton = false;
 let stunCharges = 0;
 let stunCooldown = 0;
@@ -7480,10 +7493,9 @@ function buildLevel4Muthur(y3) {
   interactables.push(muthurHit);
   createTapeDeck(-18.5, y3 + 0.92, -87.48, -Math.PI / 2);
 
-  // M240-style Flamethrower pickup on a crate near the EVA Spacewalk door
-  box(0.82, 0.56, 0.62, -21.2, y3 + 0.28, -82.3, trimMat, true);
+  // M240-style Flamethrower pickup floating near the EVA Spacewalk door
   l4FlamethrowerPickup = new THREE.Group();
-  l4FlamethrowerPickup.position.set(-21.2, y3 + 0.62, -82.3);
+  l4FlamethrowerPickup.position.set(-21.2, y3 + 0.82, -82.3);
   l4FlamethrowerPickup.rotation.y = 0.45;
   addObj(l4FlamethrowerPickup);
   const ftBodyMat = new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 });
@@ -8204,10 +8216,9 @@ function buildLevel5Narcissus(y3) {
   l5Alien.throat.visible = false;
   l5Alien.mawLight.intensity = 0.25;
 
-  // ASSO-400 Harpoon Grappling Gun pickup on EVA crate right outside the Narcissus airlock
-  box(0.75, 0.52, 0.58, -4.6, y3 + 0.26, -85.3, trimMat, true);
+  // ASSO-400 Harpoon Grappling Gun pickup floating outside the Narcissus airlock
   l5HarpoonPickup = new THREE.Group();
-  l5HarpoonPickup.position.set(-4.6, y3 + 0.58, -85.3);
+  l5HarpoonPickup.position.set(-4.6, y3 + 0.82, -85.3);
   l5HarpoonPickup.rotation.y = -0.55;
   addObj(l5HarpoonPickup);
   const hpBodyMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.65, roughness: 0.35 });
@@ -8391,12 +8402,13 @@ function movePlayer(dt) {
   }
   const len = Math.hypot(inputF, inputR);
   if (len > 1) { inputF /= len; inputR /= len; }
-  const speed = keys.ShiftLeft || keys.ShiftRight ? RUN : WALK;
+  const inSurvVent = survivorActive && survInVent;
+  const speed = inSurvVent ? ((keys.ShiftLeft || keys.ShiftRight) ? 3.2 : 2.3) : (keys.ShiftLeft || keys.ShiftRight ? RUN : WALK);
   const dx = (tmpFwd.x * inputF + tmpRight.x * inputR) * speed * dt;
   const dz = (tmpFwd.z * inputF + tmpRight.z * inputR) * speed * dt;
   if (inside(player.pos.x + dx, player.pos.z)) player.pos.x += dx;
   if (inside(player.pos.x, player.pos.z + dz)) player.pos.z += dz;
-  if (len > 0) {
+  if (len > 0 && !inSurvVent) {
     stepT -= dt;
     if (stepT <= 0) {
       stepT = keys.ShiftLeft || keys.ShiftRight ? 0.32 : 0.46;
@@ -8461,6 +8473,7 @@ function pickTarget() {
     if (ud.kind === 'l5JonesyCryo') return { type: 'l5JonesyCryo' };
     if (ud.kind === 'survReadyDoor') return { type: 'survReadyDoor' };
     if (ud.kind === 'survFlame') return { type: 'survFlame' };
+    if (ud.kind === 'survTracker') return { type: 'survTracker' };
     if (ud.kind === 'survCard1') return { type: 'survCard1' };
     if (ud.kind === 'survCard2') return { type: 'survCard2' };
     if (ud.kind === 'survData') return { type: 'survData' };
@@ -8470,6 +8483,7 @@ function pickTarget() {
     if (ud.kind === 'survLocker1') return { type: 'survLocker1' };
     if (ud.kind === 'survLocker2') return { type: 'survLocker2' };
     if (ud.kind === 'survLocker3') return { type: 'survLocker3' };
+    if (ud.kind === 'survVent1' || ud.kind === 'survVent2' || ud.kind === 'survVent3' || ud.kind === 'survVent4') return { type: ud.kind };
     if (ud.kind === 'survStun') return { type: 'survStun' };
     if (ud.kind === 'l1InfirmaryDoor') return { type: 'l1InfirmaryDoor' };
     if (ud.kind === 'l1InfirmaryScanner') return { type: 'l1InfirmaryScanner' };
@@ -8815,6 +8829,8 @@ function tryInteract() {
     interactSurvReadyDoor();
   } else if (target.type === 'survFlame') {
     pickupSurvFlame();
+  } else if (target.type === 'survTracker') {
+    pickupSurvTracker();
   } else if (target.type === 'survCard1' || target.type === 'survCard2') {
     pickupSurvCard(target.type === 'survCard1' ? 1 : 2);
   } else if (target.type === 'survData') {
@@ -8827,6 +8843,8 @@ function tryInteract() {
     interactSurvElevator();
   } else if (target.type === 'survLocker1' || target.type === 'survLocker2' || target.type === 'survLocker3') {
     interactSurvLocker(target.type === 'survLocker1' ? 1 : (target.type === 'survLocker2' ? 2 : 3));
+  } else if (target.type === 'survVent1' || target.type === 'survVent2' || target.type === 'survVent3' || target.type === 'survVent4') {
+    interactSurvVent(Number(target.type.slice(-1)));
   } else if (target.type === 'survStun') {
     pickupSurvStun();
 
@@ -9338,7 +9356,7 @@ function updateHud() {
   exitEl.classList.toggle('ready', survivorActive ? survGenDone : (level5Active || level4Active || level3Active || upperActive || state === 'elevator' || state === 'elevator2' || (!bayActive && (ready || exitLift > 0.9))));
   const need = document.getElementById('need');
   if (survivorActive) {
-    const floorTxt = (player.pos.y - EYE >= 1.8) ? 'UPPER FLOOR' : 'LOWER FLOOR';
+    const floorTxt = survInVent ? 'AIR VENTS' : ((player.pos.y - survEyeCur >= 1.8) ? 'UPPER FLOOR' : 'LOWER FLOOR');
     const mainObj = !survStarted ? 'Leave Ready Room (clock starts on exit)' : (survGenDone ? 'POWER RESTORED — Reach Central Elevator!' : (survGenProgress > 0 ? 'Cranking Generator ' + Math.round(survGenProgress * 100) + '%...' : 'Find & start Upper Floor Generator'));
     need.textContent = floorTxt + ' · ' + mainObj;
   } else if (level5Active && l5Step === 'bay') need.textContent = 'Board the Narcissus shuttle & start launch';
@@ -9396,6 +9414,7 @@ function updateHud() {
       items.push('CARDS ' + survCards + '/2');
       if (survDataDeleted) items.push('DATA WIPED');
       if (survStairLocked) items.push('STAIRS LOCKED');
+      if (hasSurvTracker) items.push(survTrackerOut ? '► TRACKER ON [M/TAB]' : 'TRACKER [M/TAB]');
     }
     const ownedWeapons = getOwnedWeapons();
     const curWeapon = ensureActiveWeapon();
@@ -9508,6 +9527,8 @@ function updateHud() {
     prompt.textContent = survReadyDoorOpen ? '' : 'E  —  OPEN READY ROOM (STARTS CLOCK)';
   } else if (target.type === 'survFlame') {
     prompt.textContent = hasFlamethrower ? '' : 'E  —  PICK UP FLAMETHROWER (100% FUEL)';
+  } else if (target.type === 'survTracker') {
+    prompt.textContent = hasSurvTracker ? '' : 'E  —  PICK UP MOTION TRACKER';
   } else if (target.type === 'survCard1' || target.type === 'survCard2') {
     prompt.textContent = 'E  —  PICK UP CREW ID CARD';
   } else if (target.type === 'survData') {
@@ -9524,6 +9545,8 @@ function updateHud() {
     prompt.textContent = survLocker2Open ? 'E  —  CLOSE LOCKER' : 'E  —  OPEN LOCKER';
   } else if (target.type === 'survLocker3') {
     prompt.textContent = survLocker3Open ? 'E  —  CLOSE LOCKER' : 'E  —  OPEN LOCKER';
+  } else if (target.type === 'survVent1' || target.type === 'survVent2' || target.type === 'survVent3' || target.type === 'survVent4') {
+    prompt.textContent = survInVent ? 'E  —  EXIT VENT' : 'E  —  ENTER VENT';
   } else if (target.type === 'survStun') {
     prompt.textContent = hasStunBaton ? '' : 'E  —  PICK UP STUN BATON (QUIET · 4 CHARGES)';
 
@@ -10900,6 +10923,42 @@ function buildStunBatonViewmodel() {
   stunViewGroup.add(grip, collar, shaft, prongL, prongR, stunArcLight);
 }
 
+function buildSurvTrackerViewmodel() {
+  survTrackerGroup = new THREE.Group();
+  survTrackerGroup.position.set(-0.20, -0.45, -0.36);
+  survTrackerGroup.rotation.set(-0.18, 0.28, 0.04);
+  survTrackerGroup.visible = false;
+  camera.add(survTrackerGroup);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x383e36, metalness: 0.45, roughness: 0.55 });
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x16191c, metalness: 0.65, roughness: 0.4 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x141618, roughness: 0.85 });
+  const ledMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveIntensity: 1.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.175, 0.046), bodyMat);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.128, 0.012), bezelMat);
+  bezel.position.set(0, 0.012, 0.022);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.032, 0.056), bezelMat);
+  hood.position.set(0, 0.10, 0);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.045, 8), bezelMat);
+  ant.position.set(0.045, 0.12, -0.01);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.11, 0.044), gripMat);
+  handle.position.set(0, -0.125, -0.008);
+  handle.rotation.x = 0.22;
+  const powerLed = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.008, 0.008), ledMat);
+  powerLed.position.set(-0.048, -0.068, 0.024);
+  const c = document.getElementById('motion-tracker');
+  if (c) {
+    survTrackerTex = new THREE.CanvasTexture(c);
+    survTrackerTex.minFilter = THREE.LinearFilter;
+    const scrMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: survTrackerTex, emissiveIntensity: 1.35, roughness: 0.25 });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.114, 0.114), scrMat);
+    screen.position.set(0, 0.012, 0.029);
+    survTrackerGroup.add(screen);
+  }
+  survTrackerLight = new THREE.PointLight(0x39ff88, 0.45, 1.4, 2);
+  survTrackerLight.position.set(0, 0.02, 0.08);
+  survTrackerGroup.add(body, bezel, hood, ant, handle, powerLed, survTrackerLight);
+}
+
 function useStunBaton() {
   if (!survivorActive || !hasStunBaton || state !== 'play' || tunerOpen) return;
   if (stunCooldown > 0) return;
@@ -11853,7 +11912,7 @@ function updateLevel3(dt) {
         if (l4FtBeaconMat) l4FtBeaconMat.emissiveIntensity = 0.3 + ftBlink * 2.4;
         if (l4FtTankMat) l4FtTankMat.emissiveIntensity = 0.15 + ftBlink * 0.75;
         if (l4FtRingMat) l4FtRingMat.opacity = 0.25 + ftBlink * 0.65;
-        l4FlamethrowerPickup.position.y = LEVEL3_Y + 0.62 + 0.035 * Math.sin(nowSec * 3.5);
+        l4FlamethrowerPickup.position.y = LEVEL3_Y + 0.82 + 0.035 * Math.sin(nowSec * 3.5);
       }
       if ((level4Active || level5Active) && l5HarpoonPickup && l5HarpoonPickup.visible) {
         const hpBlink = 0.5 + 0.5 * Math.sin(nowSec * 7.0 + 1.2);
@@ -11861,7 +11920,7 @@ function updateLevel3(dt) {
         if (l5HpBeaconMat) l5HpBeaconMat.emissiveIntensity = 0.3 + hpBlink * 2.4;
         if (l5HpYellowMat) l5HpYellowMat.emissiveIntensity = 0.15 + hpBlink * 0.75;
         if (l5HpRingMat) l5HpRingMat.opacity = 0.25 + hpBlink * 0.65;
-        l5HarpoonPickup.position.y = LEVEL3_Y + 0.58 + 0.035 * Math.sin(nowSec * 3.5);
+        l5HarpoonPickup.position.y = LEVEL3_Y + 0.82 + 0.035 * Math.sin(nowSec * 3.5);
       }
 
       if (l4MuthurOverridden) {
@@ -14295,6 +14354,13 @@ let facehuggerScreech2Snd = null;
 let facehuggerScreechSnd = null;
 let flameWasFiring = false;
 let lockerBreathingSnd = null;
+let ventMoveSnd = null;
+let ventClimbIdx = -1;
+const VENT_CLIMB_CLIPS = [
+  'assets/audio/climbing%20into%20vent.mp3',
+  'assets/audio/climbing%20into%20vent%202.mp3',
+  'assets/audio/climbing%20into%20vent%203.mp3'
+];
 let xenoBackstageSnd = null;
 let xenoBackstageIn = 3.5 + Math.random() * 5;
 let facehuggerThrillSnd = null;
@@ -14492,6 +14558,37 @@ function playGenPowerUp() {
   try { survGenPowerSnd.currentTime = 0; } catch (e) {}
   const playing = survGenPowerSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
+}
+
+let ventClimbSnds = [];
+function playVentClimb() {
+  if (shot || params.has('selftest')) return;
+  if (!ventClimbSnds.length) ventClimbSnds = VENT_CLIMB_CLIPS.map(u => { const a = new Audio(u); a.preload = 'auto'; return a; });
+  let idx = Math.floor(Math.random() * ventClimbSnds.length);
+  if (idx === ventClimbIdx) idx = (idx + 1) % ventClimbSnds.length;
+  ventClimbIdx = idx;
+  const snd = ventClimbSnds[idx];
+  snd.volume = 0.95;
+  try { snd.currentTime = 0; } catch (e) {}
+  const playing = snd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function updateVentMoveAudio(moving) {
+  if (shot || params.has('selftest')) return;
+  if (!survivorActive || !survInVent || !moving || state !== 'play') {
+    if (ventMoveSnd && !ventMoveSnd.paused) ventMoveSnd.pause();
+    return;
+  }
+  if (!ventMoveSnd) {
+    ventMoveSnd = new Audio('assets/audio/slow%20movement%20in%20vents%2C%20muffled%20hiss.mp3');
+    ventMoveSnd.loop = true;
+  }
+  ventMoveSnd.volume = 0.72;
+  if (ventMoveSnd.paused) {
+    const playing = ventMoveSnd.play();
+    if (playing && playing.catch) playing.catch(() => {});
+  }
 }
 
 function playFlameFireup() {
@@ -15473,6 +15570,7 @@ function boot() {
   buildFlamethrowerViewmodel();
   buildHarpoonViewmodel();
   buildStunBatonViewmodel();
+  buildSurvTrackerViewmodel();
   const fill = new THREE.PointLight(0xffe2c4, 0.28, 3.4, 2);
   camera.add(fill);
   scene.add(new THREE.HemisphereLight(0xb7c4ce, 0x1a120c, 0.22));
@@ -16504,11 +16602,29 @@ function formatSurvTime(sec) {
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0');
 }
 
-function survGroundY(x, z) {
+function survVentGroundY(x, z) {
+  return survVentFloor === 2 ? (SURV_Y2 + 0.15) : (SURV_Y + 0.15);
+}
+
+function survVentInside(x, z) {
   const dx = x - SURV_X;
-  const onUpper = (player.pos.y - EYE) >= 1.8;
+  const inWestSpine = dx >= -18.25 + R && dx <= -16.95 - R && z >= -11.45 + R && z <= 15.85 - R;
+  const inEastSpine = dx >= 16.95 + R && dx <= 18.25 - R && z >= -11.45 + R && z <= 15.85 - R;
+  const inNorthCross = dx >= -18.25 + R && dx <= 18.25 - R && z >= -11.45 + R && z <= -10.15 - R;
+  const inSouthCross = dx >= -18.25 + R && dx <= 18.25 - R && z >= 14.55 + R && z <= 15.85 - R;
+  const inStub1 = survVentFloor === 1 && dx >= -17.6 && dx <= -16.46 - R && z >= -2.65 + R && z <= -1.35 - R;
+  const inStub2 = survVentFloor === 2 && dx >= -17.6 && dx <= -16.46 - R && z >= 5.35 + R && z <= 6.65 - R;
+  const inStub3 = survVentFloor === 1 && dx >= 16.46 + R && dx <= 17.6 && z >= -2.65 + R && z <= -1.35 - R;
+  const inStub4 = survVentFloor === 2 && dx >= 16.46 + R && dx <= 17.6 && z >= -8.65 + R && z <= -7.35 - R;
+  return inWestSpine || inEastSpine || inNorthCross || inSouthCross || inStub1 || inStub2 || inStub3 || inStub4;
+}
+
+function survGroundY(x, z) {
+  if (survInVent) return survVentGroundY(x, z);
+  const dx = x - SURV_X;
+  const onUpper = (player.pos.y - survEyeCur) >= 1.8;
   if (Math.abs(dx) <= 2.1 && z >= -7.5 && z <= 6.0) {
-    if (onUpper || z >= 3.0 || (player.pos.y - EYE) > 0.25) {
+    if (onUpper || z >= 3.0 || (player.pos.y - survEyeCur) > 0.25) {
       const u = clamp((4.5 - z) / 10.5, 0, 1);
       return SURV_Y + u * SURV_Y2;
     }
@@ -16517,17 +16633,23 @@ function survGroundY(x, z) {
 }
 
 function isPlayerHiddenInSurvLocker() {
+  if (survInVent) return false;
   const dx = player.pos.x - SURV_X;
-  const onUpper = (player.pos.y - EYE) >= 1.8;
+  const onUpper = (player.pos.y - survEyeCur) >= 1.8;
   if (!onUpper && !survLocker1Open && dx < -15.1 && player.pos.z >= 1.0 && player.pos.z <= 2.8) return true;
   if (!onUpper && !survLocker3Open && dx > 15.1 && player.pos.z >= 1.0 && player.pos.z <= 2.8) return true;
   if (onUpper && !survLocker2Open && dx > 15.1 && player.pos.z >= -4.6 && player.pos.z <= -2.8) return true;
   return false;
 }
 
+function isPlayerHiddenInSurvVent() {
+  return survivorActive && survInVent;
+}
+
 function survInside(x, z) {
+  if (survInVent) return survVentInside(x, z);
   const dx = x - SURV_X;
-  const onUpper = (player.pos.y - EYE) >= 1.8;
+  const onUpper = (player.pos.y - survEyeCur) >= 1.8;
   if (Math.abs(dx) <= 2.0 - R && z >= -7.5 && z <= 6.0) {
     if (survStairDoorDrop > 0.45 && z >= 4.9 && z <= 6.0 && !onUpper) return false;
     if (!onUpper && z < -6.7 && (player.pos.y - EYE) < 1.8) return false;
@@ -16547,9 +16669,8 @@ function survInside(x, z) {
     const inStore = dx >= -16.5 + R && dx <= -12.0 - R && z >= -3.0 + R && z <= 3.0 - R && !onDesk1 && !onLocker1Box;
     const inLocker1 = ((survLocker1Open && dx <= -14.9) || (!survLocker1Open && player.pos.x - SURV_X < -15.1 && dx <= -15.35)) && dx >= -16.35 + R && z >= 1.3 + R && z <= 2.5 - R;
     const inSupplyGap = dx >= 11.4 && dx <= 12.6 && z >= -1.0 + R && z <= 1.0 - R;
-    const onSupplyDesk = dx > 14.2 - R && dx < 15.8 + R && z > -1.3 - R && z < 0.2 + R;
     const onLocker3Box = dx > 15.22 - R && dx < 16.5 + R && z > 1.15 - R && z < 2.65 + R;
-    const inSupply = dx >= 12.0 + R && dx <= 16.5 - R && z >= -3.0 + R && z <= 3.0 - R && !onSupplyDesk && !onLocker3Box;
+    const inSupply = dx >= 12.0 + R && dx <= 16.5 - R && z >= -3.0 + R && z <= 3.0 - R && !onLocker3Box;
     const inLocker3 = ((survLocker3Open && dx >= 14.9) || (!survLocker3Open && player.pos.x - SURV_X > 15.1 && dx >= 15.35)) && dx <= 16.35 - R && z >= 1.3 + R && z <= 2.5 - R;
     return inReady || inReadyGap || inSouth || inWest || inEast || inNorth || inStoreGap || inStore || inLocker1 || inSupplyGap || inSupply || inLocker3;
   }
@@ -16601,10 +16722,9 @@ function buildSurvivorBasement() {
   addObj(rLight);
   addFramedPoster(sx, y1 + 1.85, 14.12, Math.PI, 'SURVIVOR MODE', 'THE BASEMENT // RESTART POWER', '#ff4d3a');
 
-  // Ready Room Flamethrower pickup (50% fuel)
-  box(0.8, 0.56, 0.6, sx - 1.2, y1 + 0.28, 12.4, trimMat, true);
+  // Ready Room Flamethrower pickup (floating, 100% fuel)
   survFlamePickup = new THREE.Group();
-  survFlamePickup.position.set(sx - 1.2, y1 + 0.62, 12.4);
+  survFlamePickup.position.set(sx - 1.2, y1 + 0.85, 12.4);
   survFlamePickup.rotation.y = 0.4;
   addObj(survFlamePickup);
   const ftBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 }));
@@ -16618,13 +16738,42 @@ function buildSurvivorBasement() {
   sftRing.position.set(0, -0.04, 0);
   const sftLight = new THREE.PointLight(0xffa838, 1.5, 4.5, 1.8);
   sftLight.position.set(0, 0.28, 0);
-  survFlamePickup.userData.halo = { ring: sftRing, beacon: sftBeacon, light: sftLight, baseY: y1 + 0.62, phase: 0 };
+  survFlamePickup.userData.halo = { ring: sftRing, beacon: sftBeacon, light: sftLight, baseY: y1 + 0.85, phase: 0 };
   survFlamePickup.add(ftBody, ftTank, sftBeacon, sftRing, sftLight);
   const sftHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   sftHit.layers.set(1);
   sftHit.userData.kind = 'survFlame';
   survFlamePickup.add(sftHit);
   interactables.push(sftHit);
+
+  // Ready Room Motion Tracker pickup (floating)
+  survTrackerPickup = new THREE.Group();
+  survTrackerPickup.position.set(sx + 1.2, y1 + 0.85, 12.4);
+  survTrackerPickup.rotation.y = -0.4;
+  addObj(survTrackerPickup);
+  const mtBody = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.08), new THREE.MeshStandardMaterial({ color: 0x383e36, metalness: 0.45, roughness: 0.55 }));
+  const mtBezel = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.19, 0.02), new THREE.MeshStandardMaterial({ color: 0x16191c, metalness: 0.65, roughness: 0.4 }));
+  mtBezel.position.set(0, 0.02, -0.038);
+  const mtScr = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveIntensity: 1.35, side: THREE.DoubleSide }));
+  mtScr.position.set(0, 0.02, -0.05);
+  const mtGrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.06), new THREE.MeshStandardMaterial({ color: 0x141618, roughness: 0.85 }));
+  mtGrip.position.set(0, -0.18, 0.01);
+  const mtAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.08, 8), trimMat);
+  mtAnt.position.set(0.07, 0.17, 0);
+  const smtBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 1.5 }));
+  smtBeacon.position.set(0, 0.28, 0);
+  const smtRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 24), new THREE.MeshBasicMaterial({ color: 0x39ff88, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  smtRing.rotation.x = -Math.PI / 2;
+  smtRing.position.set(0, -0.06, 0);
+  const smtLight = new THREE.PointLight(0x39ff88, 1.5, 4.5, 1.8);
+  smtLight.position.set(0, 0.28, 0);
+  survTrackerPickup.userData.halo = { ring: smtRing, beacon: smtBeacon, light: smtLight, baseY: y1 + 0.85, phase: 2.1 };
+  survTrackerPickup.add(mtBody, mtBezel, mtScr, mtGrip, mtAnt, smtBeacon, smtRing, smtLight);
+  const smtHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  smtHit.layers.set(1);
+  smtHit.userData.kind = 'survTracker';
+  survTrackerPickup.add(smtHit);
+  interactables.push(smtHit);
 
   // Lower Floor Loop Corridors
   box(24.0, 0.2, 3.0, sx, y1 - 0.1, 7.0, flMat, false);
@@ -16654,7 +16803,15 @@ function buildSurvivorBasement() {
   // West Storage Room (Lower Floor: dx in [-16.5, -12.0], z in [-3.0, 3.0]) -> Crew Card #1 + Locker #1
   box(4.5, 0.2, 6.0, sx - 14.25, y1 - 0.1, 0, flMat, false);
   box(4.5, 0.16, 6.0, sx - 14.25, y1 + h + 0.08, 0, clMat, false);
-  box(0.18, h, 6.0, sx - 16.5 - 0.09, y1 + h / 2, 0, wlMat, false);
+  function addVentWallZ(wx, yBase, zCenter, zVent) {
+    const zMin = zCenter - 3.0, zMax = zCenter + 3.0;
+    const vMin = zVent - 0.6, vMax = zVent + 0.6;
+    if (vMin > zMin + 0.01) box(0.18, h, vMin - zMin, wx, yBase + h / 2, (zMin + vMin) / 2, wlMat, false);
+    if (vMax < zMax - 0.01) box(0.18, h, zMax - vMax, wx, yBase + h / 2, (vMax + zMax) / 2, wlMat, false);
+    box(0.18, 0.10, 1.2, wx, yBase + 0.05, zVent, wlMat, false);
+    box(0.18, h - 1.26, 1.2, wx, yBase + 1.26 + (h - 1.26) / 2, zVent, wlMat, false);
+  }
+  addVentWallZ(sx - 16.5 - 0.09, y1, 0, -2.0);
   box(4.5, h, 0.18, sx - 14.25, y1 + h / 2, -3.0 - 0.09, wlMat, false);
   box(4.5, h, 0.18, sx - 14.25, y1 + h / 2, 3.0 + 0.09, wlMat, false);
   box(1.4, 0.76, 1.1, sx - 15.0, y1 + 0.38, -0.55, trimMat, true);
@@ -16680,11 +16837,11 @@ function buildSurvivorBasement() {
       m.position.set(px, py, pz);
       dg.add(m);
     }
-    part(0.08, 0.90, 1.32, 0, -0.65, 0);
-    part(0.08, 0.40, 1.32, 0, 0.90, 0);
-    part(0.08, 0.90, 0.20, 0, 0.25, -0.56);
-    part(0.08, 0.90, 0.20, 0, 0.25, 0.56);
-    for (const barY of [-0.01, 0.25, 0.51]) part(0.08, 0.13, 0.92, 0, barY, 0);
+    part(0.06, 0.72, 1.32, 0, -0.74, 0);
+    part(0.06, 0.24, 1.32, 0, 0.98, 0);
+    part(0.06, 1.24, 0.10, 0, 0.24, -0.61);
+    part(0.06, 1.24, 0.10, 0, 0.24, 0.61);
+    for (const barY of [-0.14, 0.14, 0.42, 0.68]) part(0.04, 0.024, 1.12, 0, barY, 0);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 1.32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
     hit.layers.set(1);
     hit.userData.kind = kind;
@@ -16706,10 +16863,9 @@ function buildSurvivorBasement() {
   // East Supply Room (Lower Floor: dx in [12.0, 16.5], z in [-3.0, 3.0]) -> Stun Baton + Vented Locker #3
   box(4.5, 0.2, 6.0, sx + 14.25, y1 - 0.1, 0, flMat, false);
   box(4.5, 0.16, 6.0, sx + 14.25, y1 + h + 0.08, 0, clMat, false);
-  box(0.18, h, 6.0, sx + 16.5 + 0.09, y1 + h / 2, 0, wlMat, false);
+  addVentWallZ(sx + 16.5 + 0.09, y1, 0, -2.0);
   box(4.5, h, 0.18, sx + 14.25, y1 + h / 2, -3.0 - 0.09, wlMat, false);
   box(4.5, h, 0.18, sx + 14.25, y1 + h / 2, 3.0 + 0.09, wlMat, false);
-  box(1.4, 0.76, 1.1, sx + 15.0, y1 + 0.38, -0.55, trimMat, true);
   survStunPickup = new THREE.Group();
   survStunPickup.position.set(sx + 14.8, y1 + 0.80, -0.55);
   survStunPickup.rotation.y = -0.35;
@@ -16902,7 +17058,7 @@ function buildSurvivorBasement() {
   // East Data Room (y2, dx in [12.0, 16.5], z in [-9.0, -3.0]) -> System Data Terminal + Locker #2
   box(4.5, 0.2, 6.0, sx + 14.25, y2 - 0.1, -6.0, flMat, false);
   box(4.5, 0.16, 6.0, sx + 14.25, y2 + h + 0.08, -6.0, clMat, false);
-  box(0.18, h, 6.0, sx + 16.5 + 0.09, y2 + h / 2, -6.0, wlMat, false);
+  addVentWallZ(sx + 16.5 + 0.09, y2, -6.0, -8.0);
   box(4.5, h, 0.18, sx + 14.25, y2 + h / 2, -9.0 - 0.09, wlMat, false);
   box(4.5, h, 0.18, sx + 14.25, y2 + h / 2, -3.0 + 0.09, wlMat, false);
   box(1.1, 1.0, 1.1, sx + 15.0, y2 + 0.5, -6.5, trimMat, true);
@@ -16946,7 +17102,7 @@ function buildSurvivorBasement() {
   // West Generator Room (y2, dx in [-16.5, -12.0], z in [1.0, 7.0]) -> Crew Card #2 + Main Generator
   box(4.5, 0.2, 6.0, sx - 14.25, y2 - 0.1, 4.0, flMat, false);
   box(4.5, 0.16, 6.0, sx - 14.25, y2 + h + 0.08, 4.0, clMat, false);
-  box(0.18, h, 6.0, sx - 16.5 - 0.09, y2 + h / 2, 4.0, wlMat, false);
+  addVentWallZ(sx - 16.5 - 0.09, y2, 4.0, 6.0);
   box(4.5, h, 0.18, sx - 14.25, y2 + h / 2, 1.0 - 0.09, wlMat, false);
   box(4.5, h, 0.18, sx - 14.25, y2 + h / 2, 7.0 + 0.09, wlMat, false);
   box(1.1, 0.76, 0.9, sx - 13.3, y2 + 0.38, 1.8, trimMat, true);
@@ -17007,6 +17163,132 @@ function buildSurvivorBasement() {
     survLights.push(bl);
   }
 
+  // Cross-Floor Air Vent Loop (Lower West Storage <-> Upper West Generator <-> South Cross <-> Lower East Supply <-> Upper East Data <-> North Cross)
+  const ductMat = new THREE.MeshStandardMaterial({ color: 0x3a434c, metalness: 0.72, roughness: 0.42, side: THREE.DoubleSide });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.8, roughness: 0.35 });
+  const grateMat = new THREE.MeshStandardMaterial({ color: 0x6c7782, metalness: 0.82, roughness: 0.28 });
+  const ventLedMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.3 });
+  const vy1 = y1 + 0.15, vy2 = y2 + 0.15, dh = 1.25, dw = 1.3;
+
+  function addVentZSeg(cx, ya, za, yb, zb, withLight, holeSide, holeZs) {
+    const len = Math.hypot(zb - za, yb - ya);
+    const midZ = (za + zb) / 2;
+    const holes = (holeZs || []).slice().sort((a, b) => a - b);
+    const grp = new THREE.Group();
+    grp.position.set(cx, (ya + yb) / 2, midZ);
+    grp.rotation.x = -Math.atan2(yb - ya, zb - za);
+    addObj(grp);
+    const addPart = (w, ph, d, px, py, pz, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ph, d), mat);
+      m.position.set(px, py, pz);
+      grp.add(m);
+    };
+    addPart(dw + 0.16, 0.08, len, 0, -0.04, 0, ductMat);
+    addPart(dw + 0.16, 0.08, len, 0, dh + 0.04, 0, ductMat);
+    for (const side of [-1, 1]) {
+      const wx = side * (dw / 2 + 0.04);
+      if (holeSide === side && holes.length) {
+        let cur = -len / 2;
+        for (const hz of holes) {
+          const hMin = (hz - midZ) - 0.65, hMax = (hz - midZ) + 0.65;
+          if (hMin > cur + 0.02) addPart(0.08, dh, hMin - cur, wx, dh / 2, (cur + hMin) / 2, ductMat);
+          cur = Math.max(cur, hMax);
+        }
+        if (len / 2 > cur + 0.02) addPart(0.08, dh, len / 2 - cur, wx, dh / 2, (cur + len / 2) / 2, ductMat);
+      } else {
+        addPart(0.08, dh, len, wx, dh / 2, 0, ductMat);
+      }
+    }
+    const ribs = Math.max(2, Math.floor(len / 2.2));
+    for (let i = 0; i <= ribs; i++) {
+      const rz = -len / 2 + (i / ribs) * len;
+      addPart(dw + 0.04, 0.06, 0.08, 0, dh - 0.02, rz, ribMat);
+      const nearHole = holes.some(hz => Math.abs(rz - (hz - midZ)) < 0.75);
+      if (!(holeSide === -1 && nearHole)) addPart(0.06, dh, 0.08, -dw / 2 + 0.02, dh / 2, rz, ribMat);
+      if (!(holeSide === 1 && nearHole)) addPart(0.06, dh, 0.08, dw / 2 - 0.02, dh / 2, rz, ribMat);
+    }
+    if (withLight) {
+      const vl = new THREE.PointLight(0x7be0ff, 0.65, 7.5, 1.7);
+      vl.position.set(0, dh - 0.15, 0);
+      grp.add(vl);
+    }
+  }
+
+  function addVentXSeg(xa, xb, cy, cz, withLight) {
+    const len = Math.abs(xb - xa);
+    const cx = (xa + xb) / 2;
+    const grp = new THREE.Group();
+    grp.position.set(cx, cy, cz);
+    addObj(grp);
+    const addPart = (w, ph, d, px, py, pz, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ph, d), mat);
+      m.position.set(px, py, pz);
+      grp.add(m);
+    };
+    addPart(len, 0.08, dw + 0.16, 0, -0.04, 0, ductMat);
+    addPart(len, 0.08, dw + 0.16, 0, dh + 0.04, 0, ductMat);
+    addPart(len, dh, 0.08, 0, dh / 2, -dw / 2 - 0.04, ductMat);
+    addPart(len, dh, 0.08, 0, dh / 2, dw / 2 + 0.04, ductMat);
+    const ribs = Math.max(2, Math.floor(len / 3.0));
+    for (let i = 0; i <= ribs; i++) {
+      const rx = -len / 2 + (i / ribs) * len;
+      addPart(0.08, 0.06, dw + 0.04, rx, dh - 0.02, 0, ribMat);
+    }
+    if (withLight) {
+      for (const lx of [-len * 0.3, 0, len * 0.3]) {
+        const vl = new THREE.PointLight(0xffb86a, 0.55, 8.5, 1.7);
+        vl.position.set(lx, dh - 0.15, 0);
+        grp.add(vl);
+      }
+    }
+  }
+
+  function makeVentGrate(n, gx, gy, gz, facingDir) {
+    const gg = new THREE.Group();
+    gg.position.set(gx, gy + 0.62, gz);
+    addObj(gg);
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 1.28), trimMat);
+    frameTop.position.set(0, 0.56, 0);
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 1.28), trimMat);
+    frameBot.position.set(0, -0.56, 0);
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.12, 0.1), trimMat);
+    frameL.position.set(0, 0, -0.59);
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.12, 0.1), trimMat);
+    frameR.position.set(0, 0, 0.59);
+    gg.add(frameTop, frameBot, frameL, frameR);
+    for (let sy = -0.34; sy <= 0.36; sy += 0.22) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 1.08), grateMat);
+      slat.position.set(0, sy, 0);
+      slat.rotation.z = 0.18 * facingDir;
+      gg.add(slat);
+    }
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), ventLedMat);
+    led.position.set(0, 0.56, 0.42);
+    gg.add(led);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.25, 1.25), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+    hit.layers.set(1);
+    hit.userData.kind = 'survVent' + n;
+    gg.add(hit);
+    interactables.push(hit);
+  }
+
+  // Flat same-floor vent loops (Lower Floor: Storage <-> Supply; Upper Floor: Generator <-> Data)
+  for (const vy of [vy1, vy2]) {
+    addVentZSeg(sx - 17.6, vy, -11.45, vy, 15.85, true, 1, [-10.8, vy === vy1 ? -2.0 : 6.0, 15.2]);
+    addVentZSeg(sx + 17.6, vy, -11.45, vy, 15.85, true, -1, [-10.8, vy === vy1 ? -2.0 : -8.0, 15.2]);
+    addVentXSeg(sx - 16.95, sx + 16.95, vy, -10.8, true);
+    addVentXSeg(sx - 16.95, sx + 16.95, vy, 15.2, true);
+  }
+  // Room stubs & interactive grates
+  addVentXSeg(sx - 16.95, sx - 16.5, vy1, -2.0, false);
+  addVentXSeg(sx - 16.95, sx - 16.5, vy2, 6.0, false);
+  addVentXSeg(sx + 16.5, sx + 16.95, vy1, -2.0, false);
+  addVentXSeg(sx + 16.5, sx + 16.95, vy2, -8.0, false);
+  makeVentGrate(1, sx - 16.46, vy1, -2.0, 1);
+  makeVentGrate(2, sx - 16.46, vy2, 6.0, 1);
+  makeVentGrate(3, sx + 16.46, vy1, -2.0, -1);
+  makeVentGrate(4, sx + 16.46, vy2, -8.0, -1);
+
   survAlien = createAlienRig();
   survAlien.root.position.set(sx + 10.5, y2, -8.5);
   survAlien.root.visible = false;
@@ -17016,6 +17298,18 @@ function buildSurvivorBasement() {
 
 function resetSurvivor() {
   survStarted = false;
+  survInVent = false;
+  survVentId = 0;
+  survVentFloor = 1;
+  survEyeCur = EYE;
+  hasSurvTracker = false;
+  if (survTrackerPickup) survTrackerPickup.visible = true;
+  survTrackerOut = false;
+  survTrackerLift = 0;
+  survTrackerAlertT = 0;
+  if (survTrackerGroup) survTrackerGroup.visible = false;
+  document.body.classList.remove('tracker-out');
+  stopClip(ventMoveSnd);
   survTime = 0;
   survReadyDoorOpen = false;
   survReadyDoorLift = 0;
@@ -17061,31 +17355,35 @@ function resetSurvivor() {
   if (survLocker1Door) survLocker1Door.position.set(SURV_X - 15.26, SURV_Y + 1.1, 1.9);
   if (survLocker2Door) survLocker2Door.position.set(SURV_X + 15.26, SURV_Y2 + 1.1, -3.7);
   if (survLocker3Door) survLocker3Door.position.set(SURV_X + 15.26, SURV_Y + 1.1, 1.9);
+  const joeStarts = [[SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 7.0], [SURV_X + 10.5, 7.0]];
+  const joeIdx = Math.floor(Math.random() * joeStarts.length);
   survJoeState = 'patrol';
   survJoeSearchT = 0; survJoeSearchLooked = false;
-  survJoeWP = 0;
+  survJoeWP = (joeIdx + 1) % joeStarts.length;
   survJoeStunT = 0;
   survJoeVoiceCooldown = 0;
   survJoeStepT = 0;
   if (survJoeGroup) {
     survJoeGroup.visible = false;
-    survJoeGroup.position.set(SURV_X + 10.5, SURV_Y, -8.5);
+    survJoeGroup.position.set(joeStarts[joeIdx][0], SURV_Y, joeStarts[joeIdx][1]);
     survJoeGroup.rotation.set(0, 0, 0);
   }
   if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0xf2f6ff); survJoeLeftEye.material.emissive.setHex(0xdbe6ff); }
   if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0xf2f6ff); survJoeRightEye.material.emissive.setHex(0xdbe6ff); }
+  const alienStarts = [[SURV_X + 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, 8.0], [SURV_X + 10.5, SURV_Y2, 8.0]];
+  const alienIdx = Math.floor(Math.random() * alienStarts.length);
   survAlienState = 'patrol';
   survAlienSearchT = 0; survAlienSearchHissed = false;
   survAlienFloor = 2;
   survAlienStepT = 0;
   survAlienStunT = 0;
   survAlienFleeT = 0;
-  survAlienWP = 0;
+  survAlienWP = (alienIdx + 1) % alienStarts.length;
   survAlienHealth = 1.0;
   survPingT = 0;
   if (survAlien) {
     survAlien.root.visible = false;
-    survAlien.root.position.set(SURV_X + 10.5, SURV_Y2, -8.5);
+    survAlien.root.position.set(alienStarts[alienIdx][0], alienStarts[alienIdx][1], alienStarts[alienIdx][2]);
   }
 }
 
@@ -17148,6 +17446,15 @@ function pickupSurvFlame() {
   playWeaponPickup();
   scoreBlip();
   toast('FLAMETHROWER (100% FUEL) — CLICK / [F] TO FIRE · [1-2 / Q / SCROLL] TO SWITCH');
+}
+
+function pickupSurvTracker() {
+  if (!survivorActive || hasSurvTracker) return;
+  hasSurvTracker = true;
+  if (survTrackerPickup) survTrackerPickup.visible = false;
+  playWeaponPickup();
+  scoreBlip();
+  toast('MOTION TRACKER — PRESS [M / TAB] TO TOGGLE (ATTRACTS ENEMIES!)');
 }
 
 function pickupSurvCard(n) {
@@ -17285,6 +17592,38 @@ function interactSurvLocker(n) {
   playDoorSound();
 }
 
+function survVentRoomAnchor(n) {
+  if (n === 1) return [SURV_X - 15.5, SURV_Y, -2.0, -Math.PI / 2];
+  if (n === 2) return [SURV_X - 15.5, SURV_Y2, 6.0, -Math.PI / 2];
+  if (n === 3) return [SURV_X + 15.5, SURV_Y, -2.0, Math.PI / 2];
+  return [SURV_X + 15.5, SURV_Y2, -8.0, Math.PI / 2];
+}
+
+function interactSurvVent(n) {
+  if (!survivorActive || state !== 'play') return;
+  playVentClimb();
+  if (!survInVent) {
+    survInVent = true;
+    survVentId = n;
+    survVentFloor = (n === 2 || n === 4) ? 2 : 1;
+    survEyeCur = VENT_EYE;
+    const [rx, ry, rz] = survVentRoomAnchor(n);
+    const inX = rx < SURV_X ? SURV_X - 17.5 : SURV_X + 17.5;
+    player.pos.set(inX, ry + 0.15 + VENT_EYE, rz);
+    yaw = rx < SURV_X ? Math.PI / 2 : -Math.PI / 2;
+    toast('IN AIR VENTS — CRAWL TO OTHER ROOM');
+  } else {
+    survInVent = false;
+    survEyeCur = EYE;
+    stopClip(ventMoveSnd);
+    hydraulic();
+    playDoorSound();
+    const [rx, ry, rz, outYaw] = survVentRoomAnchor(n);
+    player.pos.set(rx, ry + EYE, rz);
+    yaw = outYaw;
+  }
+}
+
 function interactSurvElevator() {
   if (!survivorActive) return;
   if (!survGenDone) {
@@ -17310,7 +17649,11 @@ function updateSurvivor(dt) {
   const nowSec = performance.now() * 0.001;
   pulsePickupHalo(survFlamePickup, nowSec);
   pulsePickupHalo(survStunPickup, nowSec);
-  player.pos.y = survGroundY(player.pos.x, player.pos.z) + EYE;
+  pulsePickupHalo(survTrackerPickup, nowSec);
+  survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : EYE, 1 - Math.exp(-dt * 12));
+  player.pos.y = survGroundY(player.pos.x, player.pos.z) + survEyeCur;
+  const ventMoving = survInVent && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || (pointerLocked() && (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)));
+  updateVentMoveAudio(!!ventMoving);
   survReadyDoorLift += ((survReadyDoorOpen ? 1 : 0) - survReadyDoorLift) * (1 - Math.exp(-dt * 6));
   if (survReadyDoorMesh) survReadyDoorMesh.position.y = SURV_Y + 1.19 + survReadyDoorLift * 2.5;
   survElevDoorOpen += ((survGenDone ? 1 : 0) - survElevDoorOpen) * (1 - Math.exp(-dt * 4));
@@ -17354,11 +17697,12 @@ function updateSurvivor(dt) {
     survAlienStunT -= dt;
     return;
   }
-  const hidden = isPlayerHiddenInSurvLocker();
-  const pFloor = (player.pos.y - EYE >= 1.8) ? 2 : 1;
+  const hidden = isPlayerHiddenInSurvLocker() || isPlayerHiddenInSurvVent();
+  const pFootY = player.pos.y - survEyeCur;
+  const pFloor = (pFootY >= 1.8) ? 2 : 1;
   const running = !!(keys.ShiftLeft || keys.ShiftRight);
   const distToPlayer = Math.hypot(player.pos.x - survAlien.root.position.x, player.pos.z - survAlien.root.position.z);
-  const sameFloor = Math.abs(player.pos.y - EYE - survAlien.root.position.y) < 1.8;
+  const sameFloor = Math.abs(pFootY - survAlien.root.position.y) < 1.8;
 
   if (survAlienState === 'fleeing') {
     survAlienFleeT -= dt;
@@ -17386,10 +17730,15 @@ function updateSurvivor(dt) {
     survAlienState = 'search';
     survAlienSearchT = 6.0;
     survAlienSearchHissed = false;
-    const dxL = player.pos.x - SURV_X;
-    if (pFloor === 2) { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
-    else if (dxL < 0) { survAlienSearchX = SURV_X - 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
-    else { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+    if (isPlayerHiddenInSurvVent()) {
+      const [vx, vy, vz] = survVentRoomAnchor(survVentId || 1);
+      survAlienSearchX = vx; survAlienSearchY = vy; survAlienSearchZ = vz;
+    } else {
+      const dxL = player.pos.x - SURV_X;
+      if (pFloor === 2) { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
+      else if (dxL < 0) { survAlienSearchX = SURV_X - 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+      else { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+    }
   }
 
   const aPos = survAlien.root.position;
@@ -17410,7 +17759,7 @@ function updateSurvivor(dt) {
         survAlienSearchHissed = true;
         playAlienHiss();
         noiseBurst(0.18, 0.22, 130);
-        toast('XENOMORPH IS PROWLING OUTSIDE THE LOCKER...');
+        toast(isPlayerHiddenInSurvVent() ? 'XENOMORPH IS PROWLING OUTSIDE THE VENT...' : 'XENOMORPH IS PROWLING OUTSIDE THE LOCKER...');
       }
     }
     if (survAlienSearchT <= 0) {
@@ -17690,8 +18039,8 @@ function updateWorkingJoe(dt) {
     return;
   }
   survJoeGroup.rotation.x = 0;
-  const hidden = isPlayerHiddenInSurvLocker();
-  const sameFloor = Math.abs(player.pos.y - EYE - survJoeGroup.position.y) < 1.8;
+  const hidden = isPlayerHiddenInSurvLocker() || isPlayerHiddenInSurvVent();
+  const sameFloor = Math.abs((player.pos.y - survEyeCur) - survJoeGroup.position.y) < 1.8;
   const distP = Math.hypot(player.pos.x - survJoeGroup.position.x, player.pos.z - survJoeGroup.position.z);
   const running = !!(keys.ShiftLeft || keys.ShiftRight);
   const detectR = hidden ? 0 : (running ? 11.0 : 8.2);
@@ -17707,8 +18056,13 @@ function updateWorkingJoe(dt) {
     survJoeState = 'search';
     survJoeSearchT = 5.5;
     survJoeSearchLooked = false;
-    survJoeSearchX = (player.pos.x - SURV_X) < 0 ? SURV_X - 14.2 : SURV_X + 14.2;
-    survJoeSearchZ = 1.9;
+    if (isPlayerHiddenInSurvVent()) {
+      const [vx, , vz] = survVentRoomAnchor(survVentId || 1);
+      survJoeSearchX = vx; survJoeSearchZ = vz;
+    } else {
+      survJoeSearchX = (player.pos.x - SURV_X) < 0 ? SURV_X - 14.2 : SURV_X + 14.2;
+      survJoeSearchZ = 1.9;
+    }
   } else if (survJoeState !== 'search' && (hidden || !sameFloor || distP > 13.0)) {
     survJoeState = 'patrol';
   }
@@ -17805,21 +18159,44 @@ function updateJoeDeath(dt) {
   }
 }
 
+function toggleSurvTracker() {
+  if (!survivorActive || state !== 'play' || tunerOpen) return;
+  if (!hasSurvTracker) { deny(); toast('PICK UP MOTION TRACKER IN READY ROOM FIRST'); return; }
+  survTrackerOut = !survTrackerOut;
+  document.body.classList.toggle('tracker-out', survTrackerOut);
+  blip(survTrackerOut ? 720 : 420, 0.05, 'sine', 0.06);
+  if (survTrackerOut) survPingT = 0.08;
+}
+
 function updateMotionTracker(dt) {
+  if (survTrackerAlertT > 0) survTrackerAlertT = Math.max(0, survTrackerAlertT - dt);
+  const active = survivorActive && state === 'play' && survTrackerOut;
+  survTrackerLift += ((active ? 1 : 0) - survTrackerLift) * (1 - Math.exp(-dt * 12));
+  if (survTrackerGroup) {
+    survTrackerGroup.visible = survivorActive && state === 'play' && survTrackerLift > 0.02;
+    if (survTrackerGroup.visible) {
+      survTrackerGroup.position.set(-0.20, -0.45 + survTrackerLift * 0.31, -0.36);
+      survTrackerGroup.rotation.set(-0.18 + (1 - survTrackerLift) * 0.45, 0.28, 0.04);
+    }
+  }
   const c = document.getElementById('motion-tracker');
-  if (!c || !survivorActive || state !== 'play') return;
+  if (!c || !active) return;
   const g = c.getContext('2d');
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
-  g.clearRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(57, 255, 136, 0.35)';
+  g.fillStyle = '#031209';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(57, 255, 136, 0.42)';
   g.lineWidth = 1.5;
   for (const r of [24, 48, 70]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
   g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 52, cy - 52); g.moveTo(cx, cy); g.lineTo(cx + 52, cy - 52); g.stroke();
+  if (survTrackerTex) survTrackerTex.needsUpdate = true;
 
   const aRig = survAlien;
   const jGrp = survJoeGroup;
-  const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(player.pos.y - EYE - aRig.root.position.y) < 1.8;
-  const hasJoe = survStarted && jGrp && jGrp.visible && survJoeState !== 'stunned' && Math.abs(player.pos.y - EYE - jGrp.position.y) < 1.8;
+  const pFootY = player.pos.y - survEyeCur;
+  const floorTol = 1.8;
+  const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(pFootY - aRig.root.position.y) < floorTol;
+  const hasJoe = survStarted && jGrp && jGrp.visible && survJoeState !== 'stunned' && Math.abs(pFootY - jGrp.position.y) < floorTol;
   if (!hasAlien && !hasJoe) {
     g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
     g.fillText('--.-m', cx, h - 12);
@@ -17828,25 +18205,27 @@ function updateMotionTracker(dt) {
   const maxR = 24.0;
   const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.012);
   let nearestDist = 999;
+  let alienDist = 999;
+  let joeDist = 999;
   if (hasAlien) {
     const dx = aRig.root.position.x - player.pos.x;
     const dz = aRig.root.position.z - player.pos.z;
-    const dist = Math.hypot(dx, dz);
-    nearestDist = Math.min(nearestDist, dist);
+    alienDist = Math.hypot(dx, dz);
+    nearestDist = Math.min(nearestDist, alienDist);
     const relAngle = Math.atan2(dx, -dz) + yaw;
-    const pr = Math.min(68, (dist / maxR) * 68);
+    const pr = Math.min(68, (alienDist / maxR) * 68);
     const bx = cx + Math.sin(relAngle) * pr;
     const by = cy - Math.cos(relAngle) * pr;
-    g.fillStyle = dist < 8 ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(125, 255, 168, ' + pulse + ')';
+    g.fillStyle = alienDist < 8 ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(125, 255, 168, ' + pulse + ')';
     g.beginPath(); g.arc(bx, by, 5.5, 0, Math.PI * 2); g.fill();
   }
   if (hasJoe) {
     const jdx = jGrp.position.x - player.pos.x;
     const jdz = jGrp.position.z - player.pos.z;
-    const jdist = Math.hypot(jdx, jdz);
-    nearestDist = Math.min(nearestDist, jdist);
+    joeDist = Math.hypot(jdx, jdz);
+    nearestDist = Math.min(nearestDist, joeDist);
     const relAngle = Math.atan2(jdx, -jdz) + yaw;
-    const pr = Math.min(68, (jdist / maxR) * 68);
+    const pr = Math.min(68, (joeDist / maxR) * 68);
     const jx = cx + Math.sin(relAngle) * pr;
     const jy = cy - Math.cos(relAngle) * pr;
     g.fillStyle = survJoeState === 'chase' ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(255, 174, 66, ' + pulse + ')';
@@ -17862,13 +18241,45 @@ function updateMotionTracker(dt) {
     const isRed = nearestDist < 8;
     survPingT = isRed ? clamp(nearestDist / 24, 0.14, 0.36) : clamp(nearestDist / 14, 0.45, 1.35);
     playMotionBlip(isRed);
+    if (!isPlayerHiddenInSurvVent()) {
+      const inLocker = isPlayerHiddenInSurvLocker();
+      const dxL = player.pos.x - SURV_X;
+      const pFloor = pFootY >= 1.8 ? 2 : 1;
+      if (hasAlien && survAlienState === 'patrol' && survAlienStunT <= 0 && Math.abs(pFootY - aRig.root.position.y) < 1.8 && alienDist < 12.0) {
+        survAlienState = 'search';
+        survAlienSearchT = 5.5;
+        survAlienSearchHissed = false;
+        if (inLocker) {
+          if (pFloor === 2) { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
+          else if (dxL < 0) { survAlienSearchX = SURV_X - 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+          else { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+        } else {
+          survAlienSearchX = player.pos.x; survAlienSearchY = pFloor === 2 ? SURV_Y2 : SURV_Y; survAlienSearchZ = player.pos.z;
+        }
+        if (survTrackerAlertT <= 0) { survTrackerAlertT = 5.0; toast('XENOMORPH HEARD YOUR MOTION TRACKER!'); }
+      }
+      if (hasJoe && survJoeState === 'patrol' && Math.abs(pFootY - jGrp.position.y) < 1.8 && joeDist < 10.5) {
+        survJoeState = 'search';
+        survJoeSearchT = 5.0;
+        survJoeSearchLooked = false;
+        if (inLocker) { survJoeSearchX = dxL < 0 ? SURV_X - 14.2 : SURV_X + 14.2; survJoeSearchZ = 1.9; }
+        else { survJoeSearchX = player.pos.x; survJoeSearchZ = player.pos.z; }
+        if (survTrackerAlertT <= 0) { survTrackerAlertT = 5.0; toast('WORKING JOE HEARD YOUR MOTION TRACKER!'); }
+      }
+    }
   }
 }
 
 function finishSurvivorWin() {
   if (state === 'won') return;
   state = 'won';
+  survInVent = false;
+  survTrackerOut = false;
+  survTrackerLift = 0;
+  if (survTrackerGroup) survTrackerGroup.visible = false;
+  document.body.classList.remove('tracker-out');
   closeSecurityTuner();
+  stopClip(ventMoveSnd);
   stopClip(fireBurningSnd);
   stopClip(giantFootstepsSnd);
   if (document.exitPointerLock) document.exitPointerLock();
@@ -17891,7 +18302,13 @@ function finishSurvivorWin() {
 function finishSurvivorDeath() {
   if (state === 'dead') return;
   state = 'dead';
+  survInVent = false;
+  survTrackerOut = false;
+  survTrackerLift = 0;
+  if (survTrackerGroup) survTrackerGroup.visible = false;
+  document.body.classList.remove('tracker-out');
   closeSecurityTuner();
+  stopClip(ventMoveSnd);
   stopClip(fireBurningSnd);
   stopClip(giantFootstepsSnd);
   screech();
@@ -18264,6 +18681,11 @@ window.addEventListener('keydown', (e) => {
       if (w === 'stun') useStunBaton();
       else if (w === 'harpoon') fireHarpoon();
     }
+  }
+  if ((e.code === 'KeyM' || e.code === 'Tab') && survivorActive && state === 'play' && !tunerOpen) {
+    e.preventDefault();
+    toggleSurvTracker();
+    return;
   }
   if (e.code === 'KeyG' && survivorActive && hasStunBaton) { activeWeapon = 'stun'; useStunBaton(); }
   if (cryoLogOpen && (e.code === 'KeyE' || e.code === 'Escape' || e.code === 'Space')) {
