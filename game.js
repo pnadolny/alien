@@ -389,6 +389,7 @@ let survJoeRightArm = null;
 let survJoeLeftLeg = null;
 let survJoeRightLeg = null;
 let survJoeState = 'patrol';
+let survJoeSearchT = 0, survJoeSearchX = 0, survJoeSearchZ = 0, survJoeSearchLooked = false;
 let survJoeWP = 0;
 let survJoeStunT = 0;
 let survJoeVoiceCooldown = 0;
@@ -400,6 +401,7 @@ let survJoeScreamPlayed = false;
 const workingJoeClips = [];
 let survAlien = null;
 let survAlienState = 'patrol';
+let survAlienSearchT = 0, survAlienSearchX = 0, survAlienSearchY = 0, survAlienSearchZ = 0, survAlienSearchHissed = false;
 let survAlienFloor = 1;
 let survAlienStepT = 0;
 let survAlienStunT = 0;
@@ -408,7 +410,7 @@ let survAlienWP = 0;
 let survAlienHealth = 1.0;
 let survPingT = 0;
 const survLights = [];
-let joeBurnEmitT = 0;
+let joeBurnEmitT = 0, joeBurnSndT = 0;
 let hasUpperExitKey = false;
 let opKeysGroup = null;
 let messDoorOpen = false;
@@ -8623,6 +8625,7 @@ function tryInteract() {
     } else if (l1InfirmaryStage === 'scanned' || l1InfirmaryStage === 'pulled') {
       l1InfirmaryStage = 'detaching';
       l1InfirmaryT = 0;
+      playFacehuggerScreech();
       blip(620, 0.08, 'triangle', 0.05);
       toast('STABILIZING O2 — MONITORING UNTIL IT RELEASES...');
     }
@@ -8642,6 +8645,7 @@ function tryInteract() {
       if (l1AcidSpot) l1AcidSpot.visible = true;
       if (l1AcidLight) l1AcidLight.intensity = 1.6;
       for (const d of l1AcidDrops) d.mesh.visible = true;
+      playFacehuggerScreech2();
       noiseBurst(0.55, 0.35, 2200);
       blip(240, 0.16, 'sawtooth', 0.1);
       toast('TAIL TIGHTENED & ACID BURNED FLOOR! STABILIZE O2 AT SCANNER!');
@@ -9621,7 +9625,9 @@ function triggerSelfDestructBlast() {
   state = 'dead';
   stopClip(lockerBreathingSnd);
   stopClip(fireBurningSnd);
+  stopClip(klaxonAlarmSnd);
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  playMassiveExplosion();
   noiseBurst(1.2, 0.55, 160);
   blip(55, 0.7, 'sawtooth', 0.25);
   document.getElementById('redflash').style.opacity = '0.85';
@@ -9662,6 +9668,15 @@ function restartLevel() {
   stopClip(xenoBackstageSnd);
   stopClip(facehuggerThrillSnd);
   stopClip(fireBurningSnd);
+  stopClip(klaxonAlarmSnd);
+  stopClip(massiveExplosionSnd);
+  stopClip(alienHissSnd);
+  stopClip(distantScreechesSnd);
+  stopClip(closeGrowlSnd);
+  stopClip(survGenPowerSnd);
+  stopClip(flameFireupSnd);
+  stopClip(facehuggerScreech2Snd);
+  stopClip(facehuggerScreechSnd);
   stopClip(lockerBreathingSnd);
   stopClip(ashCanYouHearMeSnd);
   facehuggerPlayCount = 0;
@@ -10192,6 +10207,7 @@ function updateCargoBay(dt) {
       if (bayBenchArcLight) bayBenchArcLight.intensity = 0;
       for (const sp of bayBenchSparks) sp.mesh.visible = false;
       hydraulic();
+      playWeaponPickup();
       scoreBlip();
       toast('FLAMETHROWER BUILT! [F / R-CLICK]');
     }
@@ -10522,6 +10538,7 @@ function resetLevel3Train() {
   l4EvaLift = 0;
   l4CanistersPulled = 0;
   l4SelfDestructArmed = false;
+  stopClip(klaxonAlarmSnd);
   l4SelfDestructTimer = 60.0;
   l4SelfDestructBeep = 0;
   l4SelfDestructWarnMask = 0;
@@ -10752,6 +10769,7 @@ function interactL4SelfDestruct() {
   l4SelfDestructBeep = 0;
   l4SelfDestructWarnMask = 0;
   playMotherDestruct(60);
+  startKlaxonAlarm();
   playTrainIronLever();
   hydraulic();
   playDoorSound();
@@ -10815,6 +10833,7 @@ function pickupFlamethrower() {
   activeWeapon = 'flame';
   if (l4FlamethrowerPickup) l4FlamethrowerPickup.visible = false;
   if (l4FtLight) l4FtLight.visible = false;
+  playWeaponPickup();
   scoreBlip();
   toast('FLAMETHROWER EQUIPPED — CLICK / [F] TO FIRE');
 }
@@ -10827,6 +10846,7 @@ function pickupHarpoon() {
   harpoonReloadT = 0;
   if (l5HarpoonPickup) l5HarpoonPickup.visible = false;
   if (l5HpLight) l5HpLight.visible = false;
+  playWeaponPickup();
   scoreBlip();
   toast('ASSO-400 HARPOON GUN — CLICK / [F] TO FIRE');
 }
@@ -11015,6 +11035,8 @@ function updateFlamethrower(dt) {
   if (flamethrowerGroup) flamethrowerGroup.visible = canUse;
   const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown || (leftMouseDown && !pickTarget())) && flameFuel > 0;
   if (firing) {
+    if (!flameWasFiring) playFlameFireup();
+    flameWasFiring = true;
     flameFuel = Math.max(0, flameFuel - 6.5 * dt);
     if (flameLight) flameLight.intensity = 3.2 + Math.random() * 2.2;
     startFireBurning();
@@ -11116,6 +11138,7 @@ function updateFlamethrower(dt) {
       }
     }
   } else {
+    flameWasFiring = false;
     if (flameLight) flameLight.intensity = 0;
     if (!level5Active || l5Step !== 'launching') stopClip(fireBurningSnd);
   }
@@ -11451,6 +11474,7 @@ function updateLevel5(dt) {
       const bt = l5BoomT - 2.0;
       if (nostromoBoomGroup && !nostromoBoomGroup.visible) {
         nostromoBoomGroup.visible = true;
+        playMassiveExplosion();
         noiseBurst(2.2, 0.72, 130);
         blip(36, 1.8, 'sine', 0.35);
         toast('USCSS NOSTROMO DETONATING!');
@@ -11861,11 +11885,7 @@ function updateLevel3(dt) {
         for (const lt of l4Lights) lt.color.setHex(pulse ? 0xff3828 : 0xffe6c4);
         if (state === 'play' && (!level5Active || l5Step === 'bay') && !params.has('selftest') && !shot) {
           l4SelfDestructTimer = Math.max(0, l4SelfDestructTimer - dt);
-          l4SelfDestructBeep -= dt;
-          if (l4SelfDestructBeep <= 0) {
-            l4SelfDestructBeep = l4SelfDestructTimer <= 10 ? 0.5 : 1.0;
-            blip(l4SelfDestructTimer <= 10 ? 980 : 720, 0.08, 'square', 0.05);
-          }
+          startKlaxonAlarm();
           if (l4SelfDestructTimer <= 30 && !(l4SelfDestructWarnMask & 1)) {
             l4SelfDestructWarnMask |= 1;
             playMotherDestruct(30);
@@ -13725,6 +13745,7 @@ function finishWin() {
   stopClip(trainRumbleSnd);
   stopClip(alienSnd);
   stopClip(fireBurningSnd);
+  stopClip(klaxonAlarmSnd);
   stopClip(lockerBreathingSnd);
   if (document.exitPointerLock) document.exitPointerLock();
   document.body.classList.remove('playing');
@@ -13808,6 +13829,48 @@ function noiseBurst(dur, gain, freq) {
   g.gain.value = gain;
   src.connect(filter); filter.connect(g); g.connect(master);
   src.start();
+}
+
+function playFireCrackle(dist = 4) {
+  if (shot || params.has('selftest')) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const att = Math.max(0.08, Math.min(1, 1 - (dist - 1.5) / 14));
+  const now = ctx.currentTime;
+  // Crisp burning hiss
+  const hissN = Math.floor(ctx.sampleRate * 0.22);
+  const hissBuf = ctx.createBuffer(1, hissN, ctx.sampleRate);
+  const hd = hissBuf.getChannelData(0);
+  for (let i = 0; i < hissN; i++) hd[i] = (Math.random() * 2 - 1) * Math.sin((i / hissN) * Math.PI);
+  const hSrc = ctx.createBufferSource();
+  hSrc.buffer = hissBuf;
+  const hFilt = ctx.createBiquadFilter();
+  hFilt.type = 'bandpass';
+  hFilt.frequency.value = 1400 + Math.random() * 400;
+  hFilt.Q.value = 0.8;
+  const hGain = ctx.createGain();
+  hGain.gain.value = 0.14 * att;
+  hSrc.connect(hFilt); hFilt.connect(hGain); hGain.connect(master);
+  hSrc.start(now);
+  // Sharp, crisp fire crackle pops
+  const pops = 2 + (Math.random() < 0.55 ? 1 : 0);
+  for (let p = 0; p < pops; p++) {
+    const dur = 0.018 + Math.random() * 0.022;
+    const pn = Math.floor(ctx.sampleRate * dur);
+    const pBuf = ctx.createBuffer(1, pn, ctx.sampleRate);
+    const pd = pBuf.getChannelData(0);
+    for (let i = 0; i < pn; i++) pd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / pn, 2.2);
+    const pSrc = ctx.createBufferSource();
+    pSrc.buffer = pBuf;
+    const pFilt = ctx.createBiquadFilter();
+    pFilt.type = 'bandpass';
+    pFilt.frequency.value = 2800 + Math.random() * 2400;
+    pFilt.Q.value = 2.1;
+    const pGain = ctx.createGain();
+    pGain.gain.value = (0.22 + Math.random() * 0.14) * att;
+    pSrc.connect(pFilt); pFilt.connect(pGain); pGain.connect(master);
+    pSrc.start(now + p * (0.04 + Math.random() * 0.045));
+  }
 }
 
 function hydraulic() { noiseBurst(0.28, 0.18, 420); blip(140, 0.22, 'square', 0.04); }
@@ -13985,42 +14048,11 @@ function screech() {
 
 function playAlienHiss() {
   if (shot || params.has('selftest')) return;
-  const ctx = audioCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const dur = 0.82;
-  const len = Math.floor(ctx.sampleRate * dur);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  const hp = ctx.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.setValueAtTime(1600, now);
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.setValueAtTime(3400, now);
-  bp.frequency.exponentialRampToValueAtTime(2100, now + dur);
-  bp.Q.value = 2.4;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.001, now);
-  g.gain.linearRampToValueAtTime(0.28, now + 0.06);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(master);
-  src.start(now);
-  src.stop(now + dur + 0.02);
-  // Subtle guttural rasp underneath the hiss
-  const rasp = ctx.createOscillator();
-  const rg = ctx.createGain();
-  rasp.type = 'sawtooth';
-  rasp.frequency.setValueAtTime(145, now);
-  rasp.frequency.exponentialRampToValueAtTime(75, now + 0.55);
-  rg.gain.setValueAtTime(0.055, now);
-  rg.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-  rasp.connect(rg); rg.connect(master);
-  rasp.start(now);
-  rasp.stop(now + 0.6);
+  if (!alienHissSnd) alienHissSnd = new Audio('assets/audio/xeno%20hiss-growl.mp3');
+  alienHissSnd.volume = 0.85;
+  try { alienHissSnd.currentTime = 0; } catch (e) {}
+  const playing = alienHissSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
 }
 
 function aimFlash() {
@@ -14248,6 +14280,20 @@ let trainIronLeverSnd = null;
 let sharpButtonSnd = null;
 let ashCanYouHearMeSnd = null;
 let fireBurningSnd = null;
+let klaxonAlarmSnd = null;
+let motionBlipSnd = null;
+let massiveExplosionSnd = null;
+let alienHissSnd = null;
+let distantScreechesSnd = null;
+let distantScreechIn = 10;
+let closeGrowlSnd = null;
+let closeGrowlIn = 4;
+let survGenPowerSnd = null;
+let flameFireupSnd = null;
+let weaponPickupSnd = null;
+let facehuggerScreech2Snd = null;
+let facehuggerScreechSnd = null;
+let flameWasFiring = false;
 let lockerBreathingSnd = null;
 let xenoBackstageSnd = null;
 let xenoBackstageIn = 3.5 + Math.random() * 5;
@@ -14361,7 +14407,7 @@ function playElevatorMusic() {
 function playWakeAmbience() {
   if (shot || params.has('selftest')) return;
   if (!wakeAmbienceSnd) {
-    wakeAmbienceSnd = new Audio('assets/audio/deep-space-ambience-sound.mp3');
+    wakeAmbienceSnd = new Audio('assets/audio/calm-mystery%20intro-menu.mp3');
     wakeAmbienceSnd.loop = true;
   }
   wakeAmbienceSnd._primeGen = (wakeAmbienceSnd._primeGen || 0) + 1;
@@ -14393,6 +14439,7 @@ function playMotherDestruct(sec) {
   } catch (e) {}
 }
 
+
 function startFireBurning() {
   if (shot || params.has('selftest')) return;
   if (!fireBurningSnd) {
@@ -14403,6 +14450,83 @@ function startFireBurning() {
   if (!fireBurningSnd.paused) return;
   fireBurningSnd.currentTime = 0;
   const playing = fireBurningSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startKlaxonAlarm() {
+  if (shot || params.has('selftest')) return;
+  if (!klaxonAlarmSnd) {
+    klaxonAlarmSnd = new Audio('assets/audio/2%20alarms,%20very%20long.mp3');
+    klaxonAlarmSnd.loop = true;
+  }
+  klaxonAlarmSnd.volume = 0.72;
+  if (!klaxonAlarmSnd.paused) return;
+  klaxonAlarmSnd.currentTime = 0;
+  const playing = klaxonAlarmSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playMotionBlip(isRed) {
+  if (shot || params.has('selftest')) return;
+  if (!motionBlipSnd) motionBlipSnd = new Audio('assets/audio/motion%20tracker%20blip.mp3');
+  motionBlipSnd.volume = isRed ? 0.85 : 0.55;
+  motionBlipSnd.playbackRate = isRed ? 1.18 : 1.0;
+  try { motionBlipSnd.currentTime = 0; } catch (e) {}
+  const playing = motionBlipSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playMassiveExplosion() {
+  if (shot || params.has('selftest')) return;
+  if (!massiveExplosionSnd) massiveExplosionSnd = new Audio('assets/audio/massive%20explosion,%20distant-outside.mp3');
+  massiveExplosionSnd.volume = 0.95;
+  try { massiveExplosionSnd.currentTime = 0; } catch (e) {}
+  const playing = massiveExplosionSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playGenPowerUp() {
+  if (shot || params.has('selftest')) return;
+  if (!survGenPowerSnd) survGenPowerSnd = new Audio('assets/audio/loud%20generator%20powering%20up.mp3');
+  survGenPowerSnd.volume = 0.88;
+  try { survGenPowerSnd.currentTime = 0; } catch (e) {}
+  const playing = survGenPowerSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playFlameFireup() {
+  if (shot || params.has('selftest')) return;
+  if (!flameFireupSnd) flameFireupSnd = new Audio('assets/audio/flamethrower-start.mp3');
+  flameFireupSnd.volume = 0.9;
+  try { flameFireupSnd.currentTime = 0; } catch (e) {}
+  const playing = flameFireupSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playWeaponPickup() {
+  if (shot || params.has('selftest')) return;
+  if (!weaponPickupSnd) weaponPickupSnd = new Audio('assets/audio/weapon-pickup.mp3');
+  weaponPickupSnd.volume = 0.9;
+  try { weaponPickupSnd.currentTime = 0; } catch (e) {}
+  const playing = weaponPickupSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playFacehuggerScreech2() {
+  if (shot || params.has('selftest')) return;
+  if (!facehuggerScreech2Snd) facehuggerScreech2Snd = new Audio('assets/audio/facehugger%20screech%202.mp3');
+  facehuggerScreech2Snd.volume = 0.92;
+  try { facehuggerScreech2Snd.currentTime = 0; } catch (e) {}
+  const playing = facehuggerScreech2Snd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playFacehuggerScreech() {
+  if (shot || params.has('selftest')) return;
+  if (!facehuggerScreechSnd) facehuggerScreechSnd = new Audio('assets/audio/facehugger%20screech.mp3');
+  facehuggerScreechSnd.volume = 0.90;
+  try { facehuggerScreechSnd.currentTime = 0; } catch (e) {}
+  const playing = facehuggerScreechSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
 }
 
@@ -14473,7 +14597,7 @@ function playWailGirl() {
 
 function playDoorSound() {
   if (!doorSnd) {
-    doorSnd = new Audio('assets/audio/door.mp3');
+    doorSnd = new Audio('assets/audio/loud%20door%20opening%202.mp3');
     doorSnd.volume = 0.9;
   }
   doorSnd.currentTime = 0;
@@ -14502,11 +14626,63 @@ function playXenoBackstage() {
   if (playing && playing.catch) playing.catch(() => {});
 }
 
-function maybePlayXenoBackstage(dt) {
+function playDistantScreech(vol = 0.55) {
   if (shot || params.has('selftest')) return;
-  if (state !== 'play' || bayActive || upperActive || level3Active) return;
+  if (!distantScreechesSnd) distantScreechesSnd = new Audio('assets/audio/distant%20creatures%20screeching%202.mp3');
+  const busy = !distantScreechesSnd.paused && distantScreechesSnd.currentTime > 0 && !distantScreechesSnd.ended;
+  if (busy) return;
+  distantScreechesSnd.volume = vol;
+  try { distantScreechesSnd.currentTime = 0; } catch (e) {}
+  const playing = distantScreechesSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playCloseXenoGrowl(vol = 0.85) {
+  if (shot || params.has('selftest')) return;
+  if (!closeGrowlSnd) closeGrowlSnd = new Audio('assets/audio/close%20xeno%20hiss-growl.mp3');
+  const busy = !closeGrowlSnd.paused && closeGrowlSnd.currentTime > 0 && !closeGrowlSnd.ended;
+  if (busy) return;
+  closeGrowlSnd.volume = vol;
+  try { closeGrowlSnd.currentTime = 0; } catch (e) {}
+  const playing = closeGrowlSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function maybePlayXenoBackstage(dt) {
+  if (shot || params.has('selftest') || state !== 'play') return;
+  // Upper Deck, Level 4 Reactor, and Survival Mode: distant screeches when far, close growl when near
+  if (upperActive || level4Active || survivorActive) {
+    let alienPos = null;
+    if (survivorActive && survStarted && survAlien && survAlien.root.visible) alienPos = survAlien.root.position;
+    else if (level4Active && !level5Active && l4Alien && l4Alien.root.visible) alienPos = l4Alien.root.position;
+    else if (upperActive && !level3Active && upperAlienFree && freeAlien && freeAlien.rig && freeAlien.rig.root.visible) alienPos = freeAlien.rig.root.position;
+    if (alienPos) {
+      const d = Math.hypot(alienPos.x - player.pos.x, alienPos.z - player.pos.z);
+      const diffFloor = Math.abs((player.pos.y - EYE) - alienPos.y) >= 1.8;
+      if (d >= 12 || diffFloor) {
+        distantScreechIn -= dt;
+        if (distantScreechIn <= 0) {
+          playDistantScreech(diffFloor ? 0.45 : clamp(0.68 - (d - 12) * 0.015, 0.35, 0.65));
+          distantScreechIn = 12 + Math.random() * 12;
+        }
+      } else {
+        closeGrowlIn -= dt;
+        if (closeGrowlIn <= 0) {
+          playCloseXenoGrowl(clamp(0.95 - d * 0.035, 0.52, 0.95));
+          closeGrowlIn = 4.5 + Math.random() * 4.0;
+        }
+      }
+    }
+    return;
+  }
+  if (bayActive || level3Active) return;
   xenoBackstageIn -= dt;
   if (xenoBackstageIn > 0) return;
+  if (Math.random() < 0.5) {
+    playDistantScreech(0.55);
+    xenoBackstageIn = 9 + Math.random() * 12;
+    return;
+  }
   if (!xenoBackstageSnd) {
     xenoBackstageSnd = new Audio('assets/audio/xeno-moving-backstage-01.mp3');
     xenoBackstageSnd.volume = 0.9;
@@ -14522,15 +14698,7 @@ function maybePlayXenoBackstage(dt) {
   xenoBackstageIn = 8 + Math.random() * 12;
 }
 
-function startAlertLoop() {
-  if (!alertLoop) {
-    alertLoop = new Audio('assets/audio/fnx_sound-alien-alert-noise-287332.mp3');
-    alertLoop.loop = true;
-    alertLoop.volume = 0.55;
-  }
-  const playing = alertLoop.play();
-  if (playing && playing.catch) playing.catch(() => {});
-}
+function startAlertLoop() {}
 
 function stopClip(clip) {
   if (!clip) return;
@@ -15193,7 +15361,7 @@ function startGame(opts) {
       elevatorSnd.loop = true;
     }
     if (!wakeAmbienceSnd) {
-      wakeAmbienceSnd = new Audio('assets/audio/deep-space-ambience-sound.mp3');
+      wakeAmbienceSnd = new Audio('assets/audio/calm-mystery%20intro-menu.mp3');
       wakeAmbienceSnd.loop = true;
     }
     if (!distantTrainHornSnd) distantTrainHornSnd = new Audio('assets/audio/distant-night-train-horn.mp3');
@@ -16587,7 +16755,7 @@ function buildSurvivorBasement() {
   survJoeGroup.position.set(sx + 10.5, y1, -8.5);
   survJoeGroup.visible = false;
   addObj(survJoeGroup);
-  const joeSkinMat = new THREE.MeshStandardMaterial({ color: 0xd8d5ce, roughness: 0.48, metalness: 0.05 });
+  const joeSkinMat = new THREE.MeshStandardMaterial({ color: 0x767c82, roughness: 0.36, metalness: 0.22 });
   const joeBrownMat = new THREE.MeshStandardMaterial({ color: 0x3e2a1d, roughness: 0.76 });
   const joePantsMat = new THREE.MeshStandardMaterial({ color: 0x352419, roughness: 0.80 });
   const joeOrangeMat = new THREE.MeshStandardMaterial({ color: 0xd95a1e, roughness: 0.48 });
@@ -16816,6 +16984,7 @@ function buildSurvivorBasement() {
   addObj(genHit);
   interactables.push(genHit);
 
+
   // Central Elevator Exit (y2, dx in [-1.4, 1.4], z in [9.59, 12.6])
   box(2.8, 0.2, 3.01, sx, y2 - 0.1, 11.095, flMat, false);
   box(2.8, 0.16, 3.01, sx, y2 + h + 0.08, 11.095, clMat, false);
@@ -16893,6 +17062,7 @@ function resetSurvivor() {
   if (survLocker2Door) survLocker2Door.position.set(SURV_X + 15.26, SURV_Y2 + 1.1, -3.7);
   if (survLocker3Door) survLocker3Door.position.set(SURV_X + 15.26, SURV_Y + 1.1, 1.9);
   survJoeState = 'patrol';
+  survJoeSearchT = 0; survJoeSearchLooked = false;
   survJoeWP = 0;
   survJoeStunT = 0;
   survJoeVoiceCooldown = 0;
@@ -16905,6 +17075,7 @@ function resetSurvivor() {
   if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0xf2f6ff); survJoeLeftEye.material.emissive.setHex(0xdbe6ff); }
   if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0xf2f6ff); survJoeRightEye.material.emissive.setHex(0xdbe6ff); }
   survAlienState = 'patrol';
+  survAlienSearchT = 0; survAlienSearchHissed = false;
   survAlienFloor = 2;
   survAlienStepT = 0;
   survAlienStunT = 0;
@@ -16962,6 +17133,7 @@ function pickupSurvStun() {
   stunCharges = 4;
   survTookPrep = true;
   if (survStunPickup) survStunPickup.visible = false;
+  playWeaponPickup();
   scoreBlip();
   toast('STUN BATON (4 CHARGES) — CLICK / [G] TO SHOCK · [1-2 / Q / SCROLL] TO SWITCH');
 }
@@ -16973,6 +17145,7 @@ function pickupSurvFlame() {
   flameFuel = 100;
   survTookPrep = true;
   if (survFlamePickup) survFlamePickup.visible = false;
+  playWeaponPickup();
   scoreBlip();
   toast('FLAMETHROWER (100% FUEL) — CLICK / [F] TO FIRE · [1-2 / Q / SCROLL] TO SWITCH');
 }
@@ -17093,6 +17266,7 @@ function interactSurvGenerator() {
     if (survGenLever) survGenLever.rotation.z = 0.55;
     if (survGenLight) survGenLight.color.setHex(0x39ff88);
     if (survElevLight) survElevLight.color.setHex(0x39ff88);
+    playGenPowerUp();
     scoreBlip();
     hydraulic();
     toast('POWER RESTORED — GET TO THE CENTRAL ELEVATOR!');
@@ -17173,6 +17347,7 @@ function updateSurvivor(dt) {
     updateWorkingJoe(dt);
     if (state !== 'play') return;
   }
+
   if (!survStarted || !survAlien || !survAlien.root.visible) return;
 
   if (survAlienStunT > 0) {
@@ -17201,20 +17376,49 @@ function updateSurvivor(dt) {
   }
 
   const detectDist = hidden ? 0 : (running ? 11.5 : 6.2);
-  if (!hidden && sameFloor && distToPlayer < detectDist && survAlienState !== 'chase') {
+  if (!hidden && ((sameFloor && distToPlayer < detectDist) || survAlienState === 'search') && survAlienState !== 'chase') {
     survAlienState = 'chase';
     screech();
     playAlienHiss();
     if (!shot && !params.has('selftest')) playAlienMix(true);
   }
-  if (hidden && survAlienState === 'chase') survAlienState = 'patrol';
+  if (hidden && survAlienState === 'chase') {
+    survAlienState = 'search';
+    survAlienSearchT = 6.0;
+    survAlienSearchHissed = false;
+    const dxL = player.pos.x - SURV_X;
+    if (pFloor === 2) { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
+    else if (dxL < 0) { survAlienSearchX = SURV_X - 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+    else { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+  }
 
   const aPos = survAlien.root.position;
   const aFloor = aPos.y >= 1.8 ? 2 : 1;
   const aInStair = Math.abs(aPos.x - SURV_X) <= 2.0 && aPos.z >= -7.5 && aPos.z <= 6.0;
   const pInStair = Math.abs(player.pos.x - SURV_X) <= 2.0 && player.pos.z >= -7.5 && player.pos.z <= 6.0;
   let tx, ty, tz, spd;
-  if (survAlienState === 'chase' && !hidden) {
+  if (survAlienState === 'search') {
+    survAlienSearchT -= dt;
+    tx = survAlienSearchX; ty = survAlienSearchY; tz = survAlienSearchZ; spd = 2.45;
+    const dLock = Math.hypot(tx - aPos.x, tz - aPos.z);
+    if (dLock < 0.85) {
+      spd = 0;
+      const lookDir = tx < SURV_X ? -1 : 1;
+      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(lookDir, 0, Math.sin(performance.now() * 0.0028) * 0.45));
+      if (survAlien.jaw) survAlien.jaw.rotation.x = 0.25 + Math.abs(Math.sin(performance.now() * 0.006)) * 0.2;
+      if (!survAlienSearchHissed) {
+        survAlienSearchHissed = true;
+        playAlienHiss();
+        noiseBurst(0.18, 0.22, 130);
+        toast('XENOMORPH IS PROWLING OUTSIDE THE LOCKER...');
+      }
+    }
+    if (survAlienSearchT <= 0) {
+      survAlienState = 'patrol';
+      if (survAlien.jaw) survAlien.jaw.rotation.x = 0;
+      toast('THE XENOMORPH MOVED ON');
+    }
+  } else if (survAlienState === 'chase' && !hidden) {
     spd = 2.95;
     if (!aInStair && (pInStair || pFloor !== aFloor)) {
       if (aFloor === 1) {
@@ -17262,6 +17466,7 @@ function updateSurvivor(dt) {
       if (Math.hypot(tx - aPos.x, tz - aPos.z) < 0.8) survAlienWP += 1;
     }
   }
+  if (spd > 0) [tx, tz] = survDoorSteer(aPos.x, aPos.z, aPos.y, tx, tz);
   const adx = tx - aPos.x;
   const adz = tz - aPos.z;
   const adist = Math.hypot(adx, adz);
@@ -17405,6 +17610,23 @@ function survNpcCanStand(x, z, y) {
   return inNorth2 || inWest2 || inEast2 || inSouth2 || inDataGap || inData || inGenGap || inGen;
 }
 
+function survDoorSteer(cx, cz, cy, tx, tz) {
+  const cdx = cx - SURV_X;
+  const tdx = tx - SURV_X;
+  if (cy < 1.8) {
+    if (cdx < -11.7 && tdx >= -11.7) return [SURV_X - 10.6, 0.0];
+    if (cdx > 11.7 && tdx <= 11.7) return [SURV_X + 10.6, 0.0];
+    if (Math.abs(cdx) <= 11.7 && tdx < -11.9) return [SURV_X - 12.6, 0.0];
+    if (Math.abs(cdx) <= 11.7 && tdx > 11.9) return [SURV_X + 12.6, 0.0];
+  } else {
+    if (cdx > 11.7 && tdx <= 11.7) return [SURV_X + 10.6, -5.0];
+    if (Math.abs(cdx) <= 11.7 && tdx > 11.9) return [SURV_X + 12.6, -5.0];
+    if (cdx < -11.7 && tdx >= -11.7) return [SURV_X - 10.6, 4.0];
+    if (Math.abs(cdx) <= 11.7 && tdx < -11.9) return [SURV_X - 12.6, 4.0];
+  }
+  return [tx, tz];
+}
+
 function survMoveNpc(pos, stepX, stepZ, y) {
   if (survNpcCanStand(pos.x + stepX, pos.z + stepZ, y)) {
     pos.x += stepX;
@@ -17416,6 +17638,11 @@ function survMoveNpc(pos, stepX, stepZ, y) {
 }
 
 function emitJoeFireAndSmoke(pos, dt) {
+  joeBurnSndT -= dt;
+  if (joeBurnSndT <= 0) {
+    joeBurnSndT = 0.16 + Math.random() * 0.08;
+    playFireCrackle(player.pos.distanceTo(pos));
+  }
   joeBurnEmitT -= dt;
   if (joeBurnEmitT > 0) return;
   joeBurnEmitT = 0.055;
@@ -17468,7 +17695,7 @@ function updateWorkingJoe(dt) {
   const distP = Math.hypot(player.pos.x - survJoeGroup.position.x, player.pos.z - survJoeGroup.position.z);
   const running = !!(keys.ShiftLeft || keys.ShiftRight);
   const detectR = hidden ? 0 : (running ? 11.0 : 8.2);
-  if (!hidden && sameFloor && distP < detectR) {
+  if (!hidden && ((sameFloor && distP < detectR) || survJoeState === 'search')) {
     if (survJoeState !== 'chase') {
       survJoeState = 'chase';
       if (survJoeVoiceCooldown <= 0) {
@@ -17476,21 +17703,47 @@ function updateWorkingJoe(dt) {
         survJoeVoiceCooldown = 6.5;
       }
     }
-  } else if (hidden || !sameFloor || distP > 13.0) {
+  } else if (hidden && survJoeState === 'chase' && sameFloor) {
+    survJoeState = 'search';
+    survJoeSearchT = 5.5;
+    survJoeSearchLooked = false;
+    survJoeSearchX = (player.pos.x - SURV_X) < 0 ? SURV_X - 14.2 : SURV_X + 14.2;
+    survJoeSearchZ = 1.9;
+  } else if (survJoeState !== 'search' && (hidden || !sameFloor || distP > 13.0)) {
     survJoeState = 'patrol';
   }
   if (survJoeState === 'chase') setJoeEyes(0xff0000, 0xff0000, 1.5);
+  else if (survJoeState === 'search') setJoeEyes(0xffaa22, 0xff8800, 1.8);
   else setJoeEyes(0xffffff, 0xffffff, 2.2);
 
   let tx, tz, spd;
   if (survJoeState === 'chase') {
     tx = player.pos.x; tz = player.pos.z; spd = 2.15;
+  } else if (survJoeState === 'search') {
+    survJoeSearchT -= dt;
+    tx = survJoeSearchX; tz = survJoeSearchZ; spd = 1.85;
+    if (Math.hypot(tx - survJoeGroup.position.x, tz - survJoeGroup.position.z) < 0.65) {
+      spd = 0;
+      const lookDir = tx < SURV_X ? -1 : 1;
+      survJoeGroup.rotation.y = yawForForward(new THREE.Vector3(lookDir, 0, Math.sin(performance.now() * 0.0024) * 0.5));
+      if (!survJoeSearchLooked) {
+        survJoeSearchLooked = true;
+        playWorkingJoeLine();
+        noiseBurst(0.14, 0.16, 160);
+        toast('WORKING JOE IS CHECKING THE LOCKER...');
+      }
+    }
+    if (survJoeSearchT <= 0) {
+      survJoeState = 'patrol';
+      toast('WORKING JOE LOST INTEREST');
+    }
   } else {
     const jWps = [[SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 7.0], [SURV_X + 10.5, 7.0]];
     const wp = jWps[survJoeWP % jWps.length];
     tx = wp[0]; tz = wp[1]; spd = 1.50;
     if (Math.hypot(tx - survJoeGroup.position.x, tz - survJoeGroup.position.z) < 0.7) survJoeWP += 1;
   }
+  if (spd > 0) [tx, tz] = survDoorSteer(survJoeGroup.position.x, survJoeGroup.position.z, survJoeGroup.position.y, tx, tz);
   const jdx = tx - survJoeGroup.position.x;
   const jdz = tz - survJoeGroup.position.z;
   const jdist = Math.hypot(jdx, jdz);
@@ -17606,8 +17859,9 @@ function updateMotionTracker(dt) {
 
   survPingT -= dt;
   if (survPingT <= 0 && nearestDist < 22) {
-    survPingT = clamp(nearestDist / 16, 0.25, 1.35);
-    blip(nearestDist < 8 ? 1120 : 880, 0.05, 'sine', 0.05);
+    const isRed = nearestDist < 8;
+    survPingT = isRed ? clamp(nearestDist / 24, 0.14, 0.36) : clamp(nearestDist / 14, 0.45, 1.35);
+    playMotionBlip(isRed);
   }
 }
 
