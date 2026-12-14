@@ -209,6 +209,8 @@ let l3JoeState = 'inactive', l3JoeT = 0, l3JoeGlassOpen = 0, l3JoeSparkT = 0;
 let l3GenDone = false, l3GenProgress = 0;
 let l3GenLight = null, l3GenLever = null, l3GenBeaconMat = null, l3GenPanelMat = null, l3GenOffTex = null, l3GenReadyTex = null;
 let l3Lights = [], l3CyanGlowMat = null, l3BoardMat = null, l3AlienLight = null, globalHemiLight = null, nostromoStars = null;
+let l3MaintOpen = false, l3HasFuse = false, l3FuseReplaced = false;
+let l3MaintDoor = null, l3FusePickup = null, l3FuseBoxLedMat = null, l3FuseBoxScreenMat = null, l3FuseOkTex = null, l3FuseBlownTex = null, l3ConsoleFuseTex = null;
 let level4Active = false;
 let l4MuthurOverridden = false;
 let l4MuthurOpen = false;
@@ -518,11 +520,16 @@ let bridgeBaby = null;
 let bridgeBabyState = 'ceiling';
 let bridgeSceneState = 'idle';
 let bridgeSceneT = 0;
+const bridgeLights = [];
+let bridgeTrackerGroup = null, bridgeTrackerCanvas = null, bridgeTrackerCtx = null, bridgeTrackerTex = null, bridgeTrackerLight = null;
+let bridgeTrackerPingT = 0, bridgeTrackerLastDraw = -1;
+let bridgeVentDoor = null;
+let bridgeJonesyGroup = null, bridgeJonesyTail = null;
 let dallasGroup = null;
-let bridgeDallasSitGroup = null;
-let bridgeLambertGroup = null, bridgeLamLegL = null, bridgeLamLegR = null, bridgeLamArmL = null, bridgeLamArmR = null;
-let bridgeParkerGroup = null, bridgeParkerLegL = null, bridgeParkerLegR = null, bridgeParkerArmL = null, bridgeParkerArmR = null;
-let bridgeBrettGroup = null, bridgeBrettLegL = null, bridgeBrettLegR = null, bridgeBrettArmL = null, bridgeBrettArmR = null;
+let bridgeDallasSitGroup = null, bridgeDallasChair = null;
+let bridgeLambertGroup = null, bridgeLambertChair = null, bridgeLamLegL = null, bridgeLamLegR = null, bridgeLamArmL = null, bridgeLamArmR = null;
+let bridgeParkerGroup = null, bridgeParkerChair = null, bridgeParkerLegL = null, bridgeParkerLegR = null, bridgeParkerArmL = null, bridgeParkerArmR = null;
+let bridgeBrettGroup = null, bridgeBrettChair = null, bridgeBrettLegL = null, bridgeBrettLegR = null, bridgeBrettArmL = null, bridgeBrettArmR = null;
 let bridgeFacehugger = null;
 let bridgeXenoRig = null;
 const fhDeadLegs = [];
@@ -1095,6 +1102,7 @@ function inside(x, z) {
     const onBench2 = x > -26.8 - R && x < -24.2 + R && z > 27.3 - R && z < 28.0 + R;
     const onJoeCase = x > -28.65 - R && x < -27.35 + R && z > 27.45 - R && z < 28.7 + R;
     const onL3Gen = x > -22.35 - R && x < -20.85 + R && z > 16.9 - R && z < 18.4 + R;
+    const onL3MaintLocker = x > -22.05 - R && x < -21.15 + R && z > 27.95 - R && z < 28.8 + R;
     const onPillar1 = Math.hypot(x + 29.8, z - 18.4) < 0.34 + R;
     const onPillar2 = Math.hypot(x + 29.8, z - 27.2) < 0.34 + R;
     const onLeverBox = Math.hypot(x + 31.72, z - 18.6) < 0.2 + R;
@@ -1123,7 +1131,7 @@ function inside(x, z) {
     const onL5Lever = lx > -3.1 - R && lx < -2.3 + R && z > -85.4 - R && z < -84.4;
     const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Cryo2 && !onL5Lever;
     const inL5Locker = level5Active && ((l5LockerOpen && z <= -89.1) || (!l5LockerOpen && player.pos.z < -89.8 && z <= -89.85)) && lx >= -0.7 + R && lx <= 0.7 - R && z >= -90.9 + R;
-    return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onJoeCase && !onL3Gen && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4Airlock || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
+    return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onJoeCase && !onL3Gen && !onL3MaintLocker && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4Airlock || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
   }
   if (upperActive) {
     if (z < BAY_END + R) return Math.abs(x) <= 0.85 && z >= BAY_END - 2.15;
@@ -3919,8 +3927,37 @@ function buildBridge(y0) {
   // Main Bridge chamber: x in [6.1, 15.8] (9.7m wide), z in [-2.5, 7.6] (10.1m deep)
   box(9.7, 0.24, 10.1, 10.95, y0 - 0.12, 2.55, brFloor, false);
   box(9.7, 0.18, 10.1, 10.95, y0 + brH + 0.09, 2.55, brCeil, false);
-  // Back wall at z = -2.5 (solid)
+  // Back wall at z = -2.5 (left wall when looking from the Bridge doorway)
   box(9.7, brH, 0.18, 10.95, y0 + brH / 2, -2.5 - 0.09, brWall, false);
+  // Basement-style crawl vent on the left wall (z = -2.5, x = 8.4) where Jonesy darts out
+  const brVentGrp = new THREE.Group();
+  brVentGrp.position.set(8.4, y0 + 0.62, -2.44);
+  addObj(brVentGrp);
+  const brVentBack = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.06, 0.08), new THREE.MeshStandardMaterial({ color: 0x050709, roughness: 0.9 }));
+  brVentBack.position.set(0, 0, -0.04);
+  brVentGrp.add(brVentBack);
+  const brVfTop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.14), trimMat); brVfTop.position.set(0, 0.56, 0);
+  const brVfBot = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.14), trimMat); brVfBot.position.set(0, -0.56, 0);
+  const brVfL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.12, 0.14), trimMat); brVfL.position.set(-0.59, 0, 0);
+  const brVfR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.12, 0.14), trimMat); brVfR.position.set(0.59, 0, 0);
+  brVentGrp.add(brVfTop, brVfBot, brVfL, brVfR);
+  const brVentLed = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0x39ff88 }));
+  brVentLed.position.set(0.42, 0.56, 0);
+  brVentGrp.add(brVentLed);
+  bridgeVentDoor = new THREE.Group();
+  bridgeVentDoor.position.set(-0.54, 0, 0.03);
+  const brGrateMat = new THREE.MeshStandardMaterial({ color: 0x5c6670, metalness: 0.8, roughness: 0.35 });
+  const brDoorTop = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.03), brGrateMat); brDoorTop.position.set(0.54, 0.49, 0);
+  const brDoorBot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.03), brGrateMat); brDoorBot.position.set(0.54, -0.49, 0);
+  const brDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.03), brGrateMat); brDoorL.position.set(0.02, 0, 0);
+  const brDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.03), brGrateMat); brDoorR.position.set(1.06, 0, 0);
+  bridgeVentDoor.add(brDoorTop, brDoorBot, brDoorL, brDoorR);
+  for (let sx = 0.14; sx <= 0.94; sx += 0.16) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.96, 0.024), brGrateMat);
+    bar.position.set(sx, 0, 0);
+    bridgeVentDoor.add(bar);
+  }
+  brVentGrp.add(bridgeVentDoor);
   // Left wall (x = 6.1) split around Bridge Hallway doorway at z in [-2.3, -0.7]
   box(0.18, brH, 0.2, 6.1 - 0.09, y0 + brH / 2, -2.4, brWall, false);
   box(0.18, brH, 8.3, 6.1 - 0.09, y0 + brH / 2, 3.45, brWall, false);
@@ -3977,10 +4014,12 @@ function buildBridge(y0) {
   addObj(lv426);
 
   // Moody industrial bridge lighting
+  bridgeLights.length = 0;
   for (const [lx, lz] of [[8.5, 1.5], [13.4, 1.5], [10.95, 5.2]]) {
     const bl = new THREE.PointLight(0xffe6c4, 1.1, 12, 1.7);
     bl.position.set(lx, y0 + brH - 0.5, lz);
     addObj(bl);
+    bridgeLights.push({ light: bl, base: 1.1 });
   }
   const drumGlow = new THREE.PointLight(0x4ef0ff, 1.3, 9, 1.8);
   drumGlow.position.set(10.95, y0 + 2.9, 2.5);
@@ -4012,33 +4051,39 @@ function buildBridge(y0) {
     g.fillStyle = '#ffd26a';
     g.fillText('LV-426: SIGNAL ORIGIN', 24, h - 24);
   });
-  const tableMap = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.96, 1.96),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: planetMapTex, emissiveIntensity: 1.15 })
-  );
-  tableMap.rotation.x = -Math.PI / 2;
-  tableMap.position.set(tx, y0 + 0.895, tz);
-  addObj(tableMap);
-  // 3D holographic/orrery planets on the square table
-  const holoGas = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 16, 12),
-    new THREE.MeshStandardMaterial({ color: 0xe6b15a, emissive: 0x8a5218, emissiveIntensity: 0.75, roughness: 0.4 })
-  );
-  holoGas.position.set(tx, y0 + 1.12, tz);
-  addObj(holoGas);
-  const holoRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.19, 0.28, 24),
-    new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0x8a6220, emissiveIntensity: 0.65, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
-  );
-  holoRing.position.copy(holoGas.position);
-  holoRing.rotation.set(1.25, 0.2, 0);
-  addObj(holoRing);
-  const holoMoon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x1e88a8, emissiveIntensity: 0.85 })
-  );
-  holoMoon.position.set(tx + 0.46, y0 + 1.06, tz - 0.28);
-  addObj(holoMoon);
+  // Large 3-sided triangular Motion Tracker centered on the clean table so everyone sees the blips & distance
+  bridgeTrackerGroup = new THREE.Group();
+  bridgeTrackerGroup.position.set(tx, y0 + 0.895, tz);
+  bridgeTrackerGroup.rotation.y = 0.12;
+  addObj(bridgeTrackerGroup);
+  const btBodyMat = new THREE.MeshStandardMaterial({ color: 0x26322b, metalness: 0.52, roughness: 0.46 });
+  const btBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 3), btBodyMat);
+  btBase.position.set(0, 0.04, 0);
+  bridgeTrackerGroup.add(btBase);
+  const btPrism = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.44, 3), btBodyMat);
+  btPrism.position.set(0, 0.30, 0);
+  bridgeTrackerGroup.add(btPrism);
+  const btCap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 3), chromeMat);
+  btCap.position.set(0, 0.54, 0);
+  bridgeTrackerGroup.add(btCap);
+  bridgeTrackerCanvas = document.createElement('canvas');
+  bridgeTrackerCanvas.width = 256;
+  bridgeTrackerCanvas.height = 256;
+  bridgeTrackerCtx = bridgeTrackerCanvas.getContext('2d');
+  bridgeTrackerTex = new THREE.CanvasTexture(bridgeTrackerCanvas);
+  const btScrMat = new THREE.MeshBasicMaterial({ map: bridgeTrackerTex });
+  for (const ang of [Math.PI / 3, Math.PI, (5 * Math.PI) / 3]) {
+    const faceGrp = new THREE.Group();
+    faceGrp.rotation.y = ang;
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.35), btScrMat);
+    scr.position.set(0, 0.30, 0.192);
+    scr.rotation.x = -0.113;
+    faceGrp.add(scr);
+    bridgeTrackerGroup.add(faceGrp);
+  }
+  bridgeTrackerLight = new THREE.PointLight(0x39ff88, 0.95, 4.5, 1.8);
+  bridgeTrackerLight.position.set(0, 0.62, 0);
+  bridgeTrackerGroup.add(bridgeTrackerLight);
 
   // Overhead circular CRT monitor drum hanging above the center table
   const drumGroup = new THREE.Group();
@@ -4092,13 +4137,14 @@ function buildBridge(y0) {
       const armLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.18), new THREE.MeshBasicMaterial({ color: sx > 0 ? 0x4ef0ff : 0xffb03a }));
       armLed.position.set(sx * 0.32, 0.685, 0.08); ch.add(armLed);
     }
+    return ch;
   }
-  addFlightChair(10.95, 5.15, 0);             // Captain chair facing forward viewports
-  addFlightChair(8.4, 5.4, 0.22);             // Pilot chair
-  addFlightChair(13.5, 5.4, -0.22);           // Co-pilot chair
-  addFlightChair(9.15, 2.5, Math.PI / 2);     // Nav station chair
-  addFlightChair(12.75, 2.5, -Math.PI / 2);   // Science/Comm chair
-  addFlightChair(10.95, 0.7, 0);              // Aft table chair
+  addFlightChair(10.95, 5.15, 0);                           // Captain chair facing forward viewports
+  bridgeBrettChair = addFlightChair(8.4, 5.4, 0.22);        // Pilot chair (Brett)
+  addFlightChair(13.5, 5.4, -0.22);                         // Co-pilot chair
+  bridgeLambertChair = addFlightChair(9.15, 2.5, Math.PI / 2); // Nav station chair (Lambert)
+  bridgeDallasChair = addFlightChair(12.75, 2.5, -Math.PI / 2); // Science/Comm chair (Dallas)
+  bridgeParkerChair = addFlightChair(10.95, 0.7, 0);        // Aft table chair (Parker)
 
   // 1979 CRT post-FX (scanlines, rolling refresh bar, curved-tube corner vignette, glass glint)
   function drawCrtPostFx(g, cw, ch, t) {
@@ -4664,6 +4710,34 @@ function buildBridge(y0) {
   bridgeXenoRig.root.rotation.y = Math.PI / 2;
   bridgeXenoRig.root.visible = false;
   addObj(bridgeXenoRig.root);
+
+  // Jonesy the cat for the Bridge motion-tracker fake-out
+  bridgeJonesyGroup = new THREE.Group();
+  bridgeJonesyGroup.position.set(6.8, y0, -0.4);
+  bridgeJonesyGroup.visible = false;
+  addObj(bridgeJonesyGroup);
+  const bjCatMat = new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.72 });
+  const bjEyeMat = new THREE.MeshBasicMaterial({ color: 0x8eff4a });
+  const bjBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), bjCatMat);
+  bjBody.scale.set(0.85, 0.75, 1.45); bjBody.position.set(0, 0.14, 0.02); bridgeJonesyGroup.add(bjBody);
+  const bjHead = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), bjCatMat);
+  bjHead.position.set(0, 0.24, -0.14); bridgeJonesyGroup.add(bjHead);
+  for (const ex of [-0.042, 0.042]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 4), bjCatMat);
+    ear.position.set(ex, 0.31, -0.13); bridgeJonesyGroup.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), bjEyeMat);
+    eye.position.set(ex * 0.65, 0.25, -0.205); bridgeJonesyGroup.add(eye);
+  }
+  for (const [lx, lz] of [[-0.05, -0.09], [0.05, -0.09], [-0.05, 0.11], [0.05, 0.11]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.12, 6), bjCatMat);
+    leg.position.set(lx, 0.06, lz); bridgeJonesyGroup.add(leg);
+  }
+  bridgeJonesyTail = new THREE.Group();
+  bridgeJonesyTail.position.set(0, 0.16, 0.16);
+  const bjTailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.16, 4, 6), bjCatMat);
+  bjTailMesh.rotation.x = -Math.PI / 4; bjTailMesh.position.set(0, 0.08, 0.06);
+  bridgeJonesyTail.add(bjTailMesh);
+  bridgeJonesyGroup.add(bridgeJonesyTail);
 
   // Loose Baby Xenomorph (chestburster) that drops from the Bridge ceiling & latches onto your face
   bridgeBaby = new THREE.Group();
@@ -7233,6 +7307,73 @@ function buildLevel3Station(y3) {
     box(5.0, 0.9, 0.24, -34.5, y3 + l3H - 0.35, endZ, trimMat, false);
   }
 
+  // Main Traction Fuse Box (North wall at x=-28.0, z=16.95 facing +Z)
+  const fbX = -28.0, fbY = y3 + 1.32, fbZ = 16.95;
+  box(0.72, 0.92, 0.24, fbX, fbY, fbZ, trimMat, false);
+  l3FuseOkTex = makeCanvas(256, 128, (g, w, ch) => {
+    g.fillStyle = '#06180c'; g.fillRect(0, 0, w, ch);
+    g.strokeStyle = '#39ff88'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, ch - 12);
+    g.fillStyle = '#7dffa8'; g.font = '700 22px ui-monospace, monospace'; g.fillText('TRACTION FUSE', 16, 48);
+    g.fillStyle = '#39ff88'; g.fillText('ONLINE', 16, 94);
+  });
+  l3FuseBlownTex = makeCanvas(256, 128, (g, w, ch) => {
+    g.fillStyle = '#1c0406'; g.fillRect(0, 0, w, ch);
+    g.strokeStyle = '#ff3830'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, ch - 12);
+    g.fillStyle = '#ff5248'; g.font = '700 22px ui-monospace, monospace'; g.fillText('FUSE BLOWN!', 16, 48);
+    g.fillStyle = '#ffd26a'; g.font = '600 18px ui-monospace, monospace'; g.fillText('[E] REPLACE FUSE', 16, 94);
+  });
+  l3FuseBoxScreenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: l3FuseOkTex, emissiveIntensity: 1.15 });
+  const fbScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), l3FuseBoxScreenMat);
+  fbScreen.position.set(fbX, fbY + 0.14, fbZ + 0.125);
+  addObj(fbScreen);
+  l3FuseBoxLedMat = new THREE.MeshStandardMaterial({ color: 0x101810, emissive: 0x39ff88, emissiveIntensity: 1.4 });
+  const fbLed = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), l3FuseBoxLedMat);
+  fbLed.position.set(fbX + 0.24, fbY - 0.22, fbZ + 0.13);
+  addObj(fbLed);
+  const fbHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  fbHit.position.set(fbX, fbY, fbZ + 0.15);
+  fbHit.layers.set(1); fbHit.userData.kind = 'l3FuseBox';
+  addObj(fbHit); interactables.push(fbHit);
+
+  // Maintenance Locker with Spare High-Voltage Fuse (South-East wall at x=-21.6, z=28.35 facing -Z)
+  const mlX = -21.6, mlZ = 28.35;
+  box(0.86, 0.08, 0.66, mlX, y3 + 0.04, mlZ, trimMat, false);
+  box(0.86, 0.08, 0.66, mlX, y3 + 1.92, mlZ, trimMat, false);
+  box(0.86, 1.92, 0.08, mlX, y3 + 0.96, mlZ + 0.29, trimMat, false);
+  box(0.08, 1.92, 0.66, mlX - 0.39, y3 + 0.96, mlZ, trimMat, false);
+  box(0.08, 1.92, 0.66, mlX + 0.39, y3 + 0.96, mlZ, trimMat, false);
+  box(0.74, 0.04, 0.54, mlX, y3 + 1.0, mlZ, trimMat, false);
+  l3MaintDoor = new THREE.Group();
+  l3MaintDoor.position.set(mlX - 0.38, y3 + 0.96, mlZ - 0.31);
+  addObj(l3MaintDoor);
+  const mlDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.82, 0.06), new THREE.MeshStandardMaterial({ color: 0x2d3640, metalness: 0.7, roughness: 0.35 }));
+  mlDoorPanel.position.set(0.38, 0, 0);
+  l3MaintDoor.add(mlDoorPanel);
+  const mlTex = makeCanvas(256, 128, (g, w, ch) => {
+    g.fillStyle = '#0e161e'; g.fillRect(0, 0, w, ch);
+    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, ch - 12);
+    g.fillStyle = '#ffd27a'; g.font = '700 22px ui-monospace, monospace'; g.fillText('MAINT LOCKER', 16, 48);
+    g.fillStyle = '#8ef5ff'; g.font = '600 18px ui-monospace, monospace'; g.fillText('SPARE HV FUSES', 16, 92);
+  });
+  const mlSign = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: mlTex, emissiveIntensity: 1.0 }));
+  mlSign.position.set(0.38, 0.35, -0.035); mlSign.rotation.y = Math.PI;
+  l3MaintDoor.add(mlSign);
+  const mlHit = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.86, 0.35), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  mlHit.position.set(0.38, 0, -0.05); mlHit.layers.set(1); mlHit.userData.kind = 'l3MaintLocker';
+  l3MaintDoor.add(mlHit); interactables.push(mlHit);
+
+  l3FusePickup = new THREE.Group();
+  l3FusePickup.position.set(mlX, y3 + 1.12, mlZ - 0.04);
+  addObj(l3FusePickup);
+  const fCore = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x28c8ff, emissiveIntensity: 1.4 }));
+  fCore.rotation.z = Math.PI / 2;
+  const fCapL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0xd99220, metalness: 0.8, roughness: 0.25 }));
+  fCapL.rotation.z = Math.PI / 2; fCapL.position.x = -0.15;
+  const fCapR = fCapL.clone(); fCapR.position.x = 0.15;
+  const fHit = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  fHit.layers.set(1); fHit.userData.kind = 'l3FusePickup';
+  l3FusePickup.add(fCore, fCapL, fCapR, fHit); interactables.push(fHit);
+
   // Manual Bogie Brake Release lever on platform edge near front of train & wreckage
   const leverBoxMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.72, roughness: 0.35 });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x707882, metalness: 0.85, roughness: 0.28 });
@@ -7554,6 +7695,22 @@ function buildLevel3Station(y3) {
     g.fillText('HIGH-VOLTAGE RELAY FAULT', 24, 106);
     g.fillStyle = '#ffb8a8';
     g.fillText('ACTIVATE WORKING JOE TO CLEAR', 24, 152);
+  });
+  l3ConsoleFuseTex = makeCanvas(512, 192, (g, w, h) => {
+    g.fillStyle = '#1c0804';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a';
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#7dffa8';
+    g.font = '700 26px ui-monospace, monospace';
+    g.fillText('BRAKE INTERLOCK: CLEARED', 24, 50);
+    g.fillStyle = '#ff5248';
+    g.font = '700 24px ui-monospace, monospace';
+    g.fillText('TRACTION POWER: FUSE BLOWN', 24, 104);
+    g.fillStyle = '#ffd26a';
+    g.font = '600 20px ui-monospace, monospace';
+    g.fillText('REPLACE MAIN FUSE ON PLATFORM', 24, 152);
   });
   l3ConsoleReadyTex = makeCanvas(512, 192, (g, w, h) => {
     g.fillStyle = '#06180c';
@@ -8812,6 +8969,9 @@ function pickTarget() {
     if (ud.kind === 'steamBtn') return { type: 'steamBtn' };
     if (ud.kind === 'l3Gen') return { type: 'l3Gen' };
     if (ud.kind === 'l3WorkingJoe') return { type: 'l3WorkingJoe' };
+    if (ud.kind === 'l3FuseBox') return { type: 'l3FuseBox' };
+    if (ud.kind === 'l3MaintLocker') return { type: 'l3MaintLocker' };
+    if (ud.kind === 'l3FusePickup') return { type: 'l3FusePickup' };
     if (ud.kind === 'l3Console') return { type: 'l3Console' };
     if (ud.kind === 'l3BrakeLever') return { type: 'l3BrakeLever' };
     if (ud.kind === 'l4Muthur') return { type: 'l4Muthur' };
@@ -9165,6 +9325,12 @@ function tryInteract() {
     interactL3Generator();
   } else if (target.type === 'l3WorkingJoe') {
     interactL3WorkingJoe();
+  } else if (target.type === 'l3FuseBox') {
+    interactL3FuseBox();
+  } else if (target.type === 'l3MaintLocker') {
+    interactL3MaintLocker();
+  } else if (target.type === 'l3FusePickup') {
+    interactL3FusePickup();
   } else if (target.type === 'l3Console') {
     interactL3Console();
   } else if (target.type === 'l3BrakeLever') {
@@ -9751,6 +9917,8 @@ function updateHud() {
   else if (level3Active && l3TrainStep === 'departing') need.textContent = 'Sector 4 Express — Departing station...';
   else if (inSubwayCar && l3TrainStep === 'released') need.textContent = 'Press E at cab monitor to Override & Depart';
   else if (level3Active && l3JoeState !== 'inactive' && l3JoeState !== 'done') need.textContent = l3JoeState === 'repairing' ? 'Working Joe clearing collision lock...' : 'Working Joe heading to fix the train...';
+  else if (level3Active && l3TrainStep === 'fuse_blown' && !l3HasFuse) need.textContent = 'Main Fuse Blown — Find Spare Fuse in Maintenance Locker (SE wall)';
+  else if (level3Active && l3TrainStep === 'fuse_blown' && l3HasFuse) need.textContent = 'Spare Fuse acquired — Replace blown fuse at Main Fuse Box (N wall)';
   else if (level3Active && trainState === 'arrived' && l3TrainStep !== 'released') need.textContent = 'Collision Lock — Activate Working Joe in glass case (left) to fix train';
   else if (inSubwayCar) need.textContent = 'Space Subway Car — Look around';
   else if (level3Active && !l3GenDone) need.textContent = 'Station Blackout — Follow emergency light & start Generator (E)';
@@ -9874,10 +10042,19 @@ function updateHud() {
     prompt.textContent = l3GenDone ? 'GENERATOR RUNNING' : (l3GenProgress > 0 ? 'E  —  CRANKING... ' + Math.round(l3GenProgress * 100) + '%' : 'E  —  START STATION GENERATOR');
   } else if (target.type === 'l3WorkingJoe') {
     if (l3JoeState === 'inactive') prompt.textContent = 'E  —  ACTIVATE WORKING JOE';
-    else if (l3JoeState === 'done') prompt.textContent = 'WORKING JOE — SHORTED OUT (TRAIN CLEARED)';
+    else if (l3JoeState === 'done') prompt.textContent = l3FuseReplaced ? 'WORKING JOE — SHORTED OUT (TRAIN CLEARED)' : 'WORKING JOE — SHORTED OUT (MAIN FUSE BLOWN)';
     else prompt.textContent = 'WORKING JOE: CLEARING COLLISION LOCK...';
+  } else if (target.type === 'l3MaintLocker') {
+    prompt.textContent = l3MaintOpen ? 'MAINTENANCE LOCKER OPEN' : 'E  —  OPEN MAINTENANCE LOCKER';
+  } else if (target.type === 'l3FusePickup') {
+    prompt.textContent = l3HasFuse ? '' : 'E  —  TAKE SPARE HIGH-VOLTAGE FUSE';
+  } else if (target.type === 'l3FuseBox') {
+    if (l3TrainStep === 'fuse_blown') prompt.textContent = l3HasFuse ? 'E  —  REPLACE BLOWN TRACTION FUSE' : 'FUSE BLOWN — FIND SPARE FUSE IN MAINT LOCKER';
+    else if (l3TrainStep === 'released' || l3TrainStep === 'departing' || l3TrainStep === 'arrived4') prompt.textContent = 'TRACTION FUSE: ONLINE';
+    else prompt.textContent = 'MAIN FUSE BOX — STANDBY';
   } else if (target.type === 'l3Console') {
     if (l3TrainStep === 'locked' || l3TrainStep === 'inspected') prompt.textContent = 'COLLISION LOCK — ACTIVATE WORKING JOE';
+    else if (l3TrainStep === 'fuse_blown') prompt.textContent = 'TRACTION POWER DEAD — REPLACE BLOWN FUSE ON PLATFORM';
     else if (l3TrainStep === 'released') prompt.textContent = 'E  —  OVERRIDE & DEPART';
     else prompt.textContent = 'DEPARTING...';
   } else if (target.type === 'l3BrakeLever') {
@@ -10278,8 +10455,18 @@ function restartLevel() {
     bridgeBabyState = 'ceiling';
     bridgeSceneState = 'idle';
     bridgeSceneT = 0;
+    bridgeTrackerPingT = 0;
+    bridgeTrackerLastDraw = -1;
+    for (const bl of bridgeLights) bl.light.intensity = bl.base;
+    if (bridgeTrackerLight) { bridgeTrackerLight.intensity = 0.6; bridgeTrackerLight.color.setHex(0x39ff88); }
+    if (bridgeVentDoor) bridgeVentDoor.rotation.y = 0;
+    if (bridgeJonesyGroup) bridgeJonesyGroup.visible = false;
     if (dallasGroup) dallasGroup.visible = false;
     if (bridgeDallasSitGroup) { bridgeDallasSitGroup.visible = true; bridgeDallasSitGroup.position.set(12.75, -0.34, 2.5); bridgeDallasSitGroup.rotation.set(0, -Math.PI / 2, 0); }
+    if (bridgeDallasChair) bridgeDallasChair.rotation.y = -Math.PI / 2;
+    if (bridgeLambertChair) bridgeLambertChair.rotation.y = Math.PI / 2;
+    if (bridgeParkerChair) bridgeParkerChair.rotation.y = 0;
+    if (bridgeBrettChair) bridgeBrettChair.rotation.y = 0.22;
     const brResetCrew = [
       [bridgeLambertGroup, 9.15, -0.34, 2.5, Math.PI / 2, bridgeLamLegL, bridgeLamLegR, bridgeLamArmL, bridgeLamArmR],
       [bridgeParkerGroup, 10.95, -0.34, 0.7, 0, bridgeParkerLegL, bridgeParkerLegR, bridgeParkerArmL, bridgeParkerArmR],
@@ -10922,6 +11109,13 @@ function resetLevel3Train() {
   if (l3GenLight) { l3GenLight.color.setHex(0xff5a22); l3GenLight.intensity = 3.0; }
   if (l3GenBeaconMat) l3GenBeaconMat.emissive.setHex(0xff4a1a);
   setLevel3Power(false);
+  l3MaintOpen = false;
+  l3HasFuse = false;
+  l3FuseReplaced = false;
+  if (l3MaintDoor) l3MaintDoor.rotation.y = 0;
+  if (l3FusePickup) l3FusePickup.visible = true;
+  if (l3FuseBoxScreenMat && l3FuseOkTex) { l3FuseBoxScreenMat.emissiveMap = l3FuseOkTex; l3FuseBoxScreenMat.needsUpdate = true; }
+  if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0x39ff88);
   l3JoeState = 'inactive';
   l3JoeT = 0;
   l3JoeGlassOpen = 0;
@@ -12043,12 +12237,58 @@ function interactL3WorkingJoe() {
   toast('WORKING JOE: "SEEGSON SYNTHETIC ONLINE. DIAGNOSING TRANSIT FAULT..."');
 }
 
+function interactL3MaintLocker() {
+  if (!level3Active || l3MaintOpen) return;
+  l3MaintOpen = true;
+  if (l3MaintDoor) l3MaintDoor.rotation.y = -1.65;
+  hydraulic();
+  playDoorSound();
+  toast(l3HasFuse ? 'MAINTENANCE LOCKER OPEN' : 'MAINTENANCE LOCKER OPENED — GRAB THE SPARE FUSE!');
+}
+
+function interactL3FusePickup() {
+  if (!level3Active || l3HasFuse) return;
+  if (!l3MaintOpen) interactL3MaintLocker();
+  l3HasFuse = true;
+  if (l3FusePickup) l3FusePickup.visible = false;
+  scoreBlip();
+  toast('SPARE HIGH-VOLTAGE FUSE ACQUIRED — INSERT AT MAIN FUSE BOX!');
+}
+
+function interactL3FuseBox() {
+  if (!level3Active) return;
+  if (l3TrainStep === 'fuse_blown') {
+    if (!l3HasFuse) {
+      deny();
+      toast('MAIN FUSE BLOWN! GRAB A SPARE FUSE FROM THE MAINTENANCE LOCKER!');
+      return;
+    }
+    l3FuseReplaced = true;
+    l3TrainStep = 'released';
+    if (l3FuseBoxScreenMat && l3FuseOkTex) { l3FuseBoxScreenMat.emissiveMap = l3FuseOkTex; l3FuseBoxScreenMat.needsUpdate = true; }
+    if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0x39ff88);
+    if (l3ConsoleScreen && l3ConsoleReadyTex) { l3ConsoleScreen.material.emissiveMap = l3ConsoleReadyTex; l3ConsoleScreen.material.needsUpdate = true; }
+    playTrainIronLever();
+    scoreBlip();
+    hydraulic();
+    toast('TRACTION POWER RESTORED! BOARD THE TRAIN & OVERRIDE CAB!');
+  } else if (l3TrainStep === 'released' || l3TrainStep === 'departing') {
+    toast('MAIN TRACTION FUSE IS ONLINE');
+  } else {
+    toast('MAIN FUSE BOX — CLEAR BRAKE INTERLOCK FIRST');
+  }
+}
+
 function interactL3Console() {
   if (trainState !== 'arrived') return;
   if (l3TrainStep === 'locked' || l3TrainStep === 'inspected') {
     playSharpButton();
     deny();
     toast('COLLISION LOCK — ACTIVATE WORKING JOE IN GLASS CASE');
+  } else if (l3TrainStep === 'fuse_blown') {
+    playSharpButton();
+    deny();
+    toast('TRACTION POWER DEAD — REPLACE BLOWN FUSE ON PLATFORM');
   } else if (l3TrainStep === 'released') {
     playSharpButton();
     hydraulic();
@@ -12282,15 +12522,20 @@ function updateLevel3(dt) {
         spawnVentSteamCue(chestPos.x, chestPos.y + 0.2, chestPos.z);
       }
       if (l3BrakeLight) l3BrakeLight.material.emissive.setHex(0x39ff88);
-      if (l3ConsoleScreen && l3ConsoleReadyTex) {
-        l3ConsoleScreen.material.emissiveMap = l3ConsoleReadyTex;
+      if (l3FuseBoxScreenMat && l3FuseBlownTex) {
+        l3FuseBoxScreenMat.emissiveMap = l3FuseBlownTex;
+        l3FuseBoxScreenMat.needsUpdate = true;
+      }
+      if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0xff3830);
+      spawnVentSteamCue(-28.0, LEVEL3_Y + 1.32, 17.15);
+      if (l3ConsoleScreen && l3ConsoleFuseTex) {
+        l3ConsoleScreen.material.emissiveMap = l3ConsoleFuseTex;
         l3ConsoleScreen.material.needsUpdate = true;
       }
-      l3TrainStep = 'released';
-      playTrainHorn();
+      l3TrainStep = 'fuse_blown';
       hydraulic();
       playDoorSound();
-      toast('INTERLOCK CLEARED — WORKING JOE SHORTED OUT! BOARD THE TRAIN!');
+      toast('BRAKE RELEASED — BUT JOE TRIPPED THE MAIN FUSE! FIND A SPARE FUSE!');
     }
   } else if (l3JoeState === 'done') {
     l3JoeT += dt;
@@ -13258,6 +13503,40 @@ function updateMessHall(dt) {
   }
 }
 
+function drawBridgeTrackerScreen(distM, isRed, label, sweepAngle) {
+  if (!bridgeTrackerCtx || !bridgeTrackerTex) return;
+  const g = bridgeTrackerCtx;
+  const w = bridgeTrackerCanvas.width, h = bridgeTrackerCanvas.height;
+  const cx = w / 2, cy = h * 0.72;
+  g.fillStyle = '#031209';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = isRed ? 'rgba(255, 86, 68, 0.45)' : 'rgba(57, 255, 136, 0.45)';
+  g.lineWidth = 2;
+  for (const r of [42, 86, 130]) {
+    g.beginPath(); g.arc(cx, cy, r, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(cx, cy); g.lineTo(cx - 102, cy - 95);
+  g.moveTo(cx, cy); g.lineTo(cx + 102, cy - 95);
+  g.stroke();
+  // Sweep line
+  const sx = cx + Math.sin(sweepAngle) * 130;
+  const sy = cy - Math.cos(sweepAngle) * 130;
+  g.strokeStyle = isRed ? 'rgba(255, 110, 90, 0.7)' : 'rgba(125, 255, 168, 0.65)';
+  g.beginPath(); g.moveTo(cx, cy); g.lineTo(sx, sy); g.stroke();
+  if (distM !== null) {
+    const pr = clamp(distM / 18.0, 0.04, 1.0) * 124;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.018);
+    g.fillStyle = isRed ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(125, 255, 168, ' + pulse + ')';
+    g.beginPath(); g.arc(cx - 10, cy - pr, 9.5, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = isRed ? '#ff6a56' : '#7dffa8';
+  g.font = '700 22px ui-monospace, monospace';
+  g.textAlign = 'center';
+  g.fillText(label, cx, h - 16);
+  bridgeTrackerTex.needsUpdate = true;
+}
+
 function updateBridge(dt) {
   if (bridgeDoorOpen && bridgeDoorMesh) {
     bridgeDoorLift += (1 - bridgeDoorLift) * (1 - Math.exp(-dt * 5));
@@ -13267,39 +13546,150 @@ function updateBridge(dt) {
     bridgeVisited = true;
     toast('SCIENCE LAB UNLOCKED — CHECK ASH LAB');
   }
+  if (bridgeSceneState === 'idle') {
+    if (bridgeTrackerLastDraw < 0 || performance.now() - bridgeTrackerLastDraw > 120) {
+      bridgeTrackerLastDraw = performance.now();
+      drawBridgeTrackerScreen(null, false, 'STANDBY // --.-m', Math.sin(performance.now() * 0.002) * 0.65);
+    }
+  }
   if (bridgeSceneState === 'playing') {
     bridgeSceneT += dt;
     const t = bridgeSceneT;
     const y0 = 0;
-    if (t < 6.0) {
-      if (bridgeDallasSitGroup) {
-        bridgeDallasSitGroup.visible = true;
-        bridgeDallasSitGroup.position.set(12.75, y0 - 0.34, 2.5);
-        bridgeDallasSitGroup.rotation.set(0, -Math.PI / 2 + Math.sin(t * 1.8) * 0.16, 0);
-      }
-      const brSitCrew = [
-        [bridgeLambertGroup, 9.15, 2.5, Math.PI / 2, 0.0],
-        [bridgeParkerGroup, 10.95, 0.7, 0, 1.3],
-        [bridgeBrettGroup, 8.4, 5.4, 0.22, 2.5]
+    // Crew members watch the table Motion Tracker and glance toward the left-wall crawl vent (8.4, -2.5)
+    if (t < 12.6) {
+      const trackerX = 10.95, trackerZ = 2.5;
+      const ventX = 8.4, ventZ = -2.5;
+      const lookVent = t < 9.5 ? smooth(t, 5.2, 9.5) * 0.72 : (t < 10.6 ? 1.0 : 1.0 - smooth(t, 10.6, 11.8));
+      const swivelIn = smooth(t, 0.0, 0.85);
+      const crewBase = [
+        [bridgeDallasSitGroup, bridgeDallasChair, 12.75, 2.5, -Math.PI / 2, 0.0],
+        [bridgeLambertGroup, bridgeLambertChair, 9.15, 2.5, Math.PI / 2, 0.5],
+        [bridgeParkerGroup, bridgeParkerChair, 10.95, 0.7, 0, 1.1],
+        [bridgeBrettGroup, bridgeBrettChair, 8.4, 5.4, 0.22, 1.8]
       ];
-      for (const [grp, sx, sz, sry, ph] of brSitCrew) {
-        if (grp) {
-          grp.visible = true;
-          grp.position.set(sx, y0 - 0.34, sz);
-          grp.rotation.set(0, sry + Math.sin(t * 1.6 + ph) * 0.14, 0);
+      for (const [grp, chair, sx, sz, ry0, ph] of crewBase) {
+        if (!grp) continue;
+        grp.visible = true;
+        grp.position.set(sx, y0 - 0.34, sz);
+        const ryTracker = Math.atan2(trackerX - sx, trackerZ - sz);
+        const ryVent = Math.atan2(ventX - sx, ventZ - sz);
+        let diff = ryVent - ryTracker;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const sway = Math.sin(t * 2.0 + ph) * 0.08;
+        const aimRy = ryTracker + diff * lookVent + sway;
+        let initDiff = aimRy - ry0;
+        while (initDiff > Math.PI) initDiff -= Math.PI * 2;
+        while (initDiff < -Math.PI) initDiff += Math.PI * 2;
+        const finalRy = ry0 + initDiff * swivelIn;
+        grp.rotation.set(0, finalRy, 0);
+        if (chair) chair.rotation.y = finalRy;
+      }
+      if (t >= 12.0 && bridgeDallasSitGroup) {
+        // Sudden overhead alert — Dallas tilts back looking up at the ceiling vent
+        bridgeDallasSitGroup.rotation.x = -0.32 * smooth(t, 12.0, 12.55);
+      }
+    }
+
+    if (t < 9.5) {
+      // Phase 1: Blip closes slowly from 18.0m -> 0.2m with faster, louder beeps and dimming lights
+      const u = t / 9.5;
+      const distM = lerp(18.0, 0.2, Math.pow(u, 0.92));
+      const isRed = distM < 7.0;
+      const dim = lerp(1.0, 0.38, smooth(t, 2.5, 9.2));
+      const flicker = t > 7.2 ? (0.85 + 0.15 * Math.sin(t * 37)) : 1.0;
+      for (const bl of bridgeLights) bl.light.intensity = bl.base * dim * flicker;
+      bridgeTrackerPingT -= dt;
+      if (bridgeTrackerPingT <= 0) {
+        bridgeTrackerPingT = clamp(lerp(1.15, 0.18, u * u), 0.18, 1.18);
+        playMotionBlip(isRed, lerp(0.40, 0.95, u));
+        if (bridgeTrackerLight) {
+          bridgeTrackerLight.color.setHex(isRed ? 0xff4d3a : 0x39ff88);
+          bridgeTrackerLight.intensity = isRed ? 1.6 : 1.0;
+        }
+      } else if (bridgeTrackerLight) {
+        bridgeTrackerLight.intensity = Math.max(0.35, bridgeTrackerLight.intensity - dt * 2.4);
+      }
+      if (performance.now() - bridgeTrackerLastDraw > 50) {
+        bridgeTrackerLastDraw = performance.now();
+        drawBridgeTrackerScreen(distM, isRed, distM.toFixed(1) + 'm', Math.sin(t * 2.8) * 0.7);
+      }
+      if (t >= 1.6 && t - dt < 1.6) toast('MOTION TRACKER: SIGNAL APPROACHING');
+      if (t >= 6.2 && t - dt < 6.2) toast('IT\'S IN THE WALL VENT!');
+    } else if (t < 12.0) {
+      // Phase 2: Option B Fake-Out — Left-wall crawl vent pops open and Jonesy runs out
+      if (t >= 9.5 && t - dt < 9.5) {
+        playMotionBlip(true, 1.0);
+        noiseBurst(0.14, 0.28, 320);
+        playCatMeow(false);
+        drawBridgeTrackerScreen(0.0, true, '0.0m // CONTACT', 0);
+      }
+      if (bridgeVentDoor) {
+        bridgeVentDoor.rotation.y = -2.25 * smooth(t, 9.5, 9.8);
+      }
+      if (t >= 10.1 && t - dt < 10.1) {
+        toast('FALSE ALARM — JUST JONESY!');
+        drawBridgeTrackerScreen(null, false, 'CLEAR // --.-m', 0);
+      }
+      const recover = smooth(t, 10.1, 11.4);
+      for (const bl of bridgeLights) bl.light.intensity = bl.base * lerp(0.4, 0.95, recover);
+      if (bridgeTrackerLight) {
+        bridgeTrackerLight.color.setHex(0x39ff88);
+        bridgeTrackerLight.intensity = 0.5;
+      }
+      if (t >= 10.8 && t - dt < 10.8) playCatMeow(true);
+      if (bridgeJonesyGroup) {
+        bridgeJonesyGroup.visible = t < 11.98;
+        if (bridgeJonesyGroup.visible) {
+          let jx, jy, jz, dx, dz;
+          if (t < 10.25) {
+            const u1 = smooth(t, 9.55, 10.25);
+            jx = lerp(8.4, 9.65, u1); jz = lerp(-2.35, 1.35, u1);
+            jy = y0 + Math.abs(Math.sin(t * 20)) * 0.04;
+            dx = 9.65 - 8.4; dz = 1.35 - (-2.35);
+          } else if (t < 10.75) {
+            const u2 = smooth(t, 10.25, 10.75);
+            jx = lerp(9.65, 10.95, u2); jz = lerp(1.35, 2.5, u2);
+            jy = lerp(y0, y0 + 1.455, u2) + Math.sin(u2 * Math.PI) * 0.55;
+            dx = 10.95 - 9.65; dz = 2.5 - 1.35;
+          } else if (t < 11.45) {
+            jx = 10.95; jz = 2.5; jy = y0 + 1.455;
+            dx = 6.1 - 10.95; dz = -1.5 - 2.5;
+          } else {
+            const u3 = smooth(t, 11.45, 11.98);
+            jx = lerp(10.95, 11.8, u3); jz = lerp(2.5, 4.4, u3);
+            jy = lerp(y0 + 1.455, y0, u3) + Math.sin(u3 * Math.PI) * 0.40;
+            dx = 11.8 - 10.95; dz = 4.4 - 2.5;
+          }
+          bridgeJonesyGroup.position.set(jx, jy, jz);
+          bridgeJonesyGroup.rotation.y = yawForForward(new THREE.Vector3(dx, 0, dz));
+          if (bridgeJonesyTail) bridgeJonesyTail.rotation.z = Math.sin(t * 14) * 0.35;
         }
       }
-    } else {
-      if (t >= 6.0 && t - dt < 6.0) {
-        stopClip(crowdChatterSnd);
+      if (performance.now() - bridgeTrackerLastDraw > 80 && t >= 10.2) {
+        bridgeTrackerLastDraw = performance.now();
+        drawBridgeTrackerScreen(null, false, 'CLEAR // --.-m', Math.sin(t * 2.2) * 0.65);
       }
-      if (t < 8.2) {
+    } else if (t < 12.6) {
+      // Phase 3: Sudden real signal overhead!
+      if (t >= 12.0 && t - dt < 12.0) {
+        stopClip(crowdChatterSnd);
+        playMotionBlip(true, 1.0);
+        drawBridgeTrackerScreen(0.4, true, '0.4m // OVERHEAD!', 0);
+        if (bridgeTrackerLight) { bridgeTrackerLight.color.setHex(0xff3322); bridgeTrackerLight.intensity = 2.0; }
+      }
+      if (t >= 12.25 && t - dt < 12.25) playMotionBlip(true, 1.0);
+      for (const bl of bridgeLights) bl.light.intensity = bl.base * 0.35;
+    } else {
+      // Phase 4: Real Xenomorph ambush on Dallas + crew flee
+      if (t < 14.8) {
         document.getElementById('redflash').style.opacity = String(0.24 + 0.18 * Math.sin(t * 18));
-      } else if (t - dt < 8.2) {
+      } else if (t - dt < 14.8) {
         document.getElementById('redflash').style.opacity = '0';
       }
-      if (t < 6.7) {
-        const fu = smooth(t, 6.0, 6.7);
+      if (t < 13.3) {
+        const fu = smooth(t, 12.6, 13.3);
         if (bridgeXenoRig && bridgeXenoRig.root) {
           bridgeXenoRig.root.visible = true;
           bridgeXenoRig.root.position.set(lerp(13.15, 12.95, fu), lerp(y0 + 3.6, y0 + 0.0, fu * fu), 2.5);
@@ -13308,29 +13698,29 @@ function updateBridge(dt) {
           if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = fu > 0.65;
           if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = fu > 0.65 ? 2.2 : 0;
         }
-        if (t >= 6.35 && t - dt < 6.35) {
+        if (t >= 12.95 && t - dt < 12.95) {
           playAlienHiss();
           playManScream();
           noiseBurst(0.32, 0.45, 90);
           toast('XENOMORPH AMBUSHED DALLAS!');
         }
-      } else if (t < 8.2) {
-        if (t >= 7.15 && t - dt < 7.15) playAlienHiss();
-        const cu = smooth(t, 7.2, 8.2);
+      } else if (t < 14.8) {
+        if (t >= 13.75 && t - dt < 13.75) playAlienHiss();
+        const cu = smooth(t, 13.8, 14.8);
         const thrash = Math.sin(t * 28) * 0.14 * (1 - cu);
         if (bridgeDallasSitGroup) {
           bridgeDallasSitGroup.position.set(12.75 + Math.sin(t * 32) * 0.03 * (1 - cu), y0 - 0.34, 2.5 + Math.cos(t * 26) * 0.02 * (1 - cu));
           bridgeDallasSitGroup.rotation.set(cu * 0.34, -Math.PI / 2 + cu * 0.12, thrash);
         }
         if (bridgeXenoRig && bridgeXenoRig.root) {
-          const ret = smooth(t, 7.35, 8.2);
+          const ret = smooth(t, 13.95, 14.8);
           bridgeXenoRig.root.position.set(lerp(12.95, 13.15, ret), lerp(y0, y0 + 3.6, ret * ret), lerp(2.5, 2.5, ret));
           bridgeXenoRig.root.rotation.set(-0.22 * ret, Math.PI / 2 + Math.sin(t * 16) * 0.12 * (1 - ret), 0);
           if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38 * (1 - ret);
           if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = ret < 0.35;
           if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = ret < 0.35 ? 2.0 : 0;
         }
-      } else if (t - dt < 8.2) {
+      } else if (t - dt < 14.8) {
         if (bridgeDallasSitGroup) bridgeDallasSitGroup.visible = false;
         if (bridgeXenoRig && bridgeXenoRig.root) bridgeXenoRig.root.visible = false;
         if (dallasGroup) dallasGroup.visible = true;
@@ -13338,9 +13728,9 @@ function updateBridge(dt) {
       }
       // Other crew stand up and flee out the Bridge doorway (6.1, -1.5) into the hallway
       const brRunners = [
-        { grp: bridgeParkerGroup, lL: bridgeParkerLegL, lR: bridgeParkerLegR, aL: bridgeParkerArmL, aR: bridgeParkerArmR, x0: 10.95, z0: 0.7, ry0: 0, wx: 7.4, wz: -1.35, t0: 6.45, t1: 8.6 },
-        { grp: bridgeLambertGroup, lL: bridgeLamLegL, lR: bridgeLamLegR, aL: bridgeLamArmL, aR: bridgeLamArmR, x0: 9.15, z0: 2.5, ry0: Math.PI / 2, wx: 7.3, wz: -1.5, t0: 6.55, t1: 8.8 },
-        { grp: bridgeBrettGroup, lL: bridgeBrettLegL, lR: bridgeBrettLegR, aL: bridgeBrettArmL, aR: bridgeBrettArmR, x0: 8.4, z0: 5.4, ry0: 0.22, wx: 7.2, wz: -1.6, t0: 6.65, t1: 9.1 }
+        { grp: bridgeParkerGroup, lL: bridgeParkerLegL, lR: bridgeParkerLegR, aL: bridgeParkerArmL, aR: bridgeParkerArmR, x0: 10.95, z0: 0.7, ry0: 0, wx: 7.4, wz: -1.35, t0: 13.05, t1: 15.2 },
+        { grp: bridgeLambertGroup, lL: bridgeLamLegL, lR: bridgeLamLegR, aL: bridgeLamArmL, aR: bridgeLamArmR, x0: 9.15, z0: 2.5, ry0: Math.PI / 2, wx: 7.3, wz: -1.5, t0: 13.15, t1: 15.4 },
+        { grp: bridgeBrettGroup, lL: bridgeBrettLegL, lR: bridgeBrettLegR, aL: bridgeBrettArmL, aR: bridgeBrettArmR, x0: 8.4, z0: 5.4, ry0: 0.22, wx: 7.2, wz: -1.6, t0: 13.25, t1: 15.7 }
       ];
       for (const r of brRunners) {
         if (!r.grp || t < r.t0) continue;
@@ -13374,10 +13764,13 @@ function updateBridge(dt) {
           if (ru >= 1) r.grp.visible = false;
         }
       }
-      if (t >= 9.2) {
+      if (t >= 15.8) {
         for (const g of [bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup]) {
           if (g) g.visible = false;
         }
+        for (const bl of bridgeLights) bl.light.intensity = bl.base;
+        if (bridgeTrackerLight) { bridgeTrackerLight.color.setHex(0x39ff88); bridgeTrackerLight.intensity = 0.6; }
+        drawBridgeTrackerScreen(null, false, 'NO SIGNAL // --.-m', 0);
         bridgeSceneState = 'done';
       }
     }
@@ -15159,10 +15552,10 @@ function startKlaxonAlarm() {
   if (playing && playing.catch) playing.catch(() => {});
 }
 
-function playMotionBlip(isRed) {
+function playMotionBlip(isRed, volOverride) {
   if (shot || params.has('selftest')) return;
   if (!motionBlipSnd) motionBlipSnd = new Audio('assets/audio/motion%20tracker%20blip.mp3');
-  motionBlipSnd.volume = isRed ? 0.85 : 0.55;
+  motionBlipSnd.volume = volOverride != null ? clamp(volOverride, 0.1, 1.0) : (isRed ? 0.85 : 0.55);
   motionBlipSnd.playbackRate = isRed ? 1.18 : 1.0;
   try { motionBlipSnd.currentTime = 0; } catch (e) {}
   const playing = motionBlipSnd.play();
@@ -16917,7 +17310,11 @@ function runSelfTest() {
     interactL3WorkingJoe();
     assert(l3JoeState === 'waking', 'activating Working Joe wakes synthetic unit');
     for (let i = 0; i < 750 && l3JoeState !== 'done'; i++) update(1 / 60);
-    assert(l3JoeState === 'done' && l3TrainStep === 'released', 'Working Joe clears collision lock');
+    assert(l3JoeState === 'done' && l3TrainStep === 'fuse_blown', 'Working Joe clears brake lock but trips main traction fuse');
+    interactL3MaintLocker();
+    interactL3FusePickup();
+    interactL3FuseBox();
+    assert(l3HasFuse && l3FuseReplaced && l3TrainStep === 'released', 'replacing spare fuse restores train traction power');
     assert(inside(-32.2, 22.8) && inside(-34.0, 22.8) && inside(-34.0, 19.5), 'player can board space subway car and walk inside');
     player.pos.set(-34.0, LEVEL3_Y + EYE, 18.8);
     interactL3Console();
@@ -16994,6 +17391,18 @@ function runSelfTest() {
   document.title = ok ? 'PASS' : 'FAIL';
   document.getElementById('test-out').textContent = results.join('\n');
   console.log(document.getElementById('test-out').textContent);
+}
+
+function startLevel1Bridge() {
+  startGame({ skipTour: true });
+  score = NEED_SCORE;
+  exitTarget = 1;
+  exitLift = 1;
+  if (exitDoorMesh) exitDoorMesh.position.y = 0.02 + 1.09 + 2.55;
+  cryoComputerInspected = true;
+  player.pos.set(4.6, EYE, -1.5);
+  yaw = yawForForward(new THREE.Vector3(1, 0, 0));
+  toast('NOSTROMO BRIDGE — PRESS E ON DOOR');
 }
 
 function startLevel1Maint() {
@@ -17208,6 +17617,8 @@ function startLevel5() {
 document.getElementById('play').addEventListener('click', startGame);
 const playL1Btn = document.getElementById('play-l1');
 if (playL1Btn) playL1Btn.addEventListener('click', startGame);
+const playL1BridgeBtn = document.getElementById('play-l1-bridge');
+if (playL1BridgeBtn) playL1BridgeBtn.addEventListener('click', startLevel1Bridge);
 const playL1MaintBtn = document.getElementById('play-l1-maint');
 if (playL1MaintBtn) playL1MaintBtn.addEventListener('click', startLevel1Maint);
 const playL2Btn = document.getElementById('play-l2');
