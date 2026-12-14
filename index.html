@@ -423,6 +423,64 @@
     margin-top: 12px; text-align: center; font-size: 11px;
     letter-spacing: 0.18em; color: #9fc7ae;
   }
+  #retina-scan {
+    position: fixed; inset: 0; z-index: 15; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(2, 6, 8, 0.84); backdrop-filter: blur(3px);
+  }
+  #retina-scan.show { display: flex; }
+  .retina-device {
+    width: min(460px, calc(100% - 28px));
+    background: linear-gradient(170deg, #1b2228 0%, #0d1217 100%);
+    border: 2px solid #4ef0ff; border-radius: 12px; padding: 18px 22px 16px;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.94), 0 0 34px rgba(78, 240, 255, 0.22);
+    font-family: ui-monospace, monospace; color: #d8f8ff;
+  }
+  .retina-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; letter-spacing: 0.18em; color: #4ef0ff; font-weight: 700;
+    border-bottom: 1px solid rgba(78, 240, 255, 0.35); padding-bottom: 8px; margin-bottom: 12px;
+  }
+  .retina-screen {
+    background: radial-gradient(ellipse at center, #05161c 0%, #02080b 100%);
+    border: 2px solid #266c7a; border-radius: 8px; padding: 10px;
+    box-shadow: inset 0 0 28px rgba(0,0,0,0.9);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  #retina-canvas {
+    width: 100%; max-width: 360px; height: auto; display: block;
+    border-radius: 6px; border: 1px solid rgba(78, 240, 255, 0.25);
+  }
+  .retina-telemetry {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    font-size: 11.5px; letter-spacing: 0.12em; color: #8ef5ff; padding: 0 4px;
+  }
+  .retina-telemetry b { color: #ffd26a; }
+  .retina-telemetry.granted b { color: #39ff88; }
+  .retina-bar-wrap {
+    width: 100%; height: 10px; border-radius: 5px; overflow: hidden;
+    background: rgba(8, 24, 30, 0.9); border: 1px solid rgba(78, 240, 255, 0.4);
+  }
+  .retina-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #ff4d3a 0%, #ffd26a 55%, #39ff88 100%);
+    transition: width 0.05s linear;
+  }
+  .retina-btn {
+    width: 100%; margin-top: 12px; padding: 12px 16px;
+    background: rgba(78, 240, 255, 0.12); color: #8ef5ff;
+    border: 1px solid #4ef0ff; border-radius: 6px;
+    font-family: ui-monospace, monospace; font-size: 13px; font-weight: 700;
+    letter-spacing: 0.18em; cursor: pointer;
+  }
+  .retina-btn:hover, .retina-btn.active {
+    background: rgba(78, 240, 255, 0.26); color: #ffffff;
+    box-shadow: 0 0 18px rgba(78, 240, 255, 0.35);
+  }
+  .retina-foot {
+    margin-top: 10px; text-align: center; font-size: 11px;
+    letter-spacing: 0.16em; color: #8ab8c4;
+  }
 </style>
 </head>
 <body>
@@ -562,6 +620,21 @@
       <span id="muthur-cmd-badge" class="muthur-cmd-badge">TRANSMIT [ENTER]</span>
     </button>
     <div class="muthur-foot">PRESS ENTER OR CLICK COMMAND TO TRANSMIT · ESC TO EXIT</div>
+  </div>
+</div>
+<div id="retina-scan" aria-hidden="true">
+  <div class="retina-device">
+    <div class="retina-head"><span>WEYLAND-YUTANI // BIOMETRIC LOCK</span><span>MU-TH-UR 6000</span></div>
+    <div class="retina-screen">
+      <canvas id="retina-canvas" width="360" height="240"></canvas>
+      <div id="retina-telemetry" class="retina-telemetry">
+        <span id="retina-phase">ALIGN EYE TO OPTICAL SENSOR</span>
+        <b id="retina-pct">0%</b>
+      </div>
+      <div class="retina-bar-wrap"><div id="retina-bar" class="retina-bar"></div></div>
+    </div>
+    <button id="retina-hold-btn" class="retina-btn" type="button">HOLD SPACE OR CLICK &amp; HOLD TO SCAN</button>
+    <div class="retina-foot">KEEP EYE ALIGNED UNTIL BIOMETRIC LOCK COMPLETES · ESC TO ABORT</div>
   </div>
 </div>
 <canvas id="motion-tracker" width="156" height="156"></canvas>

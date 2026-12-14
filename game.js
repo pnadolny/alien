@@ -176,7 +176,7 @@ let level3Active = false;
 const TRAIN_START_Z = 72;
 const TRAIN_APPROACH_DUR = 8.0;
 const TRAIN_DEST_Z = -110;
-const TRAIN_DEPART_DUR = 5.5;
+const TRAIN_DEPART_DUR = 7.2;
 let subwayGroup = null;
 let subwayDoorL = null;
 let subwayDoorR = null;
@@ -188,6 +188,8 @@ let trainOffsetZ = TRAIN_START_Z;
 let trainHornPlayed = false;
 let l3Alien = null;
 let l3SmushSplat = null;
+let l3FrontCrackMesh = null;
+let l3TrainThreatTriggered = false;
 let l3AlienState = 'ledge';
 let l3AlienFallT = 0;
 let l3AlienTalked = false;
@@ -223,6 +225,17 @@ let l4MuthurArmedTex = null;
 let l4WallBlinkMat = null;
 let l4ExitDoorMesh = null;
 let l4ExitLift = 0;
+let l4MuthurDoorMesh = null;
+let l4MuthurDoorUnlocked = false;
+let l4MuthurDoorLift = 0;
+let l4RetinaLedMat = null;
+let l4RetinaLight = null;
+let l4RetinaPadMat = null;
+let l4RetinaOpen = false;
+let l4RetinaHolding = false;
+let l4RetinaProgress = 0;
+let l4RetinaTickT = 0;
+let l4RetinaGrantedAt = 0;
 let l4EvaDoorMesh = null;
 let l4EvaLift = 0;
 const l4Canisters = [];
@@ -1113,7 +1126,7 @@ function inside(x, z) {
     const inSubwayCar4 = l3TrainStep === 'arrived4' && x >= -35.0 + R && x <= -32.4 - R && z >= -91.7 + R && z <= -82.3 - R;
     const inL4Door = l3TrainStep === 'arrived4' && subwayDoorOpen > 0.75 && x >= -32.7 && x <= -31.6 && z >= -88.4 + R && z <= -86.0 - R;
     const inL4Vestibule = level4Active && x >= -32.0 + R && x <= -25.0 && z >= -92.0 + R && z <= -82.0 - R;
-    const inL4Arch = level4Active && x >= -25.2 && x <= -24.5 && z >= -88.2 + R && z <= -85.8 - R;
+    const inL4Arch = level4Active && l4MuthurDoorLift > 0.85 && x >= -25.2 && x <= -24.5 && z >= -88.2 + R && z <= -85.8 - R;
     const onL4Desk = x > -19.15 - R && x < -17.85 + R && z > -87.75 - R && z < -86.25 + R;
     const inL4Mainframe = level4Active && x >= -24.8 + R && x <= -14.0 - R && z >= -92.5 + R && z <= -81.5 - R && !onL4Desk;
     const inL4EvaAirlock = level4Active && l4EvaLift > 0.5 && x >= -20.4 + R && x <= -18.4 - R && z >= -82.2 && z <= -78.5;
@@ -7632,6 +7645,41 @@ function buildLevel3Station(y3) {
   box(carW, 1.05, 0.14, carMidX, y3 + 0.525, carZ0 + 0.07, carHullMat, false);
   box(carW, 0.45, 0.14, carMidX, y3 + carH - 0.225, carZ0 + 0.07, carHullMat, false);
   box(carW - 0.4, 1.35, 0.04, carMidX, y3 + 1.72, carZ0 + 0.07, spaceGlassMat, false);
+  const crackTex = makeCanvas(512, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const cx = w * 0.5, cy = h * 0.48;
+    const grad = g.createRadialGradient(cx, cy, 2, cx, cy, 48);
+    grad.addColorStop(0, 'rgba(225, 248, 255, 0.85)');
+    grad.addColorStop(0.4, 'rgba(180, 225, 240, 0.35)');
+    grad.addColorStop(1, 'rgba(180, 225, 240, 0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(cx, cy, 48, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(220, 245, 255, 0.88)';
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + (i % 3) * 0.12;
+      const len = 75 + (i % 4) * 38;
+      g.lineWidth = i % 2 === 0 ? 2.4 : 1.3;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      const mx = cx + Math.cos(ang + 0.06) * (len * 0.48);
+      const my = cy + Math.sin(ang + 0.06) * (len * 0.48);
+      g.lineTo(mx, my);
+      g.lineTo(cx + Math.cos(ang - 0.04) * len, cy + Math.sin(ang - 0.04) * len);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(210, 240, 255, 0.65)';
+    g.lineWidth = 1.4;
+    for (const r of [24, 52, 84]) {
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    }
+  });
+  l3FrontCrackMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(carW - 0.4, 1.35),
+    new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+  );
+  l3FrontCrackMesh.position.set(carMidX, y3 + 1.72, carZ0 + 0.095);
+  l3FrontCrackMesh.visible = false;
+  addObj(l3FrontCrackMesh);
   box(carW, carH, 0.14, carMidX, y3 + carH / 2, carZ1 - 0.07, carHullMat, false);
 
   // Far side wall (-X, x = carX0) with long panoramic space windows
@@ -7827,6 +7875,85 @@ function buildLevel4Muthur(y3) {
   muthurSign.position.set(-25.04, y3 + 2.95, -87.0);
   muthurSign.rotation.y = -Math.PI / 2;
   addObj(muthurSign);
+
+  // Windowed bulkhead door in MU-TH-UR archway (like Bridge door, 2.4m x 2.6m)
+  const mDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const mFrameMat = new THREE.MeshStandardMaterial({ color: 0x171c22, metalness: 0.72, roughness: 0.34 });
+  const mGlassMat = new THREE.MeshStandardMaterial({ color: 0x163442, transparent: true, opacity: 0.20, roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  l4MuthurDoorMesh = new THREE.Group();
+  l4MuthurDoorMesh.position.set(-24.9, y3 + 1.30, -87.0);
+  addObj(l4MuthurDoorMesh);
+  function addL4DoorPart(w, h, d, py, pz, mat) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(0, py, pz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.kind = 'l4RetinaDoor';
+    interactables.push(m);
+    l4MuthurDoorMesh.add(m);
+    return m;
+  }
+  addL4DoorPart(0.10, 2.60, 0.62, 0, -0.89, mDoorMat);
+  addL4DoorPart(0.10, 2.60, 0.62, 0, 0.89, mDoorMat);
+  addL4DoorPart(0.10, 1.12, 1.16, -0.74, 0, mDoorMat);
+  addL4DoorPart(0.10, 0.58, 1.16, 1.01, 0, mDoorMat);
+  addL4DoorPart(0.12, 0.06, 1.20, -0.18, 0, mFrameMat);
+  addL4DoorPart(0.12, 0.06, 1.20, 0.72, 0, mFrameMat);
+  addL4DoorPart(0.12, 0.90, 0.06, 0.27, -0.58, mFrameMat);
+  addL4DoorPart(0.12, 0.90, 0.06, 0.27, 0.58, mFrameMat);
+  for (const [cy, cz, rot] of [[-0.08, -0.49, Math.PI / 4], [-0.08, 0.49, -Math.PI / 4], [0.62, -0.49, -Math.PI / 4], [0.62, 0.49, Math.PI / 4]]) {
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.20), mFrameMat);
+    gusset.position.set(0, cy, cz);
+    gusset.rotation.x = rot;
+    l4MuthurDoorMesh.add(gusset);
+  }
+  addL4DoorPart(0.03, 0.88, 1.14, 0.27, 0, mGlassMat);
+  dressBridgeDoor(l4MuthurDoorMesh, { icons: ['astronic', 'pressurized', 'bulkhead'] });
+
+  // Eye Retina Scanner Wall Unit on Vestibule side right of the MU-TH-UR door
+  const retGroup = new THREE.Group();
+  retGroup.position.set(-25.06, y3 + 1.44, -85.45);
+  addObj(retGroup);
+  const retBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.30), trimMat);
+  retBody.userData.kind = 'l4RetinaScanner';
+  interactables.push(retBody);
+  retGroup.add(retBody);
+  const retHood = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.088, 0.08, 16), chromeMat);
+  retHood.rotation.z = Math.PI / 2;
+  retHood.position.set(-0.08, 0.07, 0);
+  retHood.userData.kind = 'l4RetinaScanner';
+  interactables.push(retHood);
+  retGroup.add(retHood);
+  const retPadTex = makeCanvas(128, 128, (g, w, h) => {
+    g.fillStyle = '#041218';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4ef0ff';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.ellipse(w / 2, h / 2, 42, 24, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#ff4d3a';
+    g.beginPath();
+    g.arc(w / 2, h / 2, 13, 0, Math.PI * 2);
+    g.fill();
+  });
+  l4RetinaPadMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: retPadTex, emissiveIntensity: 1.3 });
+  const retScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14), l4RetinaPadMat);
+  retScreen.position.set(-0.072, 0.07, 0);
+  retScreen.rotation.y = -Math.PI / 2;
+  retScreen.userData.kind = 'l4RetinaScanner';
+  interactables.push(retScreen);
+  retGroup.add(retScreen);
+  l4RetinaLedMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xff3828, emissiveIntensity: 2.0 });
+  const retLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.16), l4RetinaLedMat);
+  retLed.position.set(-0.075, -0.14, 0);
+  retLed.userData.kind = 'l4RetinaScanner';
+  interactables.push(retLed);
+  retGroup.add(retLed);
+  l4RetinaLight = new THREE.PointLight(0xff3828, 0.9, 3.2, 1.8);
+  l4RetinaLight.position.set(-25.25, y3 + 1.48, -85.45);
+  addObj(l4RetinaLight);
+  l4Lights.push(l4RetinaLight);
 
   const vLight = new THREE.PointLight(0xffe6c4, 1.05, 12, 1.6);
   vLight.position.set(-28.5, y3 + l4H - 0.5, -87.0);
@@ -8974,6 +9101,8 @@ function pickTarget() {
     if (ud.kind === 'l3FusePickup') return { type: 'l3FusePickup' };
     if (ud.kind === 'l3Console') return { type: 'l3Console' };
     if (ud.kind === 'l3BrakeLever') return { type: 'l3BrakeLever' };
+    if (ud.kind === 'l4RetinaDoor') return { type: 'l4RetinaDoor' };
+    if (ud.kind === 'l4RetinaScanner') return { type: 'l4RetinaScanner' };
     if (ud.kind === 'l4Muthur') return { type: 'l4Muthur' };
     if (ud.kind === 'l4Flamethrower') return { type: 'l4Flamethrower' };
     if (ud.kind === 'l4Canister') return { type: 'l4Canister', idx: ud.idx };
@@ -9335,6 +9464,12 @@ function tryInteract() {
     interactL3Console();
   } else if (target.type === 'l3BrakeLever') {
     interactL3BrakeLever();
+  } else if (target.type === 'l4RetinaDoor') {
+    if (l4MuthurDoorUnlocked) toast('MU-TH-UR BULKHEAD OPEN');
+    else { deny(); toast('BIOMETRIC LOCK — USE RETINA SCANNER RIGHT OF DOOR'); }
+  } else if (target.type === 'l4RetinaScanner') {
+    if (l4MuthurDoorUnlocked) toast('BIOMETRIC LOCK ALREADY CLEARED');
+    else openRetinaScanner();
   } else if (target.type === 'l4Muthur') {
     interactL4Muthur();
   } else if (target.type === 'l4Flamethrower') {
@@ -9910,6 +10045,7 @@ function updateHud() {
   else if (level5Active && l5Step === 'boom') need.textContent = 'USCSS NOSTROMO SELF-DESTRUCT DETONATION!';
   else if (level5Active && l5Step === 'postboom') need.textContent = 'Drifting through deep space...';
   else if (level5Active && l5Step === 'hypersleep') need.textContent = 'Alien destroyed — Enter Hypersleep Pod (E)';
+  else if (level4Active && !l4MuthurDoorUnlocked) need.textContent = 'Use the Eye Retina Scanner to unlock MU-TH-UR 6000';
   else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to override Special Order 937';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
@@ -10060,6 +10196,10 @@ function updateHud() {
   } else if (target.type === 'l3BrakeLever') {
     if (l3TrainStep === 'released' || l3TrainStep === 'departing' || l3TrainStep === 'arrived4') prompt.textContent = 'CLEARED BY WORKING JOE';
     else prompt.textContent = 'COLLISION LOCK — REQUIRES WORKING JOE';
+  } else if (target.type === 'l4RetinaDoor') {
+    prompt.textContent = l4MuthurDoorUnlocked ? '' : 'LOCKED — EYE RETINA SCAN REQUIRED';
+  } else if (target.type === 'l4RetinaScanner') {
+    prompt.textContent = l4MuthurDoorUnlocked ? 'RETINA SCAN: ACCESS GRANTED' : 'E  —  EYE RETINA SCANNER';
   } else if (target.type === 'l4Muthur') {
     prompt.textContent = l4SelfDestructArmed ? 'E  —  CHECK MU-TH-UR (DESTRUCT ARMED)' : (l4MuthurOverridden ? 'EVA SPACEWALK UNLOCKED' : 'E  —  ACCESS MU-TH-UR 6000');
   } else if (target.type === 'l4Flamethrower') {
@@ -11095,6 +11235,8 @@ function resetLevel3Train() {
   l3AlienState = 'ledge';
   l3AlienFallT = 0;
   l3AlienTalked = false;
+  l3TrainThreatTriggered = false;
+  if (l3FrontCrackMesh) l3FrontCrackMesh.visible = false;
   l3ImpactT = 0;
   for (const list of [l3ImpactParts, l3BloodDrops, l3SmokePuffs]) {
     for (const item of list) {
@@ -11157,6 +11299,18 @@ function resetLevel3Train() {
   l4MuthurLogLines = [];
   const mTerm = document.getElementById('muthur-terminal');
   if (mTerm) { mTerm.classList.remove('show'); mTerm.setAttribute('aria-hidden', 'true'); }
+  l4MuthurDoorUnlocked = false;
+  l4MuthurDoorLift = 0;
+  l4RetinaOpen = false;
+  l4RetinaHolding = false;
+  l4RetinaProgress = 0;
+  l4RetinaTickT = 0;
+  l4RetinaGrantedAt = 0;
+  const rEl = document.getElementById('retina-scan');
+  if (rEl) { rEl.classList.remove('show'); rEl.setAttribute('aria-hidden', 'true'); }
+  if (l4MuthurDoorMesh) l4MuthurDoorMesh.position.y = LEVEL3_Y + 1.30;
+  if (l4RetinaLedMat) l4RetinaLedMat.emissive.setHex(0xff3828);
+  if (l4RetinaLight) { l4RetinaLight.color.setHex(0xff3828); l4RetinaLight.intensity = 0.9; }
   if (l4AshGroup) l4AshGroup.visible = false;
   l4ExitLift = 0;
   l4EvaLift = 0;
@@ -11299,6 +11453,222 @@ function closeMuthurTerminal() {
   const el = document.getElementById('muthur-terminal');
   if (el) { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true'); }
   if (state === 'play' && canvas.requestPointerLock) canvas.requestPointerLock();
+}
+
+function openRetinaScanner() {
+  if (l4RetinaOpen || l4MuthurDoorUnlocked) return;
+  l4RetinaOpen = true;
+  l4RetinaHolding = false;
+  l4RetinaProgress = 0;
+  l4RetinaTickT = 0;
+  l4RetinaGrantedAt = 0;
+  const el = document.getElementById('retina-scan');
+  if (el) { el.classList.add('show'); el.setAttribute('aria-hidden', 'false'); }
+  const tel = document.getElementById('retina-telemetry');
+  if (tel) tel.classList.remove('granted');
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  drawRetinaCanvas(performance.now() * 0.001);
+  blip(520, 0.06, 'sine', 0.06);
+}
+
+function closeRetinaScanner() {
+  if (!l4RetinaOpen) return;
+  l4RetinaOpen = false;
+  l4RetinaHolding = false;
+  const btn = document.getElementById('retina-hold-btn');
+  if (btn) btn.classList.remove('active');
+  const el = document.getElementById('retina-scan');
+  if (el) { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true'); }
+  if (state === 'play' && canvas.requestPointerLock) canvas.requestPointerLock();
+}
+
+function drawRetinaCanvas(t) {
+  const c = document.getElementById('retina-canvas');
+  if (!c) return;
+  const g = c.getContext('2d');
+  const w = c.width, h = c.height;
+  const cx = w / 2, cy = h / 2;
+  const p = Math.min(1, Math.max(0, l4RetinaProgress));
+  const granted = l4RetinaGrantedAt > 0;
+
+  g.fillStyle = '#030b0f';
+  g.fillRect(0, 0, w, h);
+
+  // Subtle biometric grid
+  g.strokeStyle = 'rgba(78, 240, 255, 0.08)';
+  g.lineWidth = 1;
+  for (let gx = 20; gx < w; gx += 24) { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, h); g.stroke(); }
+  for (let gy = 20; gy < h; gy += 24) { g.beginPath(); g.moveTo(0, gy); g.lineTo(w, gy); g.stroke(); }
+
+  // Organic eye micro-saccade drift that locks steady as scan progresses
+  const jitter = granted ? 0 : (1 - p * 0.85) * (l4RetinaHolding ? 5.5 : 13.0);
+  const ex = cx + Math.sin(t * 2.9) * jitter + Math.cos(t * 7.1) * jitter * 0.35;
+  const ey = cy + Math.cos(t * 2.3) * jitter * 0.65 + Math.sin(t * 5.7) * jitter * 0.25;
+
+  // Eye almond clip
+  g.save();
+  g.beginPath();
+  g.moveTo(ex - 118, ey);
+  g.quadraticCurveTo(ex, ey - 84, ex + 118, ey);
+  g.quadraticCurveTo(ex, ey + 84, ex - 118, ey);
+  g.closePath();
+  g.fillStyle = '#c8d6d8';
+  g.fill();
+  g.clip();
+
+  // Sclera shading + subtle blood vessels
+  const sclGrad = g.createRadialGradient(ex, ey, 34, ex, ey, 118);
+  sclGrad.addColorStop(0, 'rgba(220,234,236,0.2)');
+  sclGrad.addColorStop(1, 'rgba(18,34,40,0.85)');
+  g.fillStyle = sclGrad;
+  g.fillRect(ex - 125, ey - 80, 250, 160);
+
+  // Retinal vascular capillaries glowing as laser illuminates Stage 2
+  const vascAlpha = granted ? 0.85 : Math.max(0.15, (p - 0.35) * 1.4);
+  g.strokeStyle = granted ? `rgba(57, 255, 136, ${vascAlpha})` : `rgba(255, 70, 58, ${vascAlpha})`;
+  g.lineWidth = 1.4;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    g.beginPath();
+    g.moveTo(ex + Math.cos(a) * 44, ey + Math.sin(a) * 44);
+    g.quadraticCurveTo(
+      ex + Math.cos(a + 0.18) * 74, ey + Math.sin(a + 0.18) * 74,
+      ex + Math.cos(a - 0.12) * 112, ey + Math.sin(a - 0.12) * 112
+    );
+    g.stroke();
+  }
+
+  // Iris
+  const irisR = 46;
+  const irisGrad = g.createRadialGradient(ex, ey, 12, ex, ey, irisR);
+  irisGrad.addColorStop(0, '#4a6b5c');
+  irisGrad.addColorStop(0.55, '#2b4744');
+  irisGrad.addColorStop(1, '#101d21');
+  g.fillStyle = irisGrad;
+  g.beginPath();
+  g.arc(ex, ey, irisR, 0, Math.PI * 2);
+  g.fill();
+
+  // Radial iris fibers
+  g.strokeStyle = 'rgba(140, 220, 200, 0.28)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 42; i++) {
+    const a = (i / 42) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(ex + Math.cos(a) * 17, ey + Math.sin(a) * 17);
+    g.lineTo(ex + Math.cos(a) * (irisR - 2), ey + Math.sin(a) * (irisR - 2));
+    g.stroke();
+  }
+
+  // Pupil constricting under optical laser
+  const pupilR = 22 - p * 9;
+  g.fillStyle = '#020405';
+  g.beginPath();
+  g.arc(ex, ey, pupilR, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(210, 248, 255, 0.55)';
+  g.beginPath();
+  g.arc(ex - 7, ey - 7, 3.2, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // Eye outline
+  g.strokeStyle = granted ? '#39ff88' : (l4RetinaHolding ? '#ffd26a' : '#4ef0ff');
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(ex - 118, ey);
+  g.quadraticCurveTo(ex, ey - 84, ex + 118, ey);
+  g.quadraticCurveTo(ex, ey + 84, ex - 118, ey);
+  g.stroke();
+
+  // Sweeping optical laser beam while scanning
+  if (l4RetinaHolding || granted) {
+    const scanY = cy + Math.sin(t * (granted ? 14 : 7.5)) * 58;
+    const beamCol = granted ? 'rgba(57, 255, 136, 0.85)' : (p > 0.45 ? 'rgba(255, 65, 50, 0.9)' : 'rgba(78, 240, 255, 0.8)');
+    g.strokeStyle = beamCol;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(26, scanY); g.lineTo(w - 26, scanY);
+    g.stroke();
+    g.fillStyle = granted ? 'rgba(57, 255, 136, 0.14)' : 'rgba(255, 65, 50, 0.12)';
+    g.fillRect(26, scanY - 8, w - 52, 16);
+  }
+
+  // Target reticle & lock rings
+  const retR = 62 - p * 16;
+  g.strokeStyle = granted ? '#39ff88' : (p > 0.45 ? '#ffd26a' : '#4ef0ff');
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.arc(cx, cy, retR, 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(cx - retR - 12, cy); g.lineTo(cx - retR + 6, cy);
+  g.moveTo(cx + retR - 6, cy); g.lineTo(cx + retR + 12, cy);
+  g.moveTo(cx, cy - retR - 12); g.lineTo(cx, cy - retR + 6);
+  g.moveTo(cx, cy + retR - 6); g.lineTo(cx, cy + retR + 12);
+  g.stroke();
+
+  if (granted) {
+    g.fillStyle = 'rgba(57, 255, 136, 0.16)';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#39ff88';
+    g.font = '700 15px ui-monospace, monospace';
+    g.textAlign = 'center';
+    g.fillText('MATCH: RIPLEY, ELLEN // AUTH OK', cx, h - 18);
+  }
+}
+
+function updateRetinaScan(dt) {
+  if (!l4RetinaOpen) return;
+  const now = performance.now() * 0.001;
+  const phaseEl = document.getElementById('retina-phase');
+  const pctEl = document.getElementById('retina-pct');
+  const barEl = document.getElementById('retina-bar');
+  const btn = document.getElementById('retina-hold-btn');
+  if (btn) btn.classList.toggle('active', l4RetinaHolding);
+
+  if (l4RetinaGrantedAt > 0) {
+    drawRetinaCanvas(now);
+    if (now - l4RetinaGrantedAt >= 0.9) {
+      closeRetinaScanner();
+      toast('BIOMETRIC MATCH: E. RIPLEY — MU-TH-UR UNLOCKED');
+    }
+    return;
+  }
+
+  if (l4RetinaHolding) {
+    l4RetinaProgress = Math.min(1, l4RetinaProgress + dt * 0.34);
+    l4RetinaTickT -= dt;
+    if (l4RetinaTickT <= 0) {
+      l4RetinaTickT = Math.max(0.06, 0.20 - l4RetinaProgress * 0.13);
+      blip(380 + l4RetinaProgress * 660, 0.03, 'square', 0.045);
+    }
+    if (l4RetinaProgress >= 1) {
+      l4RetinaGrantedAt = now;
+      l4MuthurDoorUnlocked = true;
+      if (l4RetinaLedMat) l4RetinaLedMat.emissive.setHex(0x39ff88);
+      if (l4RetinaLight) { l4RetinaLight.color.setHex(0x39ff88); l4RetinaLight.intensity = 1.2; }
+      const tel = document.getElementById('retina-telemetry');
+      if (tel) tel.classList.add('granted');
+      blip(784, 0.09, 'sine', 0.09);
+      setTimeout(() => blip(1046, 0.16, 'sine', 0.1), 90);
+      hydraulic();
+      playDoorSound();
+    }
+  } else if (l4RetinaProgress > 0) {
+    l4RetinaProgress = Math.max(0, l4RetinaProgress - dt * 0.25);
+  }
+
+  const pct = Math.round(l4RetinaProgress * 100);
+  if (pctEl) pctEl.textContent = pct + '%';
+  if (barEl) barEl.style.width = pct + '%';
+  if (phaseEl) {
+    if (l4RetinaGrantedAt > 0) phaseEl.textContent = 'ACCESS GRANTED // WARRANT OFFICER RIPLEY';
+    else if (!l4RetinaHolding) phaseEl.textContent = 'ALIGN EYE TO OPTICAL SENSOR';
+    else if (l4RetinaProgress < 0.45) phaseEl.textContent = 'CORNEAL ALIGNMENT LOCKING...';
+    else phaseEl.textContent = 'VASCULAR RETINA SWEEP ACTIVE...';
+  }
+  drawRetinaCanvas(now);
 }
 
 function completeL4MuthurOverride() {
@@ -11571,18 +11941,18 @@ function useStunBaton() {
   stunCharges -= 1;
   stunCooldown = 0.85;
   stunSwingT = 0.32;
-  blip(980, 0.09, 'sawtooth', 0.05);
-  blip(1420, 0.07, 'sine', 0.04);
+  let hitJoe = false;
   if (survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned') {
     const d = Math.hypot(survJoeGroup.position.x - player.pos.x, survJoeGroup.position.z - player.pos.z);
     const sameFl = Math.abs(player.pos.y - EYE - survJoeGroup.position.y) < 1.8;
     if (sameFl && d < 3.4) {
+      hitJoe = true;
       survJoeState = 'stunned';
       survJoeStunT = 10.0;
-      scoreBlip();
       toast('WORKING JOE SHORT-CIRCUITED (10S)!');
     }
   }
+  playElectricZap(hitJoe);
 }
 
 function updateStunBaton(dt) {
@@ -12634,10 +13004,58 @@ function updateLevel3(dt) {
         const dz = trainOffsetZ - prevZ;
         if (subwayGroup) subwayGroup.position.z = trainOffsetZ;
         player.pos.z += dz;
+        if (moveU >= 0.16 && !l3TrainThreatTriggered) {
+          l3TrainThreatTriggered = true;
+          l3AlienState = 'train_threat';
+          if (l3Alien && l3Alien.root) {
+            l3Alien.root.visible = true;
+            playAlienHiss();
+          }
+        }
+        if (l3AlienState === 'train_threat' && l3Alien && l3Alien.root) {
+          const tu = clamp((moveU - 0.16) / 0.56, 0, 1);
+          if (tu < 0.22) {
+            const p = tu / 0.22;
+            l3Alien.root.position.set(lerp(-36.4, -34.0, p), lerp(LEVEL3_Y + 2.8, LEVEL3_Y + 0.35, p * p), trainOffsetZ + lerp(14.5, 16.78, p));
+            l3Alien.root.rotation.set(lerp(0.3, 0.08, p), yawForForward(new THREE.Vector3(0, 0, 1)), 0);
+          } else if (tu < 0.72) {
+            if (l3FrontCrackMesh && !l3FrontCrackMesh.visible) {
+              l3FrontCrackMesh.visible = true;
+              playGlassBreak();
+              noiseBurst(0.28, 0.55, 1600);
+              playAlienHiss();
+              toast('THE XENOMORPH CRACKED THE WINDSHIELD!');
+            }
+            const rf = tu < 0.34 ? 0.24 * (1 - (tu - 0.22) / 0.12) : 0;
+            document.getElementById('redflash').style.opacity = String(rf);
+            l3Alien.root.position.set(
+              -34.0 + Math.sin(l3DepartT * 10) * 0.28,
+              LEVEL3_Y + 0.35 + Math.abs(Math.sin(l3DepartT * 14)) * 0.08,
+              trainOffsetZ + 16.72
+            );
+            l3Alien.root.rotation.set(0.12, yawForForward(new THREE.Vector3(0, 0, 1)) + Math.sin(l3DepartT * 7) * 0.18, Math.sin(l3DepartT * 12) * 0.08);
+            if (l3Alien.jaw) l3Alien.jaw.rotation.x = -0.25 - Math.abs(Math.sin(l3DepartT * 20)) * 0.38;
+            if (l3Alien.inner) l3Alien.inner.visible = Math.sin(l3DepartT * 16) > 0.2;
+            if (l3Alien.mawLight) l3Alien.mawLight.intensity = 2.4;
+          } else {
+            if (l3Alien.mawLight && l3Alien.mawLight.intensity > 0.5) {
+              l3Alien.mawLight.intensity = 0.25;
+              if (l3Alien.inner) l3Alien.inner.visible = false;
+              if (l3Alien.jaw) l3Alien.jaw.rotation.x = 0;
+              document.getElementById('redflash').style.opacity = '0';
+              toast('IT BROKE OFF INTO THE DARK!');
+            }
+            const rp = clamp((tu - 0.72) / 0.28, 0, 1);
+            l3Alien.root.position.set(lerp(-34.0, -37.2, rp), LEVEL3_Y + Math.abs(Math.sin(l3DepartT * 18)) * 0.06, trainOffsetZ + lerp(16.72, 9.5, rp));
+            l3Alien.root.rotation.set(-0.15, yawForForward(new THREE.Vector3(-0.45, 0, -1)), Math.sin(l3DepartT * 16) * 0.08);
+            if (rp >= 1) { l3Alien.root.visible = false; l3AlienState = 'done'; }
+          }
+        }
         if (trainRumbleSnd && !trainRumbleSnd.paused) {
           trainRumbleSnd.volume = moveU < 0.8 ? lerp(0.45, 0.95, moveU / 0.8) : lerp(0.95, 0.2, (moveU - 0.8) / 0.2);
         }
         if (moveU >= 1) {
+          document.getElementById('redflash').style.opacity = '0';
           l3TrainStep = 'arrived4';
           level4Active = true;
           stopClip(trainRumbleSnd);
@@ -12671,6 +13089,12 @@ function updateLevel3(dt) {
         l5HarpoonPickup.position.y = LEVEL3_Y + 0.92 + 0.035 * Math.sin(nowSec * 3.5);
       }
 
+      if (l4MuthurDoorUnlocked) {
+        l4MuthurDoorLift = Math.min(1, l4MuthurDoorLift + dt * 1.2);
+        if (l4MuthurDoorMesh) l4MuthurDoorMesh.position.y = LEVEL3_Y + 1.30 + l4MuthurDoorLift * 2.6;
+      } else if (l4RetinaLight) {
+        l4RetinaLight.intensity = 0.55 + 0.55 * Math.sin(nowSec * 5.0);
+      }
       if (l4MuthurOverridden) {
         l4EvaLift = Math.min(1, l4EvaLift + dt * 1.2);
         if (l4EvaDoorMesh) l4EvaDoorMesh.position.y = LEVEL3_Y + 1.28 + l4EvaLift * 2.6;
@@ -14908,6 +15332,75 @@ function noiseBurst(dur, gain, freq) {
   src.start();
 }
 
+function playElectricZap(hitTarget = false) {
+  if (params.has('selftest')) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const dur = hitTarget ? 0.95 : 0.32;
+
+  // Route through a compressor straight to destination so the zap punches at full volume
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10;
+  comp.ratio.value = 6;
+  const out = ctx.createGain();
+  out.gain.value = hitTarget ? 0.95 : 0.65;
+  comp.connect(out); out.connect(ctx.destination);
+
+  // 1. Multi-strike high-voltage arc buzz (120Hz + 240Hz sawtooth/square)
+  const strikes = hitTarget ? [0, 0.16, 0.36, 0.58] : [0, 0.11];
+  for (let s = 0; s < strikes.length; s++) {
+    const t0 = now + strikes[s];
+    const sDur = hitTarget ? (s === 0 ? 0.22 : 0.18) : 0.14;
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    const og = ctx.createGain();
+    o1.type = 'sawtooth';
+    o2.type = 'square';
+    o1.frequency.setValueAtTime(145 + s * 22, t0);
+    o1.frequency.exponentialRampToValueAtTime(75, t0 + sDur);
+    o2.frequency.setValueAtTime(2200 - s * 240, t0);
+    o2.frequency.exponentialRampToValueAtTime(280, t0 + sDur);
+    og.gain.setValueAtTime(s === 0 ? 0.55 : 0.38, t0);
+    og.gain.exponentialRampToValueAtTime(0.001, t0 + sDur);
+    o1.connect(og); o2.connect(og); og.connect(comp);
+    o1.start(t0); o2.start(t0); o1.stop(t0 + sDur); o2.stop(t0 + sDur);
+  }
+
+  // 2. Android short-circuit power-down whine when hitting Working Joe
+  if (hitTarget) {
+    const down = ctx.createOscillator();
+    const dg = ctx.createGain();
+    down.type = 'sawtooth';
+    down.frequency.setValueAtTime(520, now + 0.08);
+    down.frequency.exponentialRampToValueAtTime(58, now + 0.92);
+    dg.gain.setValueAtTime(0.42, now + 0.08);
+    dg.gain.exponentialRampToValueAtTime(0.001, now + 0.94);
+    down.connect(dg); dg.connect(comp);
+    down.start(now + 0.08); down.stop(now + 0.95);
+  }
+
+  // 3. Loud jagged spark crackle burst
+  const n = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const env = Math.pow(1 - i / n, 1.1);
+    const crack = (Math.sin(i * 0.035) > 0.1 || Math.random() > 0.65) ? 1.0 : 0.15;
+    data[i] = (Math.random() * 2 - 1) * env * crack;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = hitTarget ? 3200 : 4000;
+  bp.Q.value = 0.7;
+  const cg = ctx.createGain();
+  cg.gain.value = hitTarget ? 0.95 : 0.6;
+  src.connect(bp); bp.connect(cg); cg.connect(comp);
+  src.start(now);
+}
+
 function playFireCrackle(dist = 4) {
   if (shot || params.has('selftest')) return;
   const ctx = audioCtx();
@@ -15151,7 +15644,8 @@ function update(dt) {
   const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
   const l5BlowCutscene = level5Active && l5Step === 'blown' && l5BlowT < 3.2 && !params.has('selftest');
   const l5LaunchCutscene = level5Active && l5Step === 'launching' && l5LaunchT < 3.6 && !params.has('selftest');
-  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l5FlightCutscene && !l5PostBoomCutscene && !l5BlowCutscene && !l5LaunchCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  if (l4RetinaOpen && state === 'play') updateRetinaScan(dt);
   if (tunerOpen && state === 'play') {
     tunerTick += dt;
     if (tunerTick >= 0.42) {
@@ -17600,6 +18094,9 @@ function startLevel5() {
   level5Active = true;
   l2JonesyState = 'follow';
   if (l2JonesyGroup) { l2JonesyGroup.visible = true; l2JonesyGroup.position.set(-3.8, LEVEL3_Y, -87.0); }
+  l4MuthurDoorUnlocked = true;
+  l4MuthurDoorLift = 1;
+  if (l4MuthurDoorMesh) l4MuthurDoorMesh.position.y = LEVEL3_Y + 1.30 + 2.6;
   if (l4ExitDoorMesh) l4ExitDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
   if (l4MuthurScreen && l4MuthurOverrideTex) {
     l4MuthurScreen.material.emissiveMap = l4MuthurOverrideTex;
@@ -19151,6 +19648,24 @@ function updateWorkingJoe(dt) {
     const flk = Math.sin(performance.now() * 0.04) > 0;
     setJoeEyes(flk ? 0x4ef0ff : 0x111111, flk ? 0x4ef0ff : 0x000000, flk ? 1.4 : 0.0);
     survJoeGroup.rotation.x = 0.28 + Math.sin(performance.now() * 0.05) * 0.06;
+    joeBurnEmitT -= dt;
+    if (joeBurnEmitT <= 0) {
+      joeBurnEmitT = 0.07;
+      const jp = survJoeGroup.position;
+      const sCol = Math.random() < 0.55 ? 0x383e44 : 0x565e66;
+      const sMat = new THREE.MeshBasicMaterial({ color: sCol, transparent: true, opacity: 0.62, depthWrite: false });
+      const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.14 + Math.random() * 0.07, 6, 5), sMat);
+      smoke.position.set(jp.x + (Math.random() - 0.5) * 0.36, jp.y + 1.15 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.36);
+      scene.add(smoke);
+      flameParticles.push({ mesh: smoke, mat: sMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.15 + Math.random() * 0.55, (Math.random() - 0.5) * 0.4), age: 0, life: 0.95 });
+      if (survJoeStunT > 5.5 && Math.random() < 0.75) {
+        const spMat = new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0x7ef6ff : 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 4), spMat);
+        spark.position.set(jp.x + (Math.random() - 0.5) * 0.32, jp.y + 1.05 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.32);
+        scene.add(spark);
+        flameParticles.push({ mesh: spark, mat: spMat, vel: new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.4), age: 0, life: 0.25 });
+      }
+    }
     if (survJoeStunT <= 0) {
       survJoeState = 'patrol';
       survJoeGroup.rotation.x = 0;
@@ -19796,6 +20311,16 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'Escape') { e.preventDefault(); closeSecurityTuner(); }
     return;
   }
+  if (l4RetinaOpen) {
+    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') {
+      e.preventDefault();
+      l4RetinaHolding = true;
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      closeRetinaScanner();
+    }
+    return;
+  }
   if (l4MuthurOpen) {
     if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || (e.code === 'KeyE' && !l4MuthurOverridden)) {
       e.preventDefault();
@@ -19840,8 +20365,21 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyR' && (state === 'dead' || state === 'won')) location.reload();
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; rightMouseDown = false; });
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (l4RetinaOpen && (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter')) {
+    l4RetinaHolding = false;
+  }
+});
+window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; rightMouseDown = false; l4RetinaHolding = false; });
+const retinaHoldBtn = document.getElementById('retina-hold-btn');
+if (retinaHoldBtn) {
+  retinaHoldBtn.addEventListener('mousedown', (e) => { e.preventDefault(); l4RetinaHolding = true; });
+  retinaHoldBtn.addEventListener('mouseup', () => { l4RetinaHolding = false; });
+  retinaHoldBtn.addEventListener('mouseleave', () => { l4RetinaHolding = false; });
+  retinaHoldBtn.addEventListener('touchstart', (e) => { e.preventDefault(); l4RetinaHolding = true; }, { passive: false });
+  retinaHoldBtn.addEventListener('touchend', () => { l4RetinaHolding = false; });
+}
 window.addEventListener('mousemove', (e) => {
   if (state === 'menu' || state === 'fleeing') return;
   if (!pointerLocked() && !dragging) return;
@@ -19878,7 +20416,7 @@ canvas.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('mouseup', (e) => { dragging = false; if (e.button === 0) leftMouseDown = false; if (e.button === 2) rightMouseDown = false; });
 window.addEventListener('wheel', (e) => {
-  if (state === 'play' && !tunerOpen && !l4MuthurOpen && !cryoLogOpen && !finalReportOn && !wakeTourOn && Math.abs(e.deltaY) > 4) {
+  if (state === 'play' && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !cryoLogOpen && !finalReportOn && !wakeTourOn && Math.abs(e.deltaY) > 4) {
     switchWeapon(e.deltaY > 0 ? 'next' : 'prev');
   }
 }, { passive: true });
