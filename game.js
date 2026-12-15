@@ -2460,8 +2460,8 @@ function buildHall() {
     const lines = [
       'HYPERSLEEP TERMINATED EARLY',
       'INSPECT CENTRAL MU-TH-UR TERMINAL',
-      'REPORT TO MESS HALL FOR BRIEFING',
-      'PROCEED TO CARGO BAY IF NEEDED'
+      'INVESTIGATE LV-426 VIA MAIN AIRLOCK',
+      'CHECK INFIRMARY BEFORE MESS HALL'
     ];
     lines.forEach((line, i) => g.fillText(line, 56, 190 + i * 62));
   });

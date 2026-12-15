@@ -481,6 +481,15 @@
     margin-top: 10px; text-align: center; font-size: 11px;
     letter-spacing: 0.16em; color: #8ab8c4;
   }
+  .menu-meta {
+    margin-top: 16px; padding-top: 12px;
+    border-top: 1px solid rgba(230, 177, 90, 0.22);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    font-size: 12px; letter-spacing: 0.16em; color: #b7b1a6;
+  }
+  .menu-meta b { color: var(--amber); font-weight: 600; }
+  .menu-meta a { color: var(--amber); font-weight: 600; text-decoration: none; border-bottom: 1px solid rgba(230, 177, 90, 0.4); }
+  .menu-meta a:hover { color: var(--paper); border-bottom-color: var(--paper); }
 </style>
 </head>
 <body>
@@ -515,26 +524,17 @@
       </div>
     </div>
     <p class="rules">You wake early from hypersleep aboard the USCSS Nostromo, ten months out from Earth.</p>
-    <p>Inspect the central MU-TH-UR computer to learn why the crew was woken, then report to the Mess Hall.</p>
     <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK INTERACTS · SHIFT RUNS</p>
     <button id="play" class="play-primary" type="button">WAKE UP</button>
-    <div class="level-jump">
-      <p class="jump-label">JUMP TO LEVEL</p>
-      <div class="jump-grid">
-        <button id="play-l1" class="jump-btn" type="button"><b>L1</b> HYPERSLEEP CHAMBER</button>
-        <button id="play-l1-bridge" class="jump-btn" type="button"><b>L1-B</b> NOSTROMO BRIDGE</button>
-        <button id="play-l1-maint" class="jump-btn" type="button"><b>L1-1</b> CARGO BAY</button>
-        <button id="play-l2" class="jump-btn" type="button"><b>L2</b> UPPER DECK</button>
-        <button id="play-l3" class="jump-btn accent-ok" type="button"><b>L3</b> SPACE SUBWAY</button>
-        <button id="play-l4" class="jump-btn accent-ok" type="button"><b>L4</b> MU-TH-UR 6000</button>
-        <button id="play-pod" class="jump-btn accent-cyan" type="button"><b>L5</b> ESCAPE POD</button>
-      </div>
-    </div>
     <div class="level-jump">
       <p class="jump-label">BONUS // SURVIVOR MODE</p>
       <div class="jump-grid">
         <button id="play-basement" class="jump-btn accent-red" type="button"><b>THE BASEMENT</b> EVADE ALIEN VS CLOCK</button>
       </div>
+    </div>
+    <div class="menu-meta">
+      <span>BY <b>PAUL NADOLNY</b></span>
+      <span>SOURCE: <a href="https://github.com/pnadolny/alien" target="_blank" rel="noopener noreferrer">github.com/pnadolny/alien</a></span>
     </div>
   </div>
 </div>
