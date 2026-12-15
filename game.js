@@ -494,7 +494,7 @@ let l1InfirmaryDoorOpen = false, l1InfirmaryDoorLift = 0, l1InfirmaryDoorMesh = 
 let l1InfirmaryStage = 'ready', l1InfirmaryDone = false, l1InfirmaryT = 0;
 let l1InfirmaryCrtScreen = null, l1InfirmaryCrtTex = null, l1InfirmaryCrtCtx = null, l1InfirmaryCrtAccum = 0;
 let l1XrayScreen = null, l1XrayTex = null, l1XrayCtx = null;
-let l1KaneBody = null, l1Facehugger = null, l1FhTail = null, l1FhLegs = [];
+let l1KaneBody = null, l1KaneUpper = null, l1KaneSitT = 0, l1Facehugger = null, l1FhTail = null, l1FhLegs = [];
 let l1AcidSpot = null, l1AcidDrops = [], l1AcidLight = null;
 let l1DallasGroup = null, l1AshGroup = null;
 let lvInnerDoorOpen = false, lvInnerDoorLift = 0, lvInnerDoorMesh = null;
@@ -1147,7 +1147,8 @@ function inside(x, z) {
     const onL4SdPedestal = Math.hypot(x + 19.4, z + 62.4) < 0.28 + R;
     const inL4ReactorPlat = level4Active && l4EvaLift > 0.5 && x >= -22.3 + R && x <= -16.5 - R && z >= -66.4 && z <= -61.9 - R && !onL4Canister && !onL4SdPedestal;
     const onMazeEgg = level4Active && l4MazeEggs.some(e => !e.burned && Math.hypot(x - e.x, z - e.z) < 0.42 + R);
-    const inL4Airlock = level4Active && l4ExitLift > 0.85 && x >= -14.5 && x <= -1.3 && z >= -92.5 + R && z <= -81.5 - R && !onMazeEgg;
+    const inL4ExitDoor = level4Active && l4ExitLift > 0.85 && x >= -14.3 && x <= -13.4 && z >= -88.0 + R && z <= -86.0 - R;
+    const inL4Airlock = level4Active && l4ExitLift > 0.85 && x >= -13.82 + R && x <= -1.68 - R && z >= -92.5 + R && z <= -81.5 - R && !onMazeEgg;
     const inL4BayDoor = level4Active && l4BayDoorLift > 0.85 && x >= -1.9 && x <= -1.0 && z >= -88.0 + R && z <= -86.0 - R;
     const inL5Bay = level4Active && l4BayDoorLift > 0.85 && x >= -1.5 + R && x <= L5_BAY_SHIFT_X - 3.6 - R && z >= -94.5 + R && z <= -79.5 - R;
     const lx = x - l5ShuttleOffsetX;
@@ -1158,7 +1159,7 @@ function inside(x, z) {
     const onL5Lever = lx > -3.1 - R && lx < -2.3 + R && z > -85.4 - R && z < -84.4;
     const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Cryo2 && !onL5Lever;
     const inL5Locker = level5Active && ((l5LockerOpen && z <= -89.1) || (!l5LockerOpen && player.pos.z < -89.8 && z <= -89.85)) && lx >= -0.7 + R && lx <= 0.7 - R && z >= -90.9 + R;
-    return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onJoeCase && !onL3Gen && !onL3MaintLocker && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4Airlock || inL4BayDoor || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
+    return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onJoeCase && !onL3Gen && !onL3MaintLocker && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4ExitDoor || inL4Airlock || inL4BayDoor || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
   }
   if (upperActive) {
     if (z < BAY_END + R) return Math.abs(x) <= 0.85 && z >= BAY_END - 2.15;
@@ -2810,27 +2811,32 @@ function buildLevel1Infirmary() {
   l1KaneBody = new THREE.Group();
   l1KaneBody.position.set(-9.6, 0.96, 23.8);
   addObj(l1KaneBody);
-  l1KaneBody.add(capsuleMesh(v3(-0.35, 0.09, 0), v3(0.45, 0.10, 0), 0.14, kSuit));
+  // Lower body & boots remain flat on the medical bed
   l1KaneBody.add(capsuleMesh(v3(0.45, 0.09, -0.10), v3(0.92, 0.07, -0.10), 0.075, kSuit));
   l1KaneBody.add(capsuleMesh(v3(0.45, 0.09, 0.10), v3(0.92, 0.07, 0.10), 0.075, kSuit));
-  l1KaneBody.add(capsuleMesh(v3(-0.30, 0.09, -0.17), v3(0.18, 0.07, -0.21), 0.048, kSuit));
-  l1KaneBody.add(capsuleMesh(v3(-0.30, 0.09, 0.17), v3(0.18, 0.07, 0.21), 0.048, kSuit));
   const kBootMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.6 });
   for (const bz of [-0.10, 0.10]) {
     const bt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.10), kBootMat);
     bt.position.set(0.96, 0.08, bz); l1KaneBody.add(bt);
   }
+  // Hinged upper torso & head pivoted at waist (x=0.35, y=0.09) so Kane can sit up
+  l1KaneUpper = new THREE.Group();
+  l1KaneUpper.position.set(0.35, 0.09, 0);
+  l1KaneBody.add(l1KaneUpper);
+  l1KaneUpper.add(capsuleMesh(v3(-0.70, 0, 0), v3(0.10, 0.01, 0), 0.14, kSuit));
+  l1KaneUpper.add(capsuleMesh(v3(-0.65, 0, -0.17), v3(-0.17, -0.02, -0.21), 0.048, kSuit));
+  l1KaneUpper.add(capsuleMesh(v3(-0.65, 0, 0.17), v3(-0.17, -0.02, 0.21), 0.048, kSuit));
   const kHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), kSkin);
-  kHead.position.set(-0.56, 0.12, 0);
-  l1KaneBody.add(kHead);
+  kHead.position.set(-0.91, 0.03, 0);
+  l1KaneUpper.add(kHead);
   const kHair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.82 }));
-  kHair.position.set(-0.57, 0.12, 0);
+  kHair.position.set(-0.92, 0.03, 0);
   kHair.rotation.z = Math.PI * 0.55;
-  l1KaneBody.add(kHair);
+  l1KaneUpper.add(kHair);
   for (const ez of [-0.038, 0.038]) {
     const kEye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0x161a1e }));
-    kEye.position.set(-0.53, 0.225, ez);
-    l1KaneBody.add(kEye);
+    kEye.position.set(-0.88, 0.135, ez);
+    l1KaneUpper.add(kEye);
   }
   // Facehugger latched onto Kane's face
   const fhMat = new THREE.MeshStandardMaterial({ color: 0xc2aa86, roughness: 0.48, metalness: 0.06 });
@@ -12270,8 +12276,17 @@ function fireHarpoon() {
   }
 }
 
+function isL5ExternalCutscene() {
+  return level5Active && !params.has('selftest') && (
+    (l5Step === 'flight' && l5FlightT < 4.5) ||
+    (l5Step === 'postboom' && l5PostBoomT < 2.8) ||
+    (l5Step === 'blown' && l5BlowT < 3.2) ||
+    (l5Step === 'launching' && l5LaunchT < 3.6)
+  );
+}
+
 function updateHarpoon(dt) {
-  const canUse = hasHarpoon && level5Active && state === 'play' && ensureActiveWeapon() === 'harpoon';
+  const canUse = hasHarpoon && level5Active && state === 'play' && !isL5ExternalCutscene() && ensureActiveWeapon() === 'harpoon';
   if (harpoonGroup) harpoonGroup.visible = canUse;
   if (harpoonSpearMesh) harpoonSpearMesh.visible = harpoonLoaded;
   if (!harpoonLoaded && l5Step !== 'blown' && l5Step !== 'launching') {
@@ -12315,7 +12330,7 @@ function buildFlamethrowerViewmodel() {
 }
 
 function updateFlamethrower(dt) {
-  const canUse = hasFlamethrower && !inPowerLoader && state === 'play' && ensureActiveWeapon() === 'flame';
+  const canUse = hasFlamethrower && !inPowerLoader && state === 'play' && !isL5ExternalCutscene() && ensureActiveWeapon() === 'flame';
   if (flamethrowerGroup) flamethrowerGroup.visible = canUse;
   const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown || (leftMouseDown && !pickTarget())) && flameFuel > 0;
   if (firing) {
@@ -13592,7 +13607,8 @@ function updateLevel3(dt) {
 function resetL1Infirmary() {
   l1InfirmaryDoorOpen = false; l1InfirmaryDoorLift = 0;
   if (l1InfirmaryDoorMesh) l1InfirmaryDoorMesh.position.y = 1.17;
-  l1InfirmaryStage = 'ready'; l1InfirmaryDone = false; l1InfirmaryT = 0;
+  l1InfirmaryStage = 'ready'; l1InfirmaryDone = false; l1InfirmaryT = 0; l1KaneSitT = 0;
+  if (l1KaneUpper) l1KaneUpper.rotation.z = 0;
   if (l1Facehugger) { l1Facehugger.position.set(-10.16, 1.18, 23.8); l1Facehugger.rotation.set(0, 0, 0); }
   if (l1AcidSpot) l1AcidSpot.visible = false;
   if (l1AcidLight) l1AcidLight.intensity = 0;
@@ -14140,10 +14156,16 @@ function updateLevel1Infirmary(dt) {
     if (l1InfirmaryT >= 3.8) {
       l1InfirmaryStage = 'detached';
       l1InfirmaryDone = true;
+      l1KaneSitT = 0;
       score += POINTS;
       scoreBlip();
       toast('FACEHUGGER DETACHED & DEAD — KANE RECOVERED! HEAD TO MESS HALL');
     }
+  }
+  if (l1InfirmaryStage === 'detached' && l1KaneUpper) {
+    l1KaneSitT = Math.min(1, l1KaneSitT + dt / 1.8);
+    const su = smooth(l1KaneSitT, 0, 1);
+    l1KaneUpper.rotation.z = -1.22 * su + (l1KaneSitT >= 1 ? Math.sin(nowT * 2.1) * 0.025 : 0);
   }
   if (player.pos.x < -5.0 && player.pos.z > 19.5 && player.pos.z < 28.0) {
     l1InfirmaryCrtAccum += dt;

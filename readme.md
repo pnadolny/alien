@@ -1,5 +1,7 @@
 # THE PERFECT ORGANISM
 
+**Play online:** https://pnadolny.github.io/alien/
+
 A first-person 3D sci-fi horror game built with **Three.js**, inspired by *Alien* (1979) and *Alien: Isolation*.
 
 
