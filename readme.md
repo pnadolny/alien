@@ -45,7 +45,6 @@ A standalone timed challenge accessible directly from the main menu:
 - `game.js` — Three.js 3D world builder, AI, physics/collision, weapons, and Web Audio/MP3 engine
 - `vendor/three.min.js` — Bundled Three.js library
 - `assets/audio/` — Sound effects and ambience MP3s
-- `deploy.py` & `firebase.json` — Firebase Hosting deployment script
 
 ## Local Run & Deploy
 
