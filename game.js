@@ -459,6 +459,19 @@ let survAlienHealth = 1.0;
 let survPingT = 0;
 const survLights = [];
 let joeBurnEmitT = 0, joeBurnSndT = 0;
+let survSkelGroup = null;
+let survSkelBones = null;
+let survSkelMixer = null;
+let survSkelActions = null;
+let survSkelCurAction = null;
+let survSkelState = 'patrol';
+let survSkelSearchT = 0, survSkelSearchX = 0, survSkelSearchZ = 0;
+let survSkelWP = 0;
+let survSkelStunT = 0;
+let survSkelBurnT = 0;
+let survSkelWalkT = 0;
+let survSkelAnimT = 0;
+let survSkelLoading = false;
 let hasUpperExitKey = false;
 let opKeysGroup = null;
 let messDoorOpen = false;
@@ -3690,14 +3703,14 @@ function createAlienRig() {
   for (const ch of root.children) {
     if (!ch.isLight) ch.userData.isProceduralPart = true;
   }
-  const rig = { root, jaw, inner, throat, mouth, mawLight, eyes, drool, glbGroup: null };
+  const rig = { root, jaw, inner, throat, mouth, mawLight, eyes, drool, glbGroup: null, glbMixer: null, glbActions: null, glbCurAction: null, isDead: false };
   glbAlienRigs.push(rig);
   if (useGlbXenomorph) syncRigGlbDemo(rig);
   return rig;
 }
 
-let useGlbXenomorph = params.get('glb') === '1' || (typeof localStorage !== 'undefined' && localStorage.getItem('xenomorphGlb') === '1');
-let glbXenomorphTemplate = null;
+let useGlbXenomorph = params.get('glb') !== '0';
+let glbXenomorphBuffer = null;
 let glbXenomorphLoading = false;
 const glbAlienRigs = [];
 
@@ -3708,109 +3721,274 @@ function parseGLBToGroup(arrayBuffer) {
   const jsonText = new TextDecoder().decode(new Uint8Array(arrayBuffer, 20, jsonLen));
   const gltf = JSON.parse(jsonText);
   const binOff = 20 + jsonLen + 8;
+
+  const texCache = {};
+  function loadGlbTexture(texInfo, colorSpace) {
+    if (!texInfo || texInfo.index === undefined || !gltf.textures || !gltf.images) return null;
+    const key = texInfo.index + ':' + colorSpace;
+    if (texCache[key]) return texCache[key];
+    const texDef = gltf.textures[texInfo.index];
+    const imgDef = texDef && gltf.images[texDef.source];
+    if (!imgDef || imgDef.bufferView === undefined) return null;
+    const bv = gltf.bufferViews[imgDef.bufferView];
+    const off = binOff + (bv.byteOffset || 0);
+    const bytes = new Uint8Array(arrayBuffer, off, bv.byteLength);
+    const blob = new Blob([bytes], { type: imgDef.mimeType || 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const tex = new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url));
+    tex.flipY = false;
+    tex.colorSpace = colorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    texCache[key] = tex;
+    return tex;
+  }
+
   const mats = (gltf.materials || []).map((m) => {
     const pbr = m.pbrMetallicRoughness || {};
     const bc = pbr.baseColorFactor || [1, 1, 1, 1];
     const em = m.emissiveFactor || [0, 0, 0];
-    return new THREE.MeshStandardMaterial({
+    const map = loadGlbTexture(pbr.baseColorTexture, THREE.SRGBColorSpace);
+    const normalMap = loadGlbTexture(m.normalTexture, THREE.NoColorSpace);
+    const mrMap = loadGlbTexture(pbr.metallicRoughnessTexture, THREE.NoColorSpace);
+    const emissiveMap = loadGlbTexture(m.emissiveTexture, THREE.SRGBColorSpace);
+    const matOpts = {
       color: new THREE.Color(bc[0], bc[1], bc[2]),
-      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0,
+      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : (mrMap ? 1 : 0),
       roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 1,
       emissive: new THREE.Color(em[0], em[1], em[2]),
       transparent: m.alphaMode === 'BLEND',
       opacity: bc[3] !== undefined ? bc[3] : 1
-    });
+    };
+    if (map) matOpts.map = map;
+    if (normalMap) matOpts.normalMap = normalMap;
+    if (mrMap) { matOpts.roughnessMap = mrMap; matOpts.metalnessMap = mrMap; }
+    if (emissiveMap) matOpts.emissiveMap = emissiveMap;
+    if (m.doubleSided) matOpts.side = THREE.DoubleSide;
+    return new THREE.MeshStandardMaterial(matOpts);
   });
+
   function readAccessor(idx) {
     const acc = gltf.accessors[idx];
     const bv = gltf.bufferViews[acc.bufferView];
     const off = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
-    const comps = acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : 1);
+    const comps = acc.type === 'VEC4' ? 4 : (acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : (acc.type === 'MAT4' ? 16 : 1)));
     const len = acc.count * comps;
-    if (acc.componentType === 5126) return new Float32Array(arrayBuffer, off, len);
-    if (acc.componentType === 5123) return new Uint16Array(arrayBuffer, off, len);
-    if (acc.componentType === 5125) return new Uint32Array(arrayBuffer, off, len);
-    return null;
+    const arrTypes = { 5121: [Uint8Array, 1], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
+    const entry = arrTypes[acc.componentType];
+    if (!entry) return null;
+    const [TypedArr, elemSize] = entry;
+    if (bv.byteStride && bv.byteStride !== comps * elemSize) {
+      const out = new TypedArr(len);
+      const src = new Uint8Array(arrayBuffer, off, acc.count * bv.byteStride);
+      for (let i = 0; i < acc.count; i++) {
+        const slice = src.slice(i * bv.byteStride, i * bv.byteStride + comps * elemSize);
+        out.set(new TypedArr(slice.buffer), i * comps);
+      }
+      return out;
+    }
+    if (off % elemSize !== 0) {
+      const copy = arrayBuffer.slice(off, off + len * elemSize);
+      return new TypedArr(copy);
+    }
+    return new TypedArr(arrayBuffer, off, len);
   }
-  const builtMeshes = (gltf.meshes || []).map((meshDef) => {
-    const prim = meshDef.primitives[0];
-    const geo = new THREE.BufferGeometry();
-    const pos = readAccessor(prim.attributes.POSITION);
-    if (pos) geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    if (prim.attributes.NORMAL !== undefined) {
-      const norm = readAccessor(prim.attributes.NORMAL);
-      if (norm) geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-    }
-    if (prim.indices !== undefined) {
-      const idx = readAccessor(prim.indices);
-      if (idx) geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    }
-    return { geo, mat: mats[prim.material] || new THREE.MeshStandardMaterial({ color: 0x14181c }) };
-  });
+
+  const builtMeshes = (gltf.meshes || []).map((meshDef) =>
+    meshDef.primitives.map((prim) => {
+      const geo = new THREE.BufferGeometry();
+      const attrMap = [
+        ['POSITION', 'position', 3],
+        ['NORMAL', 'normal', 3],
+        ['TEXCOORD_0', 'uv', 2],
+        ['JOINTS_0', 'skinIndex', 4],
+        ['WEIGHTS_0', 'skinWeight', 4]
+      ];
+      for (const [gltfAttr, threeAttr, size] of attrMap) {
+        if (prim.attributes[gltfAttr] !== undefined) {
+          const data = readAccessor(prim.attributes[gltfAttr]);
+          if (data) geo.setAttribute(threeAttr, new THREE.BufferAttribute(data, size));
+        }
+      }
+      if (prim.indices !== undefined) {
+        const idx = readAccessor(prim.indices);
+        if (idx) geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      }
+      return { geo, mat: mats[prim.material] || new THREE.MeshStandardMaterial({ color: 0x14181c }) };
+    })
+  );
+
+  const jointNodes = new Set();
+  for (const sk of (gltf.skins || [])) {
+    for (const ji of sk.joints) jointNodes.add(ji);
+  }
+  const nodeObjs = [];
+  const bonesByName = {};
+  const skinBindings = [];
+
   function buildGlbNode(nodeIdx) {
     const nd = gltf.nodes[nodeIdx];
     let obj;
-    if (nd.mesh !== undefined) {
-      const bm = builtMeshes[nd.mesh];
-      obj = new THREE.Mesh(bm.geo, bm.mat);
-      obj.castShadow = true;
+    const isJoint = jointNodes.has(nodeIdx);
+    if (nd.mesh !== undefined && !isJoint) {
+      const prims = builtMeshes[nd.mesh];
+      if (prims.length === 1) {
+        const bm = prims[0];
+        obj = nd.skin !== undefined ? new THREE.SkinnedMesh(bm.geo, bm.mat) : new THREE.Mesh(bm.geo, bm.mat);
+        obj.castShadow = true;
+        if (nd.skin !== undefined) {
+          obj.frustumCulled = false;
+          skinBindings.push({ mesh: obj, skinIndex: nd.skin });
+        }
+      } else {
+        obj = new THREE.Group();
+        for (const bm of prims) {
+          const part = nd.skin !== undefined ? new THREE.SkinnedMesh(bm.geo, bm.mat) : new THREE.Mesh(bm.geo, bm.mat);
+          part.castShadow = true;
+          if (nd.skin !== undefined) {
+            part.frustumCulled = false;
+            skinBindings.push({ mesh: part, skinIndex: nd.skin });
+          }
+          obj.add(part);
+        }
+      }
+    } else if (isJoint) {
+      obj = new THREE.Bone();
     } else {
       obj = new THREE.Group();
     }
-    if (nd.translation) obj.position.set(nd.translation[0], nd.translation[1], nd.translation[2]);
-    if (nd.rotation) obj.quaternion.set(nd.rotation[0], nd.rotation[1], nd.rotation[2], nd.rotation[3]);
-    if (nd.scale) obj.scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+    if (nd.name) obj.name = nd.name;
+    if (nd.matrix) {
+      const m4 = new THREE.Matrix4().fromArray(nd.matrix);
+      m4.decompose(obj.position, obj.quaternion, obj.scale);
+    } else {
+      if (nd.translation) obj.position.set(nd.translation[0], nd.translation[1], nd.translation[2]);
+      if (nd.rotation) obj.quaternion.set(nd.rotation[0], nd.rotation[1], nd.rotation[2], nd.rotation[3]);
+      if (nd.scale) obj.scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+    }
+    obj.userData.restQ = obj.quaternion.clone();
+    obj.userData.restP = obj.position.clone();
+    nodeObjs[nodeIdx] = obj;
+    if (obj.isBone && nd.name) bonesByName[nd.name] = obj;
     if (nd.children) {
       for (const cid of nd.children) obj.add(buildGlbNode(cid));
     }
     return obj;
   }
+
   const sceneDef = gltf.scenes[gltf.scene || 0];
   const group = new THREE.Group();
   for (const nid of sceneDef.nodes) group.add(buildGlbNode(nid));
+
+  group.updateMatrixWorld(true);
+  for (const { mesh, skinIndex } of skinBindings) {
+    const skinDef = gltf.skins[skinIndex];
+    const bones = skinDef.joints.map((ji) => nodeObjs[ji]);
+    const boneInverses = [];
+    if (skinDef.inverseBindMatrices !== undefined) {
+      const ibmData = readAccessor(skinDef.inverseBindMatrices);
+      for (let i = 0; i < bones.length; i++) {
+        boneInverses.push(new THREE.Matrix4().fromArray(ibmData, i * 16));
+      }
+    }
+    mesh.bind(new THREE.Skeleton(bones, boneInverses), new THREE.Matrix4());
+  }
+
+  const animations = [];
+  for (let ai = 0; ai < (gltf.animations || []).length; ai++) {
+    const animDef = gltf.animations[ai];
+    const tracks = [];
+    for (const ch of (animDef.channels || [])) {
+      if (ch.target.node === undefined) continue;
+      const targetObj = nodeObjs[ch.target.node];
+      if (!targetObj) continue;
+      const sampler = animDef.samplers && animDef.samplers[ch.sampler];
+      if (!sampler) continue;
+      const rawTimes = readAccessor(sampler.input);
+      const rawVals = readAccessor(sampler.output);
+      if (!rawTimes || !rawVals) continue;
+      const times = rawTimes instanceof Float32Array ? rawTimes : new Float32Array(rawTimes);
+      const vals = rawVals instanceof Float32Array ? rawVals : new Float32Array(rawVals);
+      let track = null;
+      if (ch.target.path === 'translation') {
+        track = new THREE.VectorKeyframeTrack(targetObj.uuid + '.position', times, vals);
+      } else if (ch.target.path === 'rotation') {
+        track = new THREE.QuaternionKeyframeTrack(targetObj.uuid + '.quaternion', times, vals);
+      } else if (ch.target.path === 'scale') {
+        track = new THREE.VectorKeyframeTrack(targetObj.uuid + '.scale', times, vals);
+      }
+      if (track) {
+        if (sampler.interpolation === 'STEP') track.setInterpolation(THREE.InterpolateDiscrete);
+        tracks.push(track);
+      }
+    }
+    if (tracks.length > 0) {
+      animations.push(new THREE.AnimationClip(animDef.name || ('anim_' + ai), -1, tracks));
+    }
+  }
+
+  group.userData.bones = bonesByName;
+  group.userData.animations = animations;
   return group;
 }
 
 function syncRigGlbDemo(rig) {
   if (!rig || !rig.root) return;
   if (useGlbXenomorph) {
-    if (!glbXenomorphTemplate) {
-      if (typeof window !== 'undefined' && window.XENOMORPH_GLB_B64) {
-        try {
-          const binStr = atob(window.XENOMORPH_GLB_B64);
-          const bytes = new Uint8Array(binStr.length);
-          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-          glbXenomorphTemplate = parseGLBToGroup(bytes.buffer);
-        } catch (e) {
-          useGlbXenomorph = false;
-          applyXenoModelMode();
-          toast('GLB DECODE FAILED');
-          return;
-        }
-      } else {
-        if (!glbXenomorphLoading) {
-          glbXenomorphLoading = true;
-          fetch('assets/models/xenomorph-sample.glb')
-            .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-            .then((buf) => {
-              glbXenomorphTemplate = parseGLBToGroup(buf);
-              glbXenomorphLoading = false;
-              applyXenoModelMode();
-              toast('XENOMORPH GLB SAMPLE LOADED');
-            })
-            .catch(() => {
-              glbXenomorphLoading = false;
-              useGlbXenomorph = false;
-              applyXenoModelMode();
-              toast('GLB LOAD FAILED');
-            });
-        }
-        return;
+    if (!glbXenomorphBuffer) {
+      if (!glbXenomorphLoading) {
+        glbXenomorphLoading = true;
+        fetch('assets/models/realistic_xenomorph_rig.glb')
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+          .then((buf) => {
+            glbXenomorphBuffer = buf;
+            glbXenomorphLoading = false;
+            applyXenoModelMode();
+          })
+          .catch((err) => {
+            glbXenomorphLoading = false;
+            useGlbXenomorph = false;
+            applyXenoModelMode();
+            console.warn('Could not load realistic_xenomorph_rig.glb:', err);
+            toast('GLB LOAD FAILED (USE LOCAL SERVER)');
+          });
       }
+      return;
     }
     if (!rig.glbGroup) {
-      rig.glbGroup = glbXenomorphTemplate.clone();
-      rig.root.add(rig.glbGroup);
+      const alienScene = parseGLBToGroup(glbXenomorphBuffer);
+      alienScene.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+          for (const m of mats) {
+            if (m.metalness > 0.35) m.metalness = 0.35;
+          }
+        }
+      });
+      alienScene.scale.setScalar(0.52);
+      alienScene.position.set(0, 0, 0);
+      const pivot = new THREE.Group();
+      pivot.rotation.y = Math.PI;
+      pivot.add(alienScene);
+      rig.glbGroup = pivot;
+      rig.root.add(pivot);
+      const clips = alienScene.userData.animations || [];
+      if (clips.length > 0) {
+        rig.glbMixer = new THREE.AnimationMixer(alienScene);
+        rig.glbActions = {};
+        for (const clip of clips) {
+          const shortName = clip.name.split('|').pop().toLowerCase();
+          rig.glbActions[shortName] = rig.glbMixer.clipAction(clip);
+        }
+        const startName = rig.isDead ? 'die' : 'idle';
+        const startAct = rig.glbActions[startName] || rig.glbActions.idle || rig.glbActions[Object.keys(rig.glbActions)[0]];
+        if (startAct) {
+          startAct.play();
+          if (rig.isDead) { startAct.time = startAct.getClip().duration; startAct.paused = true; }
+          rig.glbCurAction = startAct;
+          rig.glbMixer.update(0.016);
+        }
+      }
     }
     rig.glbGroup.visible = true;
     for (const ch of rig.root.children) {
@@ -3827,6 +4005,75 @@ function syncRigGlbDemo(rig) {
         delete ch.userData.wasVisible;
       }
     }
+  }
+}
+
+function playGlbRigAnim(rig, name, fade = 0.22, loopOnce = false) {
+  if (!rig || !rig.glbActions) return;
+  const next = rig.glbActions[name] || rig.glbActions.idle;
+  if (!next || next === rig.glbCurAction) return;
+  if (!loopOnce && rig._animCooldown > 0) return;
+  rig._animCooldown = 0.25;
+  next.reset();
+  next.setLoop(loopOnce ? THREE.LoopOnce : THREE.LoopRepeat);
+  next.clampWhenFinished = loopOnce;
+  next.enabled = true;
+  next.play();
+  if (rig.glbCurAction) rig.glbCurAction.crossFadeTo(next, fade, true);
+  rig.glbCurAction = next;
+}
+
+function updateAllGlbAlienMixers(dt) {
+  if (!useGlbXenomorph) return;
+  for (const rig of glbAlienRigs) {
+    if (!rig.glbMixer || !rig.root.visible) continue;
+    if (rig._animCooldown > 0) rig._animCooldown = Math.max(0, rig._animCooldown - dt);
+    if (rig.isDead) {
+      if (rig.glbActions && rig.glbActions.die && rig.glbCurAction !== rig.glbActions.die) {
+        playGlbRigAnim(rig, 'die', 0.01, true);
+        rig.glbCurAction.time = rig.glbCurAction.getClip().duration;
+        rig.glbCurAction.paused = true;
+      }
+      rig.glbMixer.update(0);
+      continue;
+    }
+    let instSpeed = 0;
+    if (rig._prevPos && dt > 0.0001) {
+      const dx = rig.root.position.x - rig._prevPos.x;
+      const dz = rig.root.position.z - rig._prevPos.z;
+      instSpeed = Math.hypot(dx, dz) / dt;
+    } else if (!rig._prevPos) {
+      rig._prevPos = new THREE.Vector3();
+      rig._prevPos.copy(rig.root.position);
+    }
+    rig._prevPos.copy(rig.root.position);
+    if (rig._smoothSpeed === undefined) rig._smoothSpeed = instSpeed;
+    else rig._smoothSpeed = lerp(rig._smoothSpeed, instSpeed, 1 - Math.exp(-dt * 8));
+    const spd = rig._smoothSpeed;
+    const nearKill = (state === 'dying' || state === 'dead') && rig.root.position.distanceTo(player.pos) < 3.2;
+    const curName = rig._animName || 'idle';
+    let target = curName;
+    if (nearKill) {
+      if (state === 'dying' && deathT < 2.25) {
+        target = 'idle';
+      } else {
+        target = (rig.glbActions && rig.glbActions.attack1) ? 'attack1' : 'kill1';
+      }
+    } else if (curName === 'run1') {
+      if (spd < 0.12) target = 'idle';
+      else if (spd < 2.15) target = 'walk';
+    } else if (curName === 'walk') {
+      if (spd > 2.6) target = 'run1';
+      else if (spd < 0.12) target = 'idle';
+    } else {
+      if (spd > 2.6) target = 'run1';
+      else if (spd > 0.3) target = 'walk';
+      else target = 'idle';
+    }
+    rig._animName = target;
+    if (nearKill && target !== curName) rig._animCooldown = 0;
+    playGlbRigAnim(rig, target, nearKill ? 0.12 : 0.22, false);
+    rig.glbMixer.update(dt);
   }
 }
 
@@ -6455,6 +6702,7 @@ function buildOperatingRoom(y0) {
 
   // Dead alien on the operating table
   const deadAlien = createAlienRig();
+  deadAlien.isDead = true;
   deadAlien.root.position.set(-0.62, y0 + 1.04, 1.22);
   deadAlien.root.rotation.order = 'YXZ';
   deadAlien.root.rotation.set(0, 0, -Math.PI / 2);
@@ -10028,6 +10276,43 @@ function poseDeath(t) {
   const from = deathArmed ? deathFrom : new THREE.Vector3(side * 0.4, EYE, door ? door.z : 0);
   const yawFrom = deathArmed ? deathYaw0 : yawForForward(new THREE.Vector3(side, 0, 0));
   const pitchFrom = deathArmed ? deathPitch0 : -0.04;
+  const chomp = chompPose(t);
+
+  if (useGlbXenomorph && customKill && !shot) {
+    const grab = smooth(t, 0.05, 0.55);
+    const lift = smooth(t, 0.35, 1.35);
+    const dirX = (recaptureAlienPos.x + worldOffX) - from.x;
+    const dirZ = recaptureAlienPos.z - from.z;
+    const dirLen = Math.hypot(dirX, dirZ);
+    const nx = dirLen > 0.05 ? dirX / dirLen : 0;
+    const nz = dirLen > 0.05 ? dirZ / dirLen : ((survivorActive && from.z > 0) ? -1 : 1);
+
+    const liftedY = lerp(from.y, survBaseY + 1.66, lift) + Math.sin(t * 15) * 0.014 * lift;
+    player.pos.set(from.x, liftedY, from.z);
+
+    const standDist = lerp(1.28, 1.12, lift) - (chomp.active ? chomp.near * 0.10 : 0);
+    const targetAlienPos = new THREE.Vector3(
+      (from.x - worldOffX) + nx * standDist,
+      survBaseY + 0.1 * lift,
+      from.z + nz * standDist
+    );
+    const feet = recaptureAlienPos.clone().lerp(targetAlienPos, grab);
+    rig.root.position.copy(feet);
+    rig.root.rotation.order = 'YXZ';
+    const faceYou = yawForForward(new THREE.Vector3(-nx, 0, -nz));
+    rig.root.rotation.y = lerpAngle(rig.root.rotation.y, faceYou, Math.max(grab, 0.25));
+    rig.root.rotation.x = lerp(0, 0.05, lift);
+    rig.root.rotation.z = 0;
+
+    const lookYaw = yawForForward(new THREE.Vector3(nx, 0, nz));
+    const lookPitch = Math.atan2((survBaseY + 1.95) - liftedY, Math.max(0.35, standDist));
+    yaw = lerpAngle(yawFrom, lookYaw, grab);
+    pitch = lerp(pitchFrom, lookPitch, Math.max(grab, lift));
+    roll = Math.sin(t * 5.2) * 0.07 * lift;
+
+    if (rig.mawLight) rig.mawLight.intensity = 0.25 + 1.8 * lift;
+    return;
+  }
 
   const drop = smooth(t, DEATH_DROP_A, DEATH_DROP_B);
   const drag = smooth(t, DEATH_DRAG_A, DEATH_DRAG_B);
@@ -10054,22 +10339,32 @@ function poseDeath(t) {
   const steppedOut = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * 0.2, 0, door.z);
   const aheadZ = customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 1.75 : -1.75)) : Math.max(1.05, hauled.z - 1.75);
   const ahead = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY, aheadZ);
-  const over = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY - 0.25, customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 1.32 : -1.32)) : 0.4);
+  const over = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY - 0.12, customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 0.96 : -0.96)) : 0.4);
   const feet = closet.clone().lerp(steppedOut, smooth(t, 0.05, 0.55));
   feet.lerp(ahead, Math.max(drop, drag));
   feet.lerp(over, loom);
-  const chomp = chompPose(t);
   if (chomp.active) {
-    feet.y += chomp.near * 0.08;
-    feet.z += chomp.near * ((survivorActive && from.z > 0) ? -0.16 : 0.16);
+    feet.y += chomp.near * 0.06;
+    feet.z += chomp.near * ((survivorActive && from.z > 0) ? -0.18 : 0.18);
   }
   rig.root.position.copy(feet);
   rig.root.rotation.order = 'YXZ';
-  const faceYou = yawForForward(new THREE.Vector3(0, 0, (survivorActive && from.z > 0) ? -1 : 1));
+  const toPlayerX = (hauled.x - worldOffX) - feet.x;
+  const toPlayerZ = hauled.z - feet.z;
+  const faceYou = (Math.hypot(toPlayerX, toPlayerZ) > 0.05)
+    ? yawForForward(new THREE.Vector3(toPlayerX, 0, toPlayerZ))
+    : yawForForward(new THREE.Vector3(0, 0, (survivorActive && from.z > 0) ? -1 : 1));
   const faceHall = (recaptureMode || customKill) ? faceYou : yawForForward(new THREE.Vector3(-side, 0, 0));
   rig.root.rotation.y = lerpAngle(faceHall, faceYou, Math.max(drop, drag));
-  rig.root.rotation.x = lerp(0, -0.56, loom);
+  rig.root.rotation.x = lerp(0, -1.02, loom);
   rig.root.rotation.z = 0;
+  if (loom > 0.05) {
+    const headDist = Math.max(0.28, Math.hypot(toPlayerX, toPlayerZ) - 0.35);
+    const lookPitch = Math.atan2(Math.max(0.35, (feet.y + 1.05) - hauled.y), headDist);
+    const lookYaw = yawForForward(new THREE.Vector3(-toPlayerX, 0, -toPlayerZ));
+    if (Math.hypot(toPlayerX, toPlayerZ) > 0.05) yaw = lerpAngle(yaw, lookYaw, loom);
+    pitch = lerp(pitch, lookPitch, loom);
+  }
 
   const firstOpen = smooth(t, DEATH_OPEN_A, DEATH_OPEN_B);
   const wide = chomp.active ? lerp(1, 0.4, chomp.near) : 1;
@@ -12212,6 +12507,16 @@ function useStunBaton() {
       toast('WORKING JOE SHORT-CIRCUITED (10S)!');
     }
   }
+  if (survSkelGroup && survSkelGroup.visible && survSkelState !== 'stunned') {
+    const sd = Math.hypot(survSkelGroup.position.x - player.pos.x, survSkelGroup.position.z - player.pos.z);
+    const sameFl = Math.abs(player.pos.y - EYE - survSkelGroup.position.y) < 1.8;
+    if (sameFl && sd < 3.4) {
+      hitJoe = true;
+      survSkelState = 'stunned';
+      survSkelStunT = 8.0;
+      toast('XENOMORPH STUNNED (8S)!');
+    }
+  }
   playElectricZap(hitJoe);
 }
 
@@ -12396,6 +12701,24 @@ function updateFlamethrower(dt) {
           const wasBurning = survJoeBurnT > 0.2;
           survJoeBurnT = 6.5;
           if (!wasBurning) toast('WORKING JOE IGNITED — FIRE WON\'T KILL IT!');
+        }
+      }
+    }
+    if (survivorActive && survSkelGroup && survSkelGroup.visible) {
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const toSkel = new THREE.Vector3(
+        survSkelGroup.position.x - camera.position.x,
+        survSkelGroup.position.y + 1.1 - camera.position.y,
+        survSkelGroup.position.z - camera.position.z
+      );
+      const dist = toSkel.length();
+      if (dist < 7.5 && dist > 0.1) {
+        toSkel.multiplyScalar(1 / dist);
+        if (camDir.dot(toSkel) > 0.72) {
+          const wasBurning = survSkelBurnT > 0.2;
+          survSkelBurnT = 5.0;
+          if (!wasBurning) toast('XENOMORPH IGNITED!');
         }
       }
     }
@@ -16066,8 +16389,10 @@ function update(dt) {
       renderSecurityTuner();
     }
   }
+  updateAllGlbAlienMixers(dt);
   if (survivorActive) {
     if (state === 'joeDying') updateJoeDeath(dt);
+    else if (state === 'skelDying') updateSkelDeath(dt);
     else updateSurvivor(dt);
     updateMotionTracker(dt);
   } else if (level3Active) {
@@ -18938,6 +19263,9 @@ function buildSurvivorBasement() {
   survJoeRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), joeEyeMat.clone());
   survJoeRightEye.position.set(0.042, 1.63, -0.115); survJoeGroup.add(survJoeRightEye);
 
+  // Duplicate test enemy disabled (survAlien now uses realistic_xenomorph_rig.glb)
+  survSkelGroup = null;
+
   // Empty open Working Joe glass case at the end of the left hall facing the Ready Room exit
   const ejx = sx - 11.48, ejz = 7.0;
   const ejCaseMat = new THREE.MeshStandardMaterial({ color: 0x1c232b, metalness: 0.72, roughness: 0.34 });
@@ -19380,6 +19708,18 @@ function resetSurvivor() {
   }
   if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0xf2f6ff); survJoeLeftEye.material.emissive.setHex(0xdbe6ff); }
   if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0xf2f6ff); survJoeRightEye.material.emissive.setHex(0xdbe6ff); }
+  survSkelState = 'patrol';
+  survSkelSearchT = 0;
+  survSkelWP = 0;
+  survSkelStunT = 0;
+  survSkelBurnT = 0;
+  survSkelWalkT = 0;
+  survSkelAnimT = 0;
+  if (survSkelGroup) {
+    survSkelGroup.visible = false;
+    survSkelGroup.position.set(SURV_X + 9.5, SURV_Y, 7.0);
+    survSkelGroup.rotation.set(0, yawForForward(new THREE.Vector3(-1, 0, 0)), 0);
+  }
   const alienStarts = [[SURV_X + 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, -8.5], [SURV_X - 10.5, SURV_Y2, 8.0], [SURV_X + 10.5, SURV_Y2, 8.0]];
   const alienIdx = Math.floor(Math.random() * alienStarts.length);
   survAlienState = 'patrol';
@@ -19430,9 +19770,17 @@ function startSurvivor() {
 function interactSurvReadyDoor() {
   if (!survivorActive || survReadyDoorOpen) return;
   survReadyDoorOpen = true;
+  if (survSkelGroup) {
+    survSkelGroup.visible = true;
+    if (survSkelGroup.children.length === 0) {
+      toast('realistic_xenomorph_rig.glb NOT LOADED — OPEN VIA http://localhost:8000');
+    }
+  }
   hydraulic();
   playDoorSound();
-  toast('CLOCK STARTED — FIND UPPER FLOOR GENERATOR!');
+  if (!survSkelGroup || survSkelGroup.children.length > 0) {
+    toast('CLOCK STARTED — FIND UPPER FLOOR GENERATOR!');
+  }
 }
 
 function pickupSurvStun() {
@@ -19696,6 +20044,7 @@ function updateSurvivor(dt) {
     survStarted = true;
     if (survAlien) survAlien.root.visible = true;
     if (survJoeGroup) survJoeGroup.visible = true;
+    if (survSkelGroup) survSkelGroup.visible = true;
   }
   if (survStarted) survTime += dt;
   if (survGenDone && Math.abs(player.pos.x - SURV_X) < 1.2 && player.pos.z > 10.6 && (player.pos.y - EYE) >= 1.8) {
@@ -19704,6 +20053,10 @@ function updateSurvivor(dt) {
   }
   if (survStarted && survJoeGroup && survJoeGroup.visible) {
     updateWorkingJoe(dt);
+    if (state !== 'play') return;
+  }
+  if (survStarted && survSkelGroup && survSkelGroup.visible) {
+    updateSurvSkeleton(dt);
     if (state !== 'play') return;
   }
 
@@ -19993,6 +20346,9 @@ function survDoorSteer(cx, cz, cy, tx, tz) {
       if (cdx < -9.0 && tdx > -9.0) return [SURV_X - 10.5, tz < 0 ? -8.5 : 7.0];
       if (cdx > 9.0 && tdx < 9.0) return [SURV_X + 10.5, tz < 0 ? -8.5 : 7.0];
     }
+    if (Math.abs(cdx) < 9.0 && ((cz <= -7.0 && tz >= 5.5) || (cz >= 5.5 && tz <= -7.0))) {
+      return [SURV_X + (cdx >= 0 ? 10.5 : -10.5), cz <= -7.0 ? -8.5 : 7.0];
+    }
   } else {
     if (cdx > 11.7 && tdx <= 11.7) return (cdx > 12.2 && Math.abs(cz + 6.0) > 0.35) ? [SURV_X + 12.6, -6.0] : [SURV_X + 10.6, -6.0];
     if (Math.abs(cdx) <= 11.7 && tdx > 11.9) return [SURV_X + 12.6, -6.0];
@@ -20001,6 +20357,9 @@ function survDoorSteer(cx, cz, cy, tx, tz) {
     if (cz > -7.0 && cz < 6.5) {
       if (cdx < -9.0 && tdx > -9.0) return [SURV_X - 10.5, tz < 0 ? -8.5 : 8.0];
       if (cdx > 9.0 && tdx < 9.0) return [SURV_X + 10.5, tz < 0 ? -8.5 : 8.0];
+    }
+    if (Math.abs(cdx) < 9.0 && ((cz <= -7.0 && tz >= 6.5) || (cz >= 6.5 && tz <= -7.0))) {
+      return [SURV_X + (cdx >= 0 ? 10.5 : -10.5), cz <= -7.0 ? -8.5 : 8.0];
     }
   }
   return [tx, tz];
@@ -20181,6 +20540,225 @@ function updateWorkingJoe(dt) {
   }
 }
 
+const _skelEuler = new THREE.Euler();
+const _skelQuat = new THREE.Quaternion();
+function poseSkelBone(name, rx, ry, rz) {
+  const b = survSkelBones && survSkelBones[name];
+  if (!b || !b.userData.restQ) return;
+  _skelEuler.set(rx, ry, rz, 'XYZ');
+  _skelQuat.setFromEuler(_skelEuler);
+  b.quaternion.copy(b.userData.restQ).multiply(_skelQuat);
+}
+
+function playSurvSkelAnim(name, fade = 0.18, loopOnce = false) {
+  if (!survSkelActions) return;
+  const next = survSkelActions[name] || survSkelActions.idle;
+  if (!next || next === survSkelCurAction) return;
+  next.reset();
+  next.setLoop(loopOnce ? THREE.LoopOnce : THREE.LoopRepeat);
+  next.clampWhenFinished = loopOnce;
+  next.enabled = true;
+  next.play();
+  if (survSkelCurAction) {
+    survSkelCurAction.crossFadeTo(next, fade, true);
+  }
+  survSkelCurAction = next;
+}
+
+function animateSurvSkeleton(dt, mode, moving) {
+  survSkelAnimT += dt;
+  if (survSkelMixer && survSkelActions) {
+    if (mode === 'kill') playSurvSkelAnim('kill1', 0.1, true);
+    else if (mode === 'stunned') playSurvSkelAnim('die', 0.15, true);
+    else if (mode === 'chase' && moving) playSurvSkelAnim('run1', 0.15, false);
+    else if (moving) playSurvSkelAnim('walk', 0.18, false);
+    else playSurvSkelAnim('idle', 0.2, false);
+    survSkelMixer.update(dt);
+    return;
+  }
+  const hasMixamo = survSkelBones && survSkelBones['mixamorig:Spine'];
+  if (!hasMixamo) {
+    const pivot = survSkelGroup && survSkelGroup.userData.pivot;
+    if (!pivot) return;
+    if (mode === 'stunned') {
+      pivot.position.y = 0;
+      pivot.rotation.set(
+        -0.14 + Math.sin(survSkelAnimT * 28) * 0.08,
+        Math.PI + Math.sin(survSkelAnimT * 34) * 0.16,
+        Math.cos(survSkelAnimT * 31) * 0.12
+      );
+      return;
+    }
+    if (moving) {
+      const bob = Math.abs(Math.sin(survSkelWalkT)) * (mode === 'chase' ? 0.075 : 0.045);
+      const sway = Math.sin(survSkelWalkT) * (mode === 'chase' ? 0.07 : 0.045);
+      const lean = mode === 'chase' ? -0.14 : -0.06;
+      pivot.position.y = bob;
+      pivot.rotation.set(lean, Math.PI + sway * 0.9, sway);
+    } else {
+      const scan = mode === 'search' ? Math.sin(survSkelAnimT * 2.8) * 0.28 : Math.sin(survSkelAnimT * 1.6) * 0.06;
+      pivot.position.y = Math.sin(survSkelAnimT * 2.1) * 0.02;
+      pivot.rotation.set(mode === 'chase' ? -0.1 : 0, Math.PI + scan, 0);
+    }
+    return;
+  }
+  if (mode === 'stunned') {
+    const j = Math.sin(survSkelAnimT * 38) * 0.22;
+    poseSkelBone('mixamorig:Spine', 0, j * 0.6, -0.26 + Math.cos(survSkelAnimT * 29) * 0.14);
+    poseSkelBone('mixamorig:Head', j, Math.cos(survSkelAnimT * 31) * 0.35, -0.25);
+    poseSkelBone('mixamorig:LeftArm', 0, 0, -0.45 + j);
+    poseSkelBone('mixamorig:RightArm', 0, 0, -0.45 - j);
+    poseSkelBone('mixamorig:LeftUpLeg', 0, 0, 0.08);
+    poseSkelBone('mixamorig:RightUpLeg', 0, 0, -0.08);
+    poseSkelBone('mixamorig:LeftLeg', 0, 0, 0.25);
+    poseSkelBone('mixamorig:RightLeg', 0, 0, 0.25);
+    return;
+  }
+  const stride = moving ? Math.sin(survSkelWalkT) * (mode === 'chase' ? 0.62 : 0.44) : 0;
+  const kneeL = moving ? Math.max(0.06, -Math.cos(survSkelWalkT) * 0.68) : 0.08;
+  const kneeR = moving ? Math.max(0.06, Math.cos(survSkelWalkT) * 0.68) : 0.08;
+  poseSkelBone('mixamorig:LeftUpLeg', 0, 0, -stride);
+  poseSkelBone('mixamorig:RightUpLeg', 0, 0, stride);
+  poseSkelBone('mixamorig:LeftLeg', 0, 0, kneeL);
+  poseSkelBone('mixamorig:RightLeg', 0, 0, kneeR);
+
+  const hips = survSkelBones['mixamorig:Hips'];
+  if (hips && hips.userData.restP) {
+    hips.position.y = hips.userData.restP.y + (moving ? Math.abs(Math.sin(survSkelWalkT)) * 0.022 : Math.sin(survSkelAnimT * 2.2) * 0.006);
+  }
+  const torsoTwist = moving ? Math.sin(survSkelWalkT) * 0.08 : 0;
+  const hunch = mode === 'chase' ? -0.22 : (mode === 'search' ? -0.1 : -0.05);
+  poseSkelBone('mixamorig:Spine', 0, torsoTwist, hunch);
+  poseSkelBone('mixamorig:Spine1', 0, torsoTwist * 0.6, hunch * 0.5);
+
+  if (mode === 'chase') {
+    const reach = -1.05 + Math.sin(survSkelWalkT) * 0.16;
+    poseSkelBone('mixamorig:LeftArm', -0.22, -0.14, reach);
+    poseSkelBone('mixamorig:RightArm', 0.22, 0.14, reach - Math.sin(survSkelWalkT) * 0.32);
+    poseSkelBone('mixamorig:LeftForeArm', 0, 0, -0.38);
+    poseSkelBone('mixamorig:RightForeArm', 0, 0, -0.38);
+  } else {
+    poseSkelBone('mixamorig:LeftArm', 0, 0, stride * 0.55 - 0.1);
+    poseSkelBone('mixamorig:RightArm', 0, 0, -stride * 0.55 - 0.1);
+    poseSkelBone('mixamorig:LeftForeArm', 0, 0, -0.28);
+    poseSkelBone('mixamorig:RightForeArm', 0, 0, -0.28);
+  }
+  const headScan = mode === 'search' ? Math.sin(survSkelAnimT * 3.1) * 0.36 : Math.sin(survSkelAnimT * 1.7) * 0.08;
+  poseSkelBone('mixamorig:Head', 0, headScan, mode === 'chase' ? 0.12 : 0);
+}
+
+function updateSurvSkeleton(dt) {
+  if (!survSkelGroup || !survSkelGroup.visible || survSkelGroup.children.length === 0) return;
+  if (survSkelBurnT > 0) {
+    survSkelBurnT = Math.max(0, survSkelBurnT - dt);
+    emitJoeFireAndSmoke(survSkelGroup.position, dt);
+  }
+  if (survSkelState === 'stunned') {
+    survSkelStunT -= dt;
+    animateSurvSkeleton(dt, 'stunned', false);
+    if (survSkelStunT <= 0) {
+      survSkelState = 'patrol';
+      toast('XENOMORPH RECOVERED');
+    }
+    return;
+  }
+  const hidden = isPlayerHiddenInSurvLocker() || isPlayerHiddenInSurvVent();
+  const sameFloor = Math.abs((player.pos.y - survEyeCur) - survSkelGroup.position.y) < 1.8;
+  const distP = Math.hypot(player.pos.x - survSkelGroup.position.x, player.pos.z - survSkelGroup.position.z);
+  const running = !!(keys.ShiftLeft || keys.ShiftRight);
+  const detectR = hidden ? 0 : (running ? 11.0 : 8.0);
+  if (!hidden && ((sameFloor && distP < detectR) || survSkelState === 'search')) {
+    if (survSkelState !== 'chase') survSkelState = 'chase';
+  } else if (hidden && survSkelState === 'chase' && sameFloor) {
+    survSkelState = 'search';
+    survSkelSearchT = 5.0;
+    if (isPlayerHiddenInSurvVent()) {
+      const [vx, , vz] = survVentRoomAnchor(survVentId || 1);
+      survSkelSearchX = vx; survSkelSearchZ = vz;
+    } else {
+      survSkelSearchX = (player.pos.x - SURV_X) < 0 ? SURV_X - 14.2 : SURV_X + 14.2;
+      survSkelSearchZ = 1.9;
+    }
+  } else if (survSkelState !== 'search' && (hidden || !sameFloor || distP > 13.0)) {
+    survSkelState = 'patrol';
+  }
+
+  let tx, tz, spd;
+  if (survSkelState === 'chase') {
+    tx = player.pos.x; tz = player.pos.z; spd = survSkelBurnT > 0 ? 1.55 : 2.25;
+  } else if (survSkelState === 'search') {
+    survSkelSearchT -= dt;
+    tx = survSkelSearchX; tz = survSkelSearchZ; spd = 1.85;
+    if (Math.hypot(tx - survSkelGroup.position.x, tz - survSkelGroup.position.z) < 0.65) {
+      spd = 0;
+      const lookDir = tx < SURV_X ? -1 : 1;
+      survSkelGroup.rotation.y = yawForForward(new THREE.Vector3(lookDir, 0, Math.sin(performance.now() * 0.0024) * 0.5));
+    }
+    if (survSkelSearchT <= 0) {
+      survSkelState = 'patrol';
+      survSkelWP = (survSkelGroup.position.x - SURV_X) < 0 ? 1 : 0;
+    }
+  } else {
+    const sWps = [[SURV_X + 10.5, 7.0], [SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 7.0]];
+    const wp = sWps[survSkelWP % sWps.length];
+    tx = wp[0]; tz = wp[1]; spd = 1.55;
+    if (Math.hypot(tx - survSkelGroup.position.x, tz - survSkelGroup.position.z) < 0.7) survSkelWP += 1;
+  }
+  if (spd > 0) [tx, tz] = survDoorSteer(survSkelGroup.position.x, survSkelGroup.position.z, survSkelGroup.position.y, tx, tz);
+  const sdx = tx - survSkelGroup.position.x;
+  const sdz = tz - survSkelGroup.position.z;
+  const sdist = Math.hypot(sdx, sdz);
+  const moving = spd > 0 && sdist > 0.05;
+  if (moving) {
+    const nx = sdx / sdist, nz = sdz / sdist;
+    const step = Math.min(sdist, spd * dt);
+    survMoveNpc(survSkelGroup.position, nx * step, nz * step, survSkelGroup.position.y);
+    survSkelGroup.rotation.y = lerpAngle(survSkelGroup.rotation.y, yawForForward(new THREE.Vector3(nx, 0, nz)), 1 - Math.exp(-dt * 7));
+    survSkelWalkT += dt * (survSkelState === 'chase' ? 9.5 : 6.2);
+  }
+  animateSurvSkeleton(dt, survSkelState, moving);
+  if (!hidden && sameFloor && distP < 0.95) {
+    state = 'skelDying';
+    survJoeDeathT = 0;
+    survJoeScreamPlayed = false;
+    closeSecurityTuner();
+    document.body.classList.add('dying');
+    toast('THE XENOMORPH CAUGHT YOU!');
+  }
+}
+
+function updateSkelDeath(dt) {
+  survJoeDeathT += dt;
+  const t = survJoeDeathT;
+  if (survSkelGroup) {
+    const dx = survSkelGroup.position.x - player.pos.x;
+    const dz = survSkelGroup.position.z - player.pos.z;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const tx = player.pos.x + (dx / len) * 0.72 + Math.sin(t * 22) * 0.02;
+    const tz = player.pos.z + (dz / len) * 0.72;
+    survSkelGroup.position.x = lerp(survSkelGroup.position.x, tx, 1 - Math.exp(-dt * 12));
+    survSkelGroup.position.z = lerp(survSkelGroup.position.z, tz, 1 - Math.exp(-dt * 12));
+    survSkelGroup.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - survSkelGroup.position.x, 0, player.pos.z - survSkelGroup.position.z));
+    animateSurvSkeleton(dt, 'kill', false);
+    const goalYaw = yawForForward(new THREE.Vector3(survSkelGroup.position.x - player.pos.x, 0, survSkelGroup.position.z - player.pos.z));
+    yaw = lerpAngle(yaw, goalYaw, 1 - Math.exp(-dt * 14));
+  }
+  pitch = lerp(pitch, -0.04 + Math.sin(t * 18) * 0.03, 1 - Math.exp(-dt * 10));
+  roll = Math.sin(t * 26) * 0.06;
+  if (t >= 0.25 && !survJoeScreamPlayed) {
+    survJoeScreamPlayed = true;
+    playManScream();
+  }
+  document.getElementById('redflash').style.opacity = String(0.24 + 0.22 * Math.sin(t * 18));
+  if (t > 1.4) document.getElementById('blackout').style.opacity = String(clamp((t - 1.4) / 0.8, 0, 1));
+  if (t >= 2.3) {
+    roll = 0;
+    document.getElementById('redflash').style.opacity = '0';
+    document.getElementById('blackout').style.opacity = '0';
+    finishSurvivorDeath('skeleton');
+  }
+}
+
 function updateJoeDeath(dt) {
   survJoeDeathT += dt;
   const t = survJoeDeathT;
@@ -20257,7 +20835,8 @@ function updateMotionTracker(dt) {
   const floorTol = 1.8;
   const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(pFootY - aRig.root.position.y) < floorTol;
   const hasJoe = survStarted && jGrp && jGrp.visible && survJoeState !== 'stunned' && Math.abs(pFootY - jGrp.position.y) < floorTol;
-  if (!hasAlien && !hasJoe) {
+  const hasSkel = survStarted && survSkelGroup && survSkelGroup.visible && survSkelGroup.children.length > 0 && survSkelState !== 'stunned' && Math.abs(pFootY - survSkelGroup.position.y) < floorTol;
+  if (!hasAlien && !hasJoe && !hasSkel) {
     if (drawNow) {
       g.fillStyle = '#7dffa8'; g.font = '700 13px ui-monospace, monospace'; g.textAlign = 'center';
       g.fillText('--.-m', cx, h - 12);
@@ -20270,6 +20849,7 @@ function updateMotionTracker(dt) {
   let nearestDist = 999;
   let alienDist = 999;
   let joeDist = 999;
+  let skelDist = 999;
   if (hasAlien) {
     const dx = aRig.root.position.x - player.pos.x;
     const dz = aRig.root.position.z - player.pos.z;
@@ -20296,6 +20876,20 @@ function updateMotionTracker(dt) {
       const jy = cy - Math.cos(relAngle) * pr;
       g.fillStyle = survJoeState === 'chase' ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(255, 174, 66, ' + pulse + ')';
       g.beginPath(); g.arc(jx, jy, 4.8, 0, Math.PI * 2); g.fill();
+    }
+  }
+  if (hasSkel) {
+    const sdx = survSkelGroup.position.x - player.pos.x;
+    const sdz = survSkelGroup.position.z - player.pos.z;
+    skelDist = Math.hypot(sdx, sdz);
+    nearestDist = Math.min(nearestDist, skelDist);
+    if (drawNow) {
+      const relAngle = Math.atan2(sdx, -sdz) + yaw;
+      const pr = Math.min(68, (skelDist / maxR) * 68);
+      const sxp = cx + Math.sin(relAngle) * pr;
+      const syp = cy - Math.cos(relAngle) * pr;
+      g.fillStyle = survSkelState === 'chase' ? 'rgba(255, 77, 58, ' + pulse + ')' : 'rgba(220, 245, 255, ' + pulse + ')';
+      g.beginPath(); g.arc(sxp, syp, 4.6, 0, Math.PI * 2); g.fill();
     }
   }
   if (drawNow) {
@@ -20389,7 +20983,8 @@ function finishSurvivorDeath(killer = 'alien') {
   if (lvlBtn) { lvlBtn.style.display = 'inline-block'; lvlBtn.textContent = 'RESTART THE BASEMENT'; }
   document.getElementById('end-kicker').textContent = 'SURVIVOR MODE // THE BASEMENT';
   document.getElementById('end-title').textContent = killer === 'joe' ? 'TERMINATED' : 'CONSUMED';
-  document.getElementById('end-body').textContent = (killer === 'joe' ? 'A Working Joe caught you in The Basement after ' : 'The Xenomorph caught you in The Basement after ') + formatSurvTime(survTime) + '.';
+  const killerName = killer === 'joe' ? 'A Working Joe' : 'The Xenomorph';
+  document.getElementById('end-body').textContent = killerName + ' caught you in The Basement after ' + formatSurvTime(survTime) + '.';
   document.getElementById('end-score').textContent = 'Cards ' + survCards + '/2 · Generator ' + (survGenDone ? 'ON' : Math.round(survGenProgress * 100) + '%');
   document.getElementById('end-btn').textContent = 'MAIN CAMPAIGN';
   end.classList.add('show');
