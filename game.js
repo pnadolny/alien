@@ -677,7 +677,7 @@ function makeCanvas(w, h, draw) {
   draw(c.getContext('2d'), w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -795,7 +795,7 @@ function repeatedMat(src, rx, ry, rough, metal) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(rx, ry);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 4;
   return new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: metal });
 }
 
@@ -4476,7 +4476,7 @@ function buildBridge(y0) {
     drawFn(ctx, 256, 128, phase);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 4;
     bridgeCrtFeeds.push({ tex, ctx, w: 256, h: 128, draw: drawFn, phase });
     return tex;
   }
@@ -16536,7 +16536,7 @@ function update(dt) {
   }
   if (bridgeCrtFeeds.length > 0 && !upperActive && !level3Active && !survivorActive && !bayActive) {
     bridgeCrtAccum += dt;
-    if (bridgeCrtAccum >= 0.06) {
+    if (bridgeCrtAccum >= 0.12) {
       bridgeCrtAccum = 0;
       for (const feed of bridgeCrtFeeds) {
         feed.draw(feed.ctx, feed.w, feed.h, birdT + feed.phase);
@@ -16563,7 +16563,102 @@ function update(dt) {
   holdWakeDoors();
 }
 
+const LIGHT_POOL_SIZE = 10;
+const virtualPointLights = [];
+const pointLightPool = [];
+const _vLightWorldPos = new THREE.Vector3();
+const _vLightPoolBuf = [];
+
+function initVirtualPointLights() {
+  scene.traverse((obj) => {
+    if (!obj.isPointLight || obj.userData._isPoolLight || obj.userData._keepRealLight) return;
+    obj.userData._virtVisible = obj.visible;
+    Object.defineProperty(obj, 'visible', {
+      get() { return false; },
+      set(v) { obj.userData._virtVisible = !!v; },
+      configurable: true
+    });
+    virtualPointLights.push(obj);
+  });
+  for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+    const pl = new THREE.PointLight(0xffffff, 0, 10, 2);
+    pl.userData._isPoolLight = true;
+    scene.add(pl);
+    pointLightPool.push(pl);
+  }
+}
+
+function updatePointLightPool() {
+  if (!pointLightPool.length) return;
+  let n = 0;
+  const cx = camera.position.x;
+  const cy = camera.position.y;
+  const cz = camera.position.z;
+  for (let i = 0; i < virtualPointLights.length; i++) {
+    const vl = virtualPointLights[i];
+    if (!vl.userData._virtVisible || vl.intensity <= 0.001) continue;
+    if (vl.parent && !isObjTreeVisible(vl.parent)) continue;
+    vl.getWorldPosition(_vLightWorldPos);
+    const dx = _vLightWorldPos.x - cx;
+    const dy = _vLightWorldPos.y - cy;
+    const dz = _vLightWorldPos.z - cz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    const range = vl.distance > 0 ? vl.distance + 26 : 120;
+    if (vl.distance > 0 && vl.distance < 80 && d2 > range * range) continue;
+    const score = d2 / Math.max(0.25, Math.min(4.0, vl.intensity));
+    let slot = _vLightPoolBuf[n];
+    if (!slot) {
+      slot = { vl: null, x: 0, y: 0, z: 0, score: 0 };
+      _vLightPoolBuf[n] = slot;
+    }
+    slot.vl = vl;
+    slot.x = _vLightWorldPos.x;
+    slot.y = _vLightWorldPos.y;
+    slot.z = _vLightWorldPos.z;
+    slot.score = score;
+    n++;
+  }
+  if (n > LIGHT_POOL_SIZE) {
+    // Partial selection sort for top LIGHT_POOL_SIZE smallest scores (zero allocation)
+    for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+      let minIdx = i;
+      let minScore = _vLightPoolBuf[i].score;
+      for (let j = i + 1; j < n; j++) {
+        if (_vLightPoolBuf[j].score < minScore) {
+          minScore = _vLightPoolBuf[j].score;
+          minIdx = j;
+        }
+      }
+      if (minIdx !== i) {
+        const tmp = _vLightPoolBuf[i];
+        _vLightPoolBuf[i] = _vLightPoolBuf[minIdx];
+        _vLightPoolBuf[minIdx] = tmp;
+      }
+    }
+  }
+  const count = Math.min(LIGHT_POOL_SIZE, n);
+  for (let i = 0; i < count; i++) {
+    const c = _vLightPoolBuf[i];
+    const pl = pointLightPool[i];
+    const vl = c.vl;
+    pl.position.set(c.x, c.y, c.z);
+    pl.color.copy(vl.color);
+    pl.intensity = vl.intensity;
+    pl.distance = vl.distance;
+    pl.decay = vl.decay;
+  }
+  for (let i = count; i < LIGHT_POOL_SIZE; i++) {
+    pointLightPool[i].intensity = 0;
+  }
+}
+
 function render() {
+  const desiredFar = level5Active ? 260 : 95;
+  if (camera.far !== desiredFar) {
+    camera.far = desiredFar;
+    camera.updateProjectionMatrix();
+  }
+  updatePointLightPool();
   renderer.render(scene, camera);
 }
 
@@ -17811,14 +17906,17 @@ function boot() {
   installGrain();
   buildBlood();
   buildDrool();
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const maxDpr = Math.min(window.devicePixelRatio || 1, 1.25);
+  renderer._curDpr = maxDpr;
+  renderer._maxDpr = maxDpr;
+  renderer.setPixelRatio(maxDpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   if ('useLegacyLights' in renderer) renderer.useLegacyLights = true;
 
   scene = new THREE.Scene();
@@ -17841,6 +17939,7 @@ function boot() {
   buildStunBatonViewmodel();
   buildSurvTrackerViewmodel();
   const fill = new THREE.PointLight(0xffe2c4, 0.28, 3.4, 2);
+  fill.userData._keepRealLight = true;
   camera.add(fill);
   globalHemiLight = new THREE.HemisphereLight(0xb7c4ce, 0x1a120c, 0.22);
   scene.add(globalHemiLight);
@@ -17871,6 +17970,7 @@ function boot() {
   buildTarget = null;
   buildTarget = scene;
   if (elev2Group) elev2Group.visible = false;
+  initVirtualPointLights();
 
   if (params.has('selftest')) runSelfTest();
   else if (params.has('endingtest')) runEndingTest();
@@ -17910,8 +18010,34 @@ function applyShot() {
 
 function loop(now) {
   if (!loop.last) loop.last = now;
-  const dt = Math.min(0.05, (now - loop.last) / 1000);
+  const rawDt = (now - loop.last) / 1000;
+  const dt = Math.min(0.05, rawDt);
   loop.last = now;
+  if (state === 'play' && renderer && !params.has('selftest') && !params.has('endingtest') && !params.has('waketest') && rawDt > 0 && rawDt < 0.2) {
+    loop._accum = (loop._accum || 0) + rawDt;
+    loop._frames = (loop._frames || 0) + 1;
+    if (loop._frames >= 45) {
+      const avgDt = loop._accum / loop._frames;
+      loop._accum = 0;
+      loop._frames = 0;
+      const cdUntil = loop._dprCooldown || 0;
+      if (now >= cdUntil) {
+        let nextDpr = renderer._curDpr;
+        if (avgDt > 1 / 38 && renderer._curDpr > 0.85) {
+          nextDpr = renderer._curDpr > 1.05 ? 1.0 : 0.85;
+          loop._dprCooldown = now + 3000;
+        } else if (avgDt < 1 / 56 && renderer._curDpr < renderer._maxDpr) {
+          nextDpr = renderer._curDpr < 0.95 ? 1.0 : renderer._maxDpr;
+          loop._dprCooldown = now + 6000;
+        }
+        if (nextDpr !== renderer._curDpr) {
+          renderer._curDpr = nextDpr;
+          renderer.setPixelRatio(nextDpr);
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+        }
+      }
+    }
+  }
   step(dt);
   requestAnimationFrame(loop);
 }
