@@ -454,6 +454,7 @@ const workingJoeClips = [];
 let survAlien = null;
 let survAlienState = 'patrol';
 let survAlienSearchT = 0, survAlienSearchX = 0, survAlienSearchY = 0, survAlienSearchZ = 0, survAlienSearchHissed = false;
+let survAlienVentId = 1, survAlienVentT = 0;
 let survAlienFloor = 1;
 let survAlienStepT = 0;
 let survAlienStunT = 0;
@@ -3749,17 +3750,18 @@ function parseGLBToGroup(arrayBuffer, sharedCache = null) {
   }
 
   const mats = (sharedCache && sharedCache.mats) ? sharedCache.mats : (gltf.materials || []).map((m) => {
+    const specGloss = m.extensions && m.extensions.KHR_materials_pbrSpecularGlossiness;
     const pbr = m.pbrMetallicRoughness || {};
-    const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+    const bc = (specGloss && specGloss.diffuseFactor) || pbr.baseColorFactor || [1, 1, 1, 1];
     const em = m.emissiveFactor || [0, 0, 0];
-    const map = loadGlbTexture(pbr.baseColorTexture, THREE.SRGBColorSpace);
+    const map = loadGlbTexture((specGloss && specGloss.diffuseTexture) || pbr.baseColorTexture, THREE.SRGBColorSpace);
     const normalMap = loadGlbTexture(m.normalTexture, THREE.NoColorSpace);
     const mrMap = loadGlbTexture(pbr.metallicRoughnessTexture, THREE.NoColorSpace);
     const emissiveMap = loadGlbTexture(m.emissiveTexture, THREE.SRGBColorSpace);
     const matOpts = {
       color: new THREE.Color(bc[0], bc[1], bc[2]),
-      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : (mrMap ? 1 : 0),
-      roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 1,
+      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : (mrMap ? 1 : (specGloss ? 0.25 : 0)),
+      roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : (specGloss ? 0.35 : 1),
       emissive: new THREE.Color(em[0], em[1], em[2]),
       transparent: m.alphaMode === 'BLEND',
       opacity: bc[3] !== undefined ? bc[3] : 1
@@ -3944,7 +3946,7 @@ function syncRigGlbDemo(rig) {
     if (!glbXenomorphBuffer) {
       if (!glbXenomorphLoading) {
         glbXenomorphLoading = true;
-        fetch('assets/models/realistic_xenomorph_rig.glb')
+        fetch('assets/models/alien_isolation_xenomorph_rig.glb')
           .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
           .then((buf) => {
             glbXenomorphBuffer = buf;
@@ -3955,7 +3957,7 @@ function syncRigGlbDemo(rig) {
             glbXenomorphLoading = false;
             useGlbXenomorph = false;
             applyXenoModelMode();
-            console.warn('Could not load realistic_xenomorph_rig.glb:', err);
+            console.warn('Could not load alien_isolation_xenomorph_rig.glb:', err);
             toast('GLB LOAD FAILED (USE LOCAL SERVER)');
           });
       }
@@ -3975,7 +3977,7 @@ function syncRigGlbDemo(rig) {
           }
         }
       });
-      alienScene.scale.setScalar(0.52);
+      alienScene.scale.setScalar(1);
       alienScene.position.set(0, 0, 0);
       const pivot = new THREE.Group();
       pivot.rotation.y = Math.PI;
@@ -3990,6 +3992,9 @@ function syncRigGlbDemo(rig) {
           const shortName = clip.name.split('|').pop().toLowerCase();
           rig.glbActions[shortName] = rig.glbMixer.clipAction(clip);
         }
+        if (!rig.glbActions.run1 && rig.glbActions.run) rig.glbActions.run1 = rig.glbActions.run;
+        if (!rig.glbActions.die && rig.glbActions.death) rig.glbActions.die = rig.glbActions.death;
+        if (!rig.glbActions.kill1 && rig.glbActions.attack1) rig.glbActions.kill1 = rig.glbActions.attack1;
         const startName = rig.isDead ? 'die' : 'idle';
         const startAct = rig.glbActions[startName] || rig.glbActions.idle || rig.glbActions[Object.keys(rig.glbActions)[0]];
         if (startAct) {
@@ -3998,6 +4003,14 @@ function syncRigGlbDemo(rig) {
           rig.glbCurAction = startAct;
           rig.glbMixer.update(0.016);
         }
+      }
+      alienScene.updateMatrixWorld(true);
+      const xBox = new THREE.Box3().setFromObject(alienScene);
+      const xH = xBox.max.y - xBox.min.y;
+      if (xH > 0.01 && isFinite(xH)) {
+        const s = 2.18 / xH;
+        alienScene.scale.setScalar(s);
+        alienScene.position.y = -xBox.min.y * s;
       }
     }
     rig.glbGroup.visible = true;
@@ -4069,6 +4082,7 @@ function updateAllGlbAlienMixers(dt) {
     if (rig._smoothSpeed === undefined) rig._smoothSpeed = instSpeed;
     else rig._smoothSpeed = lerp(rig._smoothSpeed, instSpeed, 1 - Math.exp(-dt * 8));
     const spd = rig._smoothSpeed;
+    if (rig._fearT > 0) rig._fearT = Math.max(0, rig._fearT - dt);
     const nearKill = (state === 'dying' || state === 'dead') && rig.root.position.distanceTo(player.pos) < 3.2;
     const curName = rig._animName || 'idle';
     let target = curName;
@@ -4078,6 +4092,10 @@ function updateAllGlbAlienMixers(dt) {
       } else {
         target = (rig.glbActions && rig.glbActions.attack1) ? 'attack1' : 'kill1';
       }
+    } else if (rig._fearT > 0 && rig.glbActions && rig.glbActions.fear1) {
+      target = 'fear1';
+    } else if (rig._customAnim && rig.glbActions && (rig.glbActions[rig._customAnim] || rig.glbActions.idle_searching)) {
+      target = rig.glbActions[rig._customAnim] ? rig._customAnim : 'idle_searching';
     } else if (curName === 'run1') {
       if (spd < 0.12) target = 'idle';
       else if (spd < 2.15) target = 'walk';
@@ -4090,8 +4108,8 @@ function updateAllGlbAlienMixers(dt) {
       else target = 'idle';
     }
     rig._animName = target;
-    if (nearKill && target !== curName) rig._animCooldown = 0;
-    playGlbRigAnim(rig, target, nearKill ? 0.12 : 0.22, false);
+    if ((nearKill || target === 'fear1') && target !== curName) rig._animCooldown = 0;
+    playGlbRigAnim(rig, target, (nearKill || target === 'fear1') ? 0.1 : 0.22, false);
     rig.glbMixer.update(dt);
   }
 }
@@ -10225,7 +10243,7 @@ function updateFleeing(dt) {
 }
 
 function poseScriptedDeath(dt) {
-  const scripted = shot === 'alien' || shot === 'death';
+  const scripted = (shot === 'alien' && !!alienDoor) || shot === 'death';
   const live = state === 'dying' || state === 'dead';
   if (!scripted && !live) return false;
   if (state === 'dying') {
@@ -10354,8 +10372,9 @@ function poseDeath(t) {
   const dropPhase = clamp((t - DEATH_DROP_A) / (DEATH_DROP_B - DEATH_DROP_A), 0, 1);
   roll = Math.sin(dropPhase * Math.PI) * 0.55;
 
-  const closet = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * (HALL_HALF_W + ALIEN_INSET), 0, door.z);
-  const steppedOut = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * 0.2, 0, door.z);
+  const doorZ = door ? door.z : 0;
+  const closet = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * (HALL_HALF_W + ALIEN_INSET), 0, doorZ);
+  const steppedOut = (recaptureMode || customKill) ? recaptureAlienPos.clone() : new THREE.Vector3(side * 0.2, 0, doorZ);
   const aheadZ = customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 1.75 : -1.75)) : Math.max(1.05, hauled.z - 1.75);
   const ahead = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY, aheadZ);
   const over = new THREE.Vector3(customKill ? (hauled.x - worldOffX) : 0, survBaseY - 0.12, customKill ? (hauled.z + ((survivorActive && from.z > 0) ? 0.96 : -0.96)) : 0.4);
@@ -12691,12 +12710,14 @@ function updateFlamethrower(dt) {
         toAlien.multiplyScalar(1 / dist);
         if (camDir.dot(toAlien) > 0.72) {
           survAlienStunT = 0.28;
+          survAlien._fearT = Math.max(survAlien._fearT || 0, 0.55);
           survAlienHealth -= 0.85 * dt;
           survAlien.mawLight.intensity = 2.6;
           survAlien.jaw.rotation.x = -0.85;
           if (survAlienHealth <= 0) {
             survAlienState = 'fleeing';
             survAlienFleeT = 7.0;
+            survAlien._fearT = 1.0;
             survAlienHealth = 1.0;
             screech();
             if (!shot && !params.has('selftest')) playAlienMix(true);
@@ -12750,7 +12771,10 @@ function updateFlamethrower(dt) {
       const bDist = bToAlien.length();
       if (bDist < 5.2 && bDist > 0.1) {
         bToAlien.multiplyScalar(1 / bDist);
-        if (bFwd.dot(bToAlien) > 0.72) bayAlienStunT = 0.45;
+        if (bFwd.dot(bToAlien) > 0.72) {
+          bayAlienStunT = 0.45;
+          alien._fearT = Math.max(alien._fearT || 0, 0.55);
+        }
       }
     }
     if (level4Active && l4Alien && l4AlienState === 'stalking') {
@@ -12766,11 +12790,13 @@ function updateFlamethrower(dt) {
         toAlien.multiplyScalar(1 / dist);
         if (camDir.dot(toAlien) > 0.78) {
           l4AlienTorchedT = 0.25;
+          l4Alien._fearT = Math.max(l4Alien._fearT || 0, 0.55);
           l4AlienHealth -= 0.72 * dt;
           l4Alien.mawLight.intensity = 2.6;
           l4Alien.jaw.rotation.x = -0.85;
           if (l4AlienHealth <= 0) {
             l4AlienState = 'fleeing';
+            l4Alien._fearT = 1.0;
             screech();
             if (!shot && !params.has('selftest')) playAlienMix(true);
             toast('ALIEN DRIVEN BACK — GET TO THE CONTAINMENT BAY!');
@@ -17996,14 +18022,24 @@ function applyShot() {
     pitch = 0;
   } else if (shot === 'alien' || shot === 'death' || shot === 'leak' || shot === 'door') {
     const d = shot === 'door' ? doors[0] : alienDoor;
-    player.pos.set(d.side * 0.15, EYE, d.z);
-    yaw = yawForForward(new THREE.Vector3(d.side, 0, 0));
-    pitch = -0.04;
-    if (shot !== 'leak') {
-      d.opened = true;
-      d.target = d.side < 0 ? LEFT_OPEN : RIGHT_OPEN;
-      d.angle = d.target;
-      d.pivot.rotation.y = d.angle;
+    if (d) {
+      player.pos.set(d.side * 0.15, EYE, d.z);
+      yaw = yawForForward(new THREE.Vector3(d.side, 0, 0));
+      pitch = -0.04;
+      if (shot !== 'leak') {
+        d.opened = true;
+        d.target = d.side < 0 ? LEFT_OPEN : RIGHT_OPEN;
+        d.angle = d.target;
+        d.pivot.rotation.y = d.angle;
+      }
+    } else if (shot === 'alien' && alien) {
+      player.pos.set(0, EYE, 8.2);
+      yaw = 0;
+      pitch = -0.04;
+      alien.root.visible = true;
+      alien.root.position.set(0, 0, 5.4);
+      alien.root.rotation.y = Math.PI;
+      alien._customAnim = params.get('anim') || 'attack2';
     }
   }
 }
@@ -19448,7 +19484,7 @@ function buildSurvivorBasement() {
   survJoeRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), joeEyeMat.clone());
   survJoeRightEye.position.set(0.042, 1.63, -0.115); survJoeGroup.add(survJoeRightEye);
 
-  // Duplicate test enemy disabled (survAlien now uses realistic_xenomorph_rig.glb)
+  // Duplicate test enemy disabled (survAlien now uses alien_isolation_xenomorph_rig.glb)
   survSkelGroup = null;
 
   // Empty open Working Joe glass case at the end of the left hall facing the Ready Room exit
@@ -19907,6 +19943,7 @@ function resetSurvivor() {
   const alienIdx = Math.floor(Math.random() * alienStarts.length);
   survAlienState = 'patrol';
   survAlienSearchT = 0; survAlienSearchHissed = false;
+  survAlienVentId = 1; survAlienVentT = 0;
   survAlienFloor = 2;
   survAlienStepT = 0;
   survAlienStunT = 0;
@@ -19915,6 +19952,8 @@ function resetSurvivor() {
   survAlienHealth = 1.0;
   survPingT = 0;
   if (survAlien) {
+    survAlien._customAnim = null;
+    survAlien._fearT = 0;
     survAlien.root.visible = false;
     survAlien.root.position.set(alienStarts[alienIdx][0], alienStarts[alienIdx][1], alienStarts[alienIdx][2]);
   }
@@ -19956,7 +19995,7 @@ function interactSurvReadyDoor() {
   if (survSkelGroup) {
     survSkelGroup.visible = true;
     if (survSkelGroup.children.length === 0) {
-      toast('realistic_xenomorph_rig.glb NOT LOADED — OPEN VIA http://localhost:8000');
+      toast('alien_isolation_xenomorph_rig.glb NOT LOADED — OPEN VIA http://localhost:8000');
     }
   }
   hydraulic();
@@ -20267,14 +20306,123 @@ function updateSurvivor(dt) {
     survAlienFleeT -= dt;
     const awayX = survAlien.root.position.x - player.pos.x;
     const awayZ = survAlien.root.position.z - player.pos.z;
-    const len = Math.max(0.01, Math.hypot(awayX, awayZ));
-    survMoveNpc(survAlien.root.position, (awayX / len) * 3.2 * dt, (awayZ / len) * 3.2 * dt, survAlien.root.position.y);
-    if (Math.abs(survAlien.root.position.x - SURV_X) <= 2.0 && survAlien.root.position.z >= -7.5 && survAlien.root.position.z <= 6.0) {
-      const sy = SURV_Y + clamp((4.5 - survAlien.root.position.z) / 10.5, 0, 1) * SURV_Y2;
-      survAlien.root.position.y = lerp(survAlien.root.position.y, sy, 1 - Math.exp(-dt * 6));
+    if ((survAlien._fearT || 0) > 0) {
+      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(-awayX, 0, -awayZ));
+    } else {
+      const len = Math.max(0.01, Math.hypot(awayX, awayZ));
+      survMoveNpc(survAlien.root.position, (awayX / len) * 3.2 * dt, (awayZ / len) * 3.2 * dt, survAlien.root.position.y);
+      if (Math.abs(survAlien.root.position.x - SURV_X) <= 2.0 && survAlien.root.position.z >= -7.5 && survAlien.root.position.z <= 6.0) {
+        const sy = SURV_Y + clamp((4.5 - survAlien.root.position.z) / 10.5, 0, 1) * SURV_Y2;
+        survAlien.root.position.y = lerp(survAlien.root.position.y, sy, 1 - Math.exp(-dt * 6));
+      }
+      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(awayX, 0, awayZ));
     }
-    survAlien.root.rotation.y = yawForForward(new THREE.Vector3(awayX, 0, awayZ));
     if (survAlienFleeT <= 0) survAlienState = 'patrol';
+    return;
+  }
+
+  if (survAlienState === 'vent_approach' || survAlienState === 'vent_enter' || survAlienState === 'vent_chase' || survAlienState === 'vent_exit') {
+    const aPosV = survAlien.root.position;
+    const [vrx, vry, vrz] = survVentRoomAnchor(survAlienVentId || 1);
+    const vInX = vrx < SURV_X ? SURV_X - 17.6 : SURV_X + 17.6;
+    if (survAlienState === 'vent_approach') {
+      survAlien._customAnim = null;
+      survAlienVentT += dt;
+      let [txv, tzv] = survDoorSteer(aPosV.x, aPosV.z, aPosV.y, vrx, vrz);
+      if (survAlienVentId === 2 && aPosV.y >= 1.8 && (aPosV.x - SURV_X) < -12.0 && aPosV.z < 5.4 && txv < SURV_X - 13.0) {
+        txv = SURV_X - 13.3;
+        tzv = 5.8;
+      }
+      const dxv = txv - aPosV.x, dzv = tzv - aPosV.z;
+      const dv = Math.hypot(dxv, dzv);
+      if (dv > 0.85 && survAlienVentT < 6.0) {
+        const st = Math.min(dv, 2.8 * dt);
+        survMoveNpc(aPosV, (dxv / dv) * st, (dzv / dv) * st, aPosV.y);
+        aPosV.y = lerp(aPosV.y, vry, 1 - Math.exp(-dt * 6));
+        survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(dxv / dv, 0, dzv / dv)), 1 - Math.exp(-dt * 8));
+        survAlienStepT -= dt;
+        if (survAlienStepT <= 0) { survAlienStepT = 0.42; playGiantFootsteps(aPosV); }
+      } else {
+        survAlienState = 'vent_enter';
+        survAlienVentT = 0.85;
+        survAlien._customAnim = 'vent_climb_in';
+        survAlien._animCooldown = 0;
+        playVentClimb();
+        screech();
+        toast("IT'S CLIMBING INTO THE VENTS!");
+      }
+    } else if (survAlienState === 'vent_enter') {
+      survAlien._customAnim = 'vent_climb_in';
+      survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(vrx < SURV_X ? -1 : 1, 0, 0)), 1 - Math.exp(-dt * 10));
+      survAlienVentT -= dt;
+      if (survAlienVentT <= 0) {
+        aPosV.set(vInX, vry + 0.15, vrz);
+        survAlien.root.scale.setScalar(0.82);
+        survAlienState = 'vent_chase';
+        survAlien._customAnim = 'crawling';
+        survAlien._animCooldown = 0;
+      }
+    } else if (survAlienState === 'vent_chase') {
+      survAlien._customAnim = 'crawling';
+      const exitId = survVentId || survAlienVentId || 1;
+      const [erx, ery, erz] = survVentRoomAnchor(exitId);
+      const eInX = erx < SURV_X ? SURV_X - 17.6 : SURV_X + 17.6;
+      const gx = survInVent ? player.pos.x : eInX;
+      const gz = survInVent ? player.pos.z : erz;
+      const gy = survInVent ? (survVentFloor === 2 ? SURV_Y2 + 0.15 : SURV_Y + 0.15) : (ery + 0.15);
+      let sx = gx, sz = gz;
+      const onWest = Math.abs((aPosV.x - SURV_X) - (-17.6)) < 0.7;
+      const onEast = Math.abs((aPosV.x - SURV_X) - 17.6) < 0.7;
+      const onNorth = Math.abs(aPosV.z - (-10.8)) < 0.7;
+      const onSouth = Math.abs(aPosV.z - 15.2) < 0.7;
+      const goalRight = gx >= SURV_X;
+      if ((onWest && !goalRight) || (onEast && goalRight)) {
+        sx = onWest ? SURV_X - 17.6 : SURV_X + 17.6;
+        sz = gz;
+      } else if (onWest || onEast) {
+        sx = onWest ? SURV_X - 17.6 : SURV_X + 17.6;
+        sz = (Math.abs(aPosV.z - (-10.8)) + Math.abs(gz - (-10.8)) < Math.abs(aPosV.z - 15.2) + Math.abs(gz - 15.2)) ? -10.8 : 15.2;
+      } else if (onNorth || onSouth) {
+        sx = goalRight ? SURV_X + 17.6 : SURV_X - 17.6;
+        sz = onNorth ? -10.8 : 15.2;
+      }
+      const dxv = sx - aPosV.x, dzv = sz - aPosV.z;
+      const dv = Math.hypot(dxv, dzv);
+      if (dv > 0.05) {
+        const st = Math.min(dv, 2.15 * dt);
+        aPosV.x += (dxv / dv) * st;
+        aPosV.z += (dzv / dv) * st;
+        survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(dxv / dv, 0, dzv / dv)), 1 - Math.exp(-dt * 10));
+      }
+      aPosV.y = lerp(aPosV.y, gy, 1 - Math.exp(-dt * 6));
+      survAlienStepT -= dt;
+      if (survAlienStepT <= 0) { survAlienStepT = 0.34; noiseBurst(0.09, 0.14, 145); }
+      if (survInVent) {
+        if (Math.hypot(player.pos.x - aPosV.x, player.pos.z - aPosV.z) < 1.05 && Math.abs((player.pos.y - survEyeCur) - aPosV.y) < 1.2) {
+          survAlien.root.scale.setScalar(1.0);
+          survAlien._customAnim = null;
+          startAlienDeath(survAlien);
+        }
+      } else if (Math.hypot(eInX - aPosV.x, erz - aPosV.z) < 0.85) {
+        survAlienVentId = exitId;
+        survAlienState = 'vent_exit';
+        survAlienVentT = 0.85;
+        survAlien.root.scale.setScalar(1.0);
+        survAlien._customAnim = 'vent_climb_out';
+        survAlien._animCooldown = 0;
+        playVentClimb();
+      }
+    } else if (survAlienState === 'vent_exit') {
+      survAlien._customAnim = 'vent_climb_out';
+      survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(vrx < SURV_X ? 1 : -1, 0, 0)), 1 - Math.exp(-dt * 10));
+      survAlienVentT -= dt;
+      if (survAlienVentT <= 0) {
+        survAlien.root.scale.setScalar(1.0);
+        aPosV.set(vrx, vry, vrz);
+        survAlien._customAnim = null;
+        survAlienState = (!hidden && Math.abs(pFootY - vry) < 1.8 && Math.hypot(player.pos.x - vrx, player.pos.z - vrz) < 12.0) ? 'chase' : 'patrol';
+      }
+    }
     return;
   }
 
@@ -20286,18 +20434,32 @@ function updateSurvivor(dt) {
     if (!shot && !params.has('selftest')) playAlienMix(true);
   }
   if (hidden && survAlienState === 'chase') {
+    if (isPlayerHiddenInSurvVent() && sameFloor && distToPlayer < 12.5) {
+      survAlienState = 'vent_approach';
+      survAlienVentId = survVentId || 1;
+      survAlienVentT = 0;
+      toast('IT SAW YOU CLIMB INTO THE VENT!');
+      return;
+    }
     survAlienState = 'search';
-    survAlienSearchT = 6.0;
+    survAlienSearchT = 6.5;
     survAlienSearchHissed = false;
     if (isPlayerHiddenInSurvVent()) {
       const [vx, vy, vz] = survVentRoomAnchor(survVentId || 1);
       survAlienSearchX = vx; survAlienSearchY = vy; survAlienSearchZ = vz;
     } else {
       const dxL = player.pos.x - SURV_X;
-      if (pFloor === 2) { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
-      else if (dxL < 0) { survAlienSearchX = SURV_X - 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
-      else { survAlienSearchX = SURV_X + 14.2; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+      if (pFloor === 2) { survAlienSearchX = SURV_X + 14.55; survAlienSearchY = SURV_Y2; survAlienSearchZ = -3.7; }
+      else if (dxL < 0) { survAlienSearchX = SURV_X - 14.55; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
+      else { survAlienSearchX = SURV_X + 14.55; survAlienSearchY = SURV_Y; survAlienSearchZ = 1.9; }
     }
+  }
+  if (survAlienState === 'search' && isPlayerHiddenInSurvVent() && sameFloor && distToPlayer < 10.5 && (survTrackerOut || running)) {
+    survAlienState = 'vent_approach';
+    survAlienVentId = survVentId || 1;
+    survAlienVentT = 0;
+    toast('IT HEARD YOU IN THE VENTS!');
+    return;
   }
 
   const aPos = survAlien.root.position;
@@ -20305,23 +20467,35 @@ function updateSurvivor(dt) {
   const aInStair = Math.abs(aPos.x - SURV_X) <= 2.0 && aPos.z >= -7.5 && aPos.z <= 6.0;
   const pInStair = Math.abs(player.pos.x - SURV_X) <= 2.0 && player.pos.z >= -7.5 && player.pos.z <= 6.0;
   let tx, ty, tz, spd;
+  if (survAlienState !== 'search' && survAlien._customAnim) survAlien._customAnim = null;
   if (survAlienState === 'search') {
     survAlienSearchT -= dt;
-    tx = survAlienSearchX; ty = survAlienSearchY; tz = survAlienSearchZ; spd = 2.45;
+    tx = survAlienSearchX; ty = survAlienSearchY; tz = survAlienSearchZ; spd = 2.65;
     const dLock = Math.hypot(tx - aPos.x, tz - aPos.z);
-    if (dLock < 0.85) {
+    if (dLock < 0.75) {
       spd = 0;
+      const inVent = isPlayerHiddenInSurvVent();
       const lookDir = tx < SURV_X ? -1 : 1;
-      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(lookDir, 0, Math.sin(performance.now() * 0.0028) * 0.45));
+      const scanZ = inVent ? Math.sin(performance.now() * 0.0028) * 0.45 : Math.sin(performance.now() * 0.0022) * 0.16;
+      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(lookDir, 0, scanZ));
       if (survAlien.jaw) survAlien.jaw.rotation.x = 0.25 + Math.abs(Math.sin(performance.now() * 0.006)) * 0.2;
+      if (!inVent) survAlien._customAnim = 'inspect';
       if (!survAlienSearchHissed) {
         survAlienSearchHissed = true;
         playAlienHiss();
-        noiseBurst(0.18, 0.22, 130);
-        toast(isPlayerHiddenInSurvVent() ? 'XENOMORPH IS PROWLING OUTSIDE THE VENT...' : 'XENOMORPH IS PROWLING OUTSIDE THE LOCKER...');
+        if (!inVent) {
+          screech();
+          noiseBurst(0.24, 0.3, 110);
+          biteShake = Math.max(biteShake, 0.015);
+          toast("IT'S PEEKING THROUGH THE LOCKER SLITS — STAY STILL!");
+        } else {
+          noiseBurst(0.18, 0.22, 130);
+          toast('XENOMORPH IS PROWLING OUTSIDE THE VENT...');
+        }
       }
     }
     if (survAlienSearchT <= 0) {
+      survAlien._customAnim = null;
       survAlienState = 'patrol';
       if (survAlien.jaw) survAlien.jaw.rotation.x = 0;
       toast('THE XENOMORPH MOVED ON');

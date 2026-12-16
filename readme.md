@@ -57,5 +57,5 @@ python3 -m http.server 8000
 
 ## Credits
 
-- **3D Xenomorph Model (`assets/models/realistic_xenomorph_rig.glb`):** ["Alien_isolation_xenomorph_rig"](https://skfb.ly/pCDOU) by vvmilleriii is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
+- **3D Xenomorph Model (`assets/models/alien_isolation_xenomorph_rig.glb`):** ["Alien_isolation_xenomorph_rig"](https://skfb.ly/pCDOU) by vvmilleriii is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
 - **3D Locker Model (`assets/models/alien_isolation_locker.glb`):** ["Alien Isolation: Locker"](https://skfb.ly/oZxnB) by NO DONT EAT ME CASEOH (Ferris wheel) is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
