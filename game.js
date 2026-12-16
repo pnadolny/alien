@@ -515,6 +515,10 @@ let l1XrayScreen = null, l1XrayTex = null, l1XrayCtx = null;
 let l1KaneBody = null, l1KaneUpper = null, l1KaneSitT = 0, l1Facehugger = null, l1FhTail = null, l1FhLegs = [];
 let l1AcidSpot = null, l1AcidDrops = [], l1AcidLight = null;
 let l1DallasGroup = null, l1AshGroup = null;
+let l1JoeState = 'idle', l1JoeT = 0;
+let l1JoeGroup = null, l1JoeGlassDoor = null, l1JoeCaseLedMat = null, l1JoeEyeMat = null, l1JoeLight = null;
+let l1JoeLegL = null, l1JoeLegR = null, l1JoeArmL = null, l1JoeArmR = null, l1JoeHead = null;
+let l1MedBoxLid = null, l1MedClamp = null, l1MedClampJawL = null, l1MedClampJawR = null, l1MedClampHeld = false;
 let lvInnerDoorOpen = false, lvInnerDoorLift = 0, lvInnerDoorMesh = null;
 let lvOuterDoorOpen = false, lvOuterDoorLift = 0, lvOuterDoorMesh = null;
 let lvRampOpen = 0, lvRampGroup = null;
@@ -570,6 +574,7 @@ let bridgeVentDoor = null;
 let bridgeJonesyGroup = null, bridgeJonesyTail = null;
 let dallasGroup = null;
 let bridgeDallasSitGroup = null, bridgeDallasChair = null;
+let bridgeDallasGun = null, bridgeDallasMuzzleLight = null, bridgeDallasTracer = null;
 let bridgeLambertGroup = null, bridgeLambertChair = null, bridgeLamLegL = null, bridgeLamLegR = null, bridgeLamArmL = null, bridgeLamArmR = null;
 let bridgeParkerGroup = null, bridgeParkerChair = null, bridgeParkerLegL = null, bridgeParkerLegR = null, bridgeParkerArmL = null, bridgeParkerArmR = null;
 let bridgeBrettGroup = null, bridgeBrettChair = null, bridgeBrettLegL = null, bridgeBrettLegR = null, bridgeBrettArmL = null, bridgeBrettArmR = null;
@@ -3032,6 +3037,162 @@ function buildLevel1Infirmary() {
   }
   l1DallasGroup = makeMedCrew(-9.4, 22.8, Math.PI, CRYO_LOOK.DALLAS, false);
   l1AshGroup = makeMedCrew(-9.8, 24.8, 0, CRYO_LOOK.ASH, true);
+
+  // Seegson Working Joe glass storage case along the south wall facing Kane (-Z)
+  const ijx = -10.95, ijz = 26.42;
+  const iJoeCaseMat = new THREE.MeshStandardMaterial({ color: 0x1c232b, metalness: 0.72, roughness: 0.34 });
+  const iJoeGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x8be4ff, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false
+  });
+  box(1.24, 0.22, 1.04, ijx, 0.11, ijz, iJoeCaseMat, true);
+  box(1.24, 0.24, 1.04, ijx, 2.38, ijz, iJoeCaseMat, true);
+  box(1.16, 2.04, 0.08, ijx, 1.24, ijz + 0.46, iJoeCaseMat, true);
+  for (const sx of [-0.56, 0.56]) {
+    for (const sz of [-0.46, 0.46]) box(0.08, 2.04, 0.08, ijx + sx, 1.24, ijz + sz, iJoeCaseMat, true);
+    const sGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 2.02), iJoeGlassMat);
+    sGlass.rotation.y = Math.PI / 2;
+    sGlass.position.set(ijx + sx, 1.24, ijz);
+    addObj(sGlass);
+  }
+  l1JoeGlassDoor = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 2.02), iJoeGlassMat);
+  l1JoeGlassDoor.position.set(ijx, 1.24, ijz - 0.46);
+  addObj(l1JoeGlassDoor);
+  l1JoeCaseLedMat = new THREE.MeshStandardMaterial({ color: 0x1a0808, emissive: 0xff3b28, emissiveIntensity: 1.4 });
+  const iJoeLed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.05), l1JoeCaseLedMat);
+  iJoeLed.position.set(ijx, 2.38, ijz - 0.53);
+  addObj(iJoeLed);
+  const iJoePlaqueTex = makeCanvas(256, 96, (g, w, h) => {
+    g.fillStyle = '#0c141c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = '#ffd27a'; g.font = '700 22px ui-monospace, monospace'; g.fillText('WORKING JOE', 16, 36);
+    g.fillStyle = '#8ef5ff'; g.font = '600 18px ui-monospace, monospace'; g.fillText('[E] ACTIVATE', 16, 70);
+  });
+  const iJoePlaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: iJoePlaqueTex, emissiveIntensity: 1.0 })
+  );
+  iJoePlaque.position.set(ijx + 0.34, 1.15, ijz - 0.525);
+  iJoePlaque.rotation.y = Math.PI;
+  addObj(iJoePlaque);
+  l1JoeLight = new THREE.PointLight(0xff5238, 0.65, 4.5, 2);
+  l1JoeLight.position.set(ijx, 2.15, ijz - 0.1);
+  addObj(l1JoeLight);
+
+  l1JoeGroup = new THREE.Group();
+  l1JoeGroup.position.set(ijx, 0.22, ijz);
+  l1JoeGroup.rotation.y = 0; // faces -Z toward Kane
+  addObj(l1JoeGroup);
+  const ijSkin = new THREE.MeshStandardMaterial({ color: 0x767c82, roughness: 0.36, metalness: 0.22 });
+  const ijBrown = new THREE.MeshStandardMaterial({ color: 0x3e2a1d, roughness: 0.76 });
+  const ijPants = new THREE.MeshStandardMaterial({ color: 0x352419, roughness: 0.80 });
+  const ijOrange = new THREE.MeshStandardMaterial({ color: 0xd95a1e, roughness: 0.48 });
+  const ijBlack = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.58 });
+  const ijZip = new THREE.MeshStandardMaterial({ color: 0x8a929a, metalness: 0.75, roughness: 0.3 });
+  l1JoeEyeMat = new THREE.MeshStandardMaterial({ color: 0x181c20, emissive: 0xffffff, emissiveIntensity: 0.0 });
+  function makeL1JoeLeg(side) {
+    const lg = new THREE.Group();
+    lg.position.set(side * 0.11, 0.88, 0);
+    const thigh = capsuleMesh(v3(0, 0, 0), v3(0, -0.42, 0), 0.082, ijPants);
+    const shin = capsuleMesh(v3(0, -0.42, 0), v3(0, -0.78, 0), 0.072, ijPants);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.72, 0.032), ijOrange);
+    stripe.position.set(side * 0.078, -0.38, 0);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.24), ijBlack);
+    boot.position.set(0, -0.82, -0.04);
+    lg.add(thigh, shin, stripe, boot);
+    l1JoeGroup.add(lg);
+    return lg;
+  }
+  l1JoeLegL = makeL1JoeLeg(-1);
+  l1JoeLegR = makeL1JoeLeg(1);
+  const ijTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.24), ijBrown);
+  ijTorso.position.set(0, 1.16, 0); l1JoeGroup.add(ijTorso);
+  const ijZipM = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.52, 0.015), ijZip);
+  ijZipM.position.set(0, 1.16, -0.122); l1JoeGroup.add(ijZipM);
+  const ijShould = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.11, 0.255), ijOrange);
+  ijShould.position.set(0, 1.38, 0); l1JoeGroup.add(ijShould);
+  const ijCol = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.08, 12), ijBlack);
+  ijCol.position.set(0, 1.46, 0); l1JoeGroup.add(ijCol);
+  function makeL1JoeArm(side) {
+    const ag = new THREE.Group();
+    ag.position.set(side * 0.26, 1.38, 0);
+    const upper = capsuleMesh(v3(0, 0, 0), v3(0, -0.24, 0), 0.058, ijOrange);
+    const lower = capsuleMesh(v3(0, -0.24, 0), v3(0, -0.46, 0), 0.052, ijBrown);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.04, 10), ijBlack);
+    cuff.position.set(0, -0.45, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), ijSkin);
+    hand.position.set(0, -0.52, 0);
+    ag.add(upper, lower, cuff, hand);
+    l1JoeGroup.add(ag);
+    return ag;
+  }
+  l1JoeArmL = makeL1JoeArm(-1);
+  l1JoeArmR = makeL1JoeArm(1);
+  l1JoeHead = new THREE.Group(); l1JoeHead.position.set(0, 1.49, 0); l1JoeHead.rotation.x = 0.22;
+  const ijHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), ijSkin);
+  ijHead.scale.set(0.92, 1.12, 0.96); ijHead.position.set(0, 0.12, 0); l1JoeHead.add(ijHead);
+  for (const ex of [-0.042, 0.042]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), l1JoeEyeMat);
+    eye.position.set(ex, 0.14, -0.115); l1JoeHead.add(eye);
+  }
+  l1JoeGroup.add(l1JoeHead);
+  const l1JoeHit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 1.15), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  l1JoeHit.position.set(ijx, 1.15, ijz);
+  l1JoeHit.layers.set(1);
+  l1JoeHit.userData.kind = 'l1WorkingJoe';
+  addObj(l1JoeHit);
+  interactables.push(l1JoeHit);
+
+  // Medical supply stand, hinged med-box with red cross, and surgical clamp extractor
+  const mbx = -11.48, mbz = 25.45;
+  const mbStandMat = new THREE.MeshStandardMaterial({ color: 0x2a3238, metalness: 0.62, roughness: 0.38 });
+  const mbBoxMat = new THREE.MeshStandardMaterial({ color: 0xe8ece8, roughness: 0.36, metalness: 0.12 });
+  const mbCrossMat = new THREE.MeshStandardMaterial({ color: 0xc82820, roughness: 0.45 });
+  const mbChrome = new THREE.MeshStandardMaterial({ color: 0xcad4dc, metalness: 0.88, roughness: 0.18 });
+  const mbDarkSteel = new THREE.MeshStandardMaterial({ color: 0x22282e, metalness: 0.78, roughness: 0.28 });
+  box(0.54, 0.82, 0.46, mbx, 0.41, mbz, mbStandMat, true);
+  // Med-box lower tray (4 thin walls + bottom)
+  box(0.42, 0.04, 0.34, mbx, 0.84, mbz, mbBoxMat, false);
+  box(0.42, 0.14, 0.03, mbx, 0.91, mbz - 0.155, mbBoxMat, false);
+  box(0.42, 0.14, 0.03, mbx, 0.91, mbz + 0.155, mbBoxMat, false);
+  box(0.03, 0.14, 0.34, mbx - 0.195, 0.91, mbz, mbBoxMat, false);
+  box(0.03, 0.14, 0.34, mbx + 0.195, 0.91, mbz, mbBoxMat, false);
+  // Hinged lid pivoted along the west (-X) back edge so it opens toward the wall
+  l1MedBoxLid = new THREE.Group();
+  l1MedBoxLid.position.set(mbx - 0.21, 0.98, mbz);
+  addObj(l1MedBoxLid);
+  const lidSlab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.34), mbBoxMat);
+  lidSlab.position.set(0.21, 0.017, 0);
+  l1MedBoxLid.add(lidSlab);
+  const cBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.04), mbCrossMat);
+  cBar1.position.set(0.21, 0.038, 0);
+  const cBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.012, 0.14), mbCrossMat);
+  cBar2.position.set(0.21, 0.038, 0);
+  l1MedBoxLid.add(cBar1, cBar2);
+  // Surgical clamp / extractor device inside the med-box
+  l1MedClamp = new THREE.Group();
+  l1MedClamp.position.set(mbx, 0.91, mbz);
+  l1MedClamp.rotation.set(0, Math.PI / 2, 0);
+  addObj(l1MedClamp);
+  const clHandle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.038, 0.18), mbDarkSteel);
+  clHandle.position.set(0, 0, 0.08);
+  const clShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.24, 8), mbChrome);
+  clShaft.rotation.x = Math.PI / 2;
+  clShaft.position.set(0, 0, -0.10);
+  const clLed = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.022), new THREE.MeshBasicMaterial({ color: 0x4ef0ff }));
+  clLed.position.set(0, 0.024, 0.02);
+  l1MedClamp.add(clHandle, clShaft, clLed);
+  l1MedClampJawL = new THREE.Group();
+  l1MedClampJawL.position.set(-0.016, 0, -0.22);
+  const jl = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.14), mbChrome);
+  jl.position.set(-0.012, 0, -0.065);
+  l1MedClampJawL.add(jl);
+  l1MedClampJawR = new THREE.Group();
+  l1MedClampJawR.position.set(0.016, 0, -0.22);
+  const jr = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.14), mbChrome);
+  jr.position.set(0.012, 0, -0.065);
+  l1MedClampJawR.add(jr);
+  l1MedClamp.add(l1MedClampJawL, l1MedClampJawR);
+
   drawL1InfirmaryCrt(0);
 }
 
@@ -5004,12 +5165,14 @@ function buildBridge(y0) {
     hb.position.set(0, 1.42, -0.08); g.add(hb);
   });
   bridgeLambertGroup = bLam.grp; bridgeLamLegL = bLam.legL; bridgeLamLegR = bLam.legR; bridgeLamArmL = bLam.armL; bridgeLamArmR = bLam.armR;
+  bridgeLambertGroup.visible = false;
 
   const bPar = makeBridgeSeatedCrew(10.95, 0.7, 0, 0x6b6652, 0x6b6652, 0x5a3825, 0x181412, (g) => {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.016, 8, 16), new THREE.MeshStandardMaterial({ color: 0x2e4a38, roughness: 0.75 }));
     band.position.set(0, 1.55, 0.02); band.rotation.x = Math.PI / 2; g.add(band);
   });
   bridgeParkerGroup = bPar.grp; bridgeParkerLegL = bPar.legL; bridgeParkerLegR = bPar.legR; bridgeParkerArmL = bPar.armL; bridgeParkerArmR = bPar.armR;
+  bridgeParkerGroup.visible = false;
 
   const bBre = makeBridgeSeatedCrew(8.4, 5.4, 0.22, 0x4d6072, 0x265c8a, 0xc9a88e, 0x2b221c, (g) => {
     const capMat = new THREE.MeshStandardMaterial({ color: 0xa82820, roughness: 0.72 });
@@ -5019,10 +5182,57 @@ function buildBridge(y0) {
     brim.position.set(0, 1.555, 0.13); g.add(brim);
   });
   bridgeBrettGroup = bBre.grp; bridgeBrettLegL = bBre.legL; bridgeBrettLegR = bBre.legR; bridgeBrettArmL = bBre.armL; bridgeBrettArmR = bBre.armR;
+  bridgeBrettGroup.visible = false;
 
-  // Far-corner Bridge ceiling vent (same wall as Jonesy's vent) & full-grown Xenomorph ambush rig
+  // Dallas's sidearm, muzzle flash light, and tracer beam for the Bridge last stand
+  bridgeDallasGun = new THREE.Group();
+  const bgSteel = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.78, roughness: 0.32 });
+  const bgGrip = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.7 });
+  const bgBody = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.28), bgSteel);
+  bgBody.position.set(0, 0.02, 0.12);
+  bridgeDallasGun.add(bgBody);
+  const bgBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.18, 8), bgSteel);
+  bgBarrel.rotation.x = Math.PI / 2;
+  bgBarrel.position.set(0, 0.028, 0.28);
+  bridgeDallasGun.add(bgBarrel);
+  const bgHandle = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.13, 0.065), bgGrip);
+  bgHandle.position.set(0, -0.05, 0.04);
+  bgHandle.rotation.x = 0.25;
+  bridgeDallasGun.add(bgHandle);
+  const bgLed = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.022), new THREE.MeshBasicMaterial({ color: 0x4ef0ff }));
+  bgLed.position.set(0, 0.066, 0.06);
+  bridgeDallasGun.add(bgLed);
+  bridgeDallasGun.visible = false;
+  addObj(bridgeDallasGun);
+
+  bridgeDallasMuzzleLight = new THREE.PointLight(0xffcf7a, 0, 7, 2);
+  addObj(bridgeDallasMuzzleLight);
+
+  const bgTracerGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6);
+  bgTracerGeo.rotateX(Math.PI / 2);
+  bridgeDallasTracer = new THREE.Mesh(bgTracerGeo, new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.92 }));
+  bridgeDallasTracer.visible = false;
+  addObj(bridgeDallasTracer);
+
+  // Far-corner Bridge ceiling vent shaft (same wall as Jonesy's vent), extending all the way up to the ceiling (y0 + brH)
   const brVentMat = new THREE.MeshStandardMaterial({ color: 0x182028, metalness: 0.72, roughness: 0.42 });
-  box(0.95, 0.08, 0.95, 14.85, y0 + 3.36, -1.85, brVentMat, true);
+  const brVentDarkMat = new THREE.MeshStandardMaterial({ color: 0x050709, roughness: 0.95 });
+  const brVentBotY = y0 + 3.36;
+  const brVentShaftH = (y0 + brH) - brVentBotY;
+  const brVentMidY = brVentBotY + brVentShaftH / 2;
+  const vx = 14.85, vz = -1.85, vw = 1.05, vt = 0.08;
+  // Four solid duct walls rising flush to the ceiling (y0 + brH)
+  box(vw, brVentShaftH, vt, vx, brVentMidY, vz - vw / 2 + vt / 2, brVentMat, true);
+  box(vw, brVentShaftH, vt, vx, brVentMidY, vz + vw / 2 - vt / 2, brVentMat, true);
+  box(vt, brVentShaftH, vw, vx - vw / 2 + vt / 2, brVentMidY, vz, brVentMat, true);
+  box(vt, brVentShaftH, vw, vx + vw / 2 - vt / 2, brVentMidY, vz, brVentMat, true);
+  // Dark interior cap at the top inside the shaft
+  box(vw - vt * 2, 0.06, vw - vt * 2, vx, y0 + brH - 0.04, vz, brVentDarkMat, false);
+  // Lower rim flange around the vent opening
+  box(vw + 0.14, 0.09, 0.11, vx, brVentBotY, vz - vw / 2 - 0.015, trimMat, true);
+  box(vw + 0.14, 0.09, 0.11, vx, brVentBotY, vz + vw / 2 + 0.015, trimMat, true);
+  box(0.11, 0.09, vw + 0.14, vx - vw / 2 - 0.015, brVentBotY, vz, trimMat, true);
+  box(0.11, 0.09, vw + 0.14, vx + vw / 2 + 0.015, brVentBotY, vz, trimMat, true);
   bridgeXenoRig = createAlienRig();
   bridgeXenoRig.root.position.set(14.85, y0 + 3.6, -1.85);
   bridgeXenoRig.root.rotation.y = yawForForward(new THREE.Vector3(12.35 - 14.85, 0, 2.25 - (-1.85)));
@@ -9582,6 +9792,7 @@ function pickTarget() {
     if (ud.kind === 'l1InfirmaryFacehugger') return { type: 'l1InfirmaryFacehugger' };
     if (ud.kind === 'l1InfirmaryDallas') return { type: 'l1InfirmaryDallas' };
     if (ud.kind === 'l1InfirmaryAsh') return { type: 'l1InfirmaryAsh' };
+    if (ud.kind === 'l1WorkingJoe') return { type: 'l1WorkingJoe' };
 
     if (ud.kind === 'dallasBody') { if (!dallasGroup || !dallasGroup.visible) continue; return { type: 'dallasBody' }; }
     if (ud.kind === 'ashBody') return { type: 'ashBody' };
@@ -9745,6 +9956,19 @@ function tryInteract() {
     if (l1InfirmaryStage === 'pulled') toast('DALLAS: "DON\'T TOUCH IT! THE ACID IS EATING THROUGH THE HULL!"');
     else if (l1InfirmaryDone) toast('DALLAS: "IT DROPPED OFF ON ITS OWN. LET\'S GET HIM TO THE MESS HALL."');
     else toast('DALLAS: "ASH, SCAN HIM — HOW DO WE GET THIS THING OFF?"');
+  } else if (target.type === 'l1WorkingJoe') {
+    if (l1JoeState === 'idle' && !l1InfirmaryDone) {
+      l1JoeState = 'opening';
+      l1JoeT = 0;
+      if (l1JoeCaseLedMat) l1JoeCaseLedMat.emissive.setHex(0x39ff88);
+      if (l1JoeLight) l1JoeLight.color.setHex(0x4ef0ff);
+      if (l1JoeEyeMat) l1JoeEyeMat.emissiveIntensity = 1.8;
+      blip(520, 0.12, 'triangle', 0.06);
+      toast('WORKING JOE: "PLEASE HOLD. REMOVING PARASITIC ORGANISM."');
+    } else if (l1InfirmaryDone) {
+      blip(440, 0.06, 'sine', 0.04);
+      toast('WORKING JOE: "TASK COMPLETE. STANDBY MODE."');
+    }
   } else if (target.type === 'l1InfirmaryAsh') {
     blip(520, 0.05, 'sine', 0.04);
     if (l1InfirmaryStage === 'pulled') toast('ASH: "LEAVE IT ALONE — STABILIZE HIS O2 AT THE CONSOLE."');
@@ -10658,6 +10882,10 @@ function updateHud() {
     else prompt.textContent = '';
   } else if (target.type === 'l1InfirmaryDallas') {
     prompt.textContent = 'E  —  TALK TO DALLAS';
+  } else if (target.type === 'l1WorkingJoe') {
+    if (l1JoeState === 'idle' && !l1InfirmaryDone) prompt.textContent = 'E  —  ACTIVATE WORKING JOE (REMOVE FACEHUGGER)';
+    else if (l1InfirmaryDone) prompt.textContent = 'WORKING JOE  —  STANDBY';
+    else prompt.textContent = '';
   } else if (target.type === 'l1InfirmaryAsh') {
     prompt.textContent = 'E  —  TALK TO ASH';
   } else if (target.type === 'l1InfirmaryFacehugger') {
@@ -11161,17 +11389,17 @@ function restartLevel() {
     if (bridgeTrackerLight) { bridgeTrackerLight.intensity = 0.6; bridgeTrackerLight.color.setHex(0x39ff88); }
     if (bridgeVentDoor) bridgeVentDoor.rotation.y = 0;
     if (bridgeJonesyGroup) bridgeJonesyGroup.visible = false;
-    if (dallasGroup) dallasGroup.visible = false;
+    if (dallasGroup) { dallasGroup.visible = false; dallasGroup.position.set(12.75, -0.34, 2.5); dallasGroup.rotation.set(0, -Math.PI / 2, 0); }
     if (bridgeDallasSitGroup) { bridgeDallasSitGroup.visible = true; bridgeDallasSitGroup.position.set(12.75, -0.34, 2.5); bridgeDallasSitGroup.rotation.set(0, -Math.PI / 2, 0); }
+    if (bridgeDallasGun) { bridgeDallasGun.visible = false; bridgeDallasGun.rotation.set(0, 0, 0); }
+    if (bridgeDallasMuzzleLight) bridgeDallasMuzzleLight.intensity = 0;
+    if (bridgeDallasTracer) bridgeDallasTracer.visible = false;
     if (bridgeDallasChair) bridgeDallasChair.rotation.y = -Math.PI / 2;
     if (bridgeLambertChair) bridgeLambertChair.rotation.y = Math.PI / 2;
     if (bridgeParkerChair) bridgeParkerChair.rotation.y = 0;
     if (bridgeBrettChair) bridgeBrettChair.rotation.y = 0.22;
-    const brResetCrew = [
-      [bridgeLambertGroup, 9.15, -0.34, 2.5, Math.PI / 2, bridgeLamLegL, bridgeLamLegR, bridgeLamArmL, bridgeLamArmR],
-      [bridgeParkerGroup, 10.95, -0.34, 0.7, 0, bridgeParkerLegL, bridgeParkerLegR, bridgeParkerArmL, bridgeParkerArmR],
-      [bridgeBrettGroup, 8.4, -0.34, 5.4, 0.22, bridgeBrettLegL, bridgeBrettLegR, bridgeBrettArmL, bridgeBrettArmR]
-    ];
+    const brResetCrew = [];
+    for (const g of [bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup]) { if (g) g.visible = false; }
     for (const [grp, sx, sy, sz, sry, lL, lR, aL, aR] of brResetCrew) {
       if (grp) {
         grp.visible = true;
@@ -13981,6 +14209,24 @@ function resetL1Infirmary() {
   l1InfirmaryDoorOpen = false; l1InfirmaryDoorLift = 0;
   if (l1InfirmaryDoorMesh) l1InfirmaryDoorMesh.position.y = 1.17;
   l1InfirmaryStage = 'ready'; l1InfirmaryDone = false; l1InfirmaryT = 0; l1KaneSitT = 0;
+  l1JoeState = 'idle'; l1JoeT = 0;
+  if (l1JoeGroup) { l1JoeGroup.position.set(-10.95, 0.22, 26.42); l1JoeGroup.rotation.set(0, 0, 0); }
+  if (l1JoeLegL) l1JoeLegL.rotation.x = 0; if (l1JoeLegR) l1JoeLegR.rotation.x = 0;
+  if (l1JoeArmL) l1JoeArmL.rotation.x = 0; if (l1JoeArmR) l1JoeArmR.rotation.x = 0;
+  if (l1JoeHead) l1JoeHead.rotation.x = 0.22;
+  if (l1JoeGlassDoor) l1JoeGlassDoor.position.set(-10.95, 1.24, 25.96);
+  if (l1JoeCaseLedMat) l1JoeCaseLedMat.emissive.setHex(0xff3b28);
+  if (l1JoeLight) l1JoeLight.color.setHex(0xff5238);
+  if (l1JoeEyeMat) l1JoeEyeMat.emissiveIntensity = 0.0;
+  l1MedClampHeld = false;
+  if (l1MedBoxLid) l1MedBoxLid.rotation.z = 0;
+  if (l1MedClamp) {
+    if (l1MedClamp.parent !== scene) scene.add(l1MedClamp);
+    l1MedClamp.position.set(-11.48, 0.91, 25.45);
+    l1MedClamp.rotation.set(0, Math.PI / 2, 0);
+  }
+  if (l1MedClampJawL) l1MedClampJawL.rotation.y = 0;
+  if (l1MedClampJawR) l1MedClampJawR.rotation.y = 0;
   if (l1KaneUpper) l1KaneUpper.rotation.z = 0;
   if (l1Facehugger) { l1Facehugger.position.set(-10.16, 1.18, 23.8); l1Facehugger.rotation.set(0, 0, 0); }
   if (l1AcidSpot) l1AcidSpot.visible = false;
@@ -14503,10 +14749,142 @@ function updateLevel1Infirmary(dt) {
     l1InfirmaryDoorMesh.position.y = 1.17 + l1InfirmaryDoorLift * 2.5;
   }
   const nowT = performance.now() * 0.001;
-  if (l1DallasGroup) l1DallasGroup.rotation.y = Math.PI + Math.sin(nowT * 0.9) * 0.14;
-  if (l1AshGroup) {
-    l1AshGroup.rotation.y = Math.sin(nowT * 0.7 + 1.0) * 0.12;
-    if (l1AshGroup.userData.armR) l1AshGroup.userData.armR.rotation.x = Math.sin(nowT * 2.2) * 0.08;
+  if (l1JoeState !== 'idle' && l1JoeState !== 'done' && l1JoeGroup) {
+    // Ash & Dallas step back and just watch the Working Joe work
+    const jwx = l1JoeGroup.position.x, jwz = l1JoeGroup.position.z;
+    if (l1DallasGroup) l1DallasGroup.rotation.y = Math.atan2(-9.4 - jwx, 22.8 - jwz);
+    if (l1AshGroup) {
+      l1AshGroup.rotation.y = Math.atan2(-9.8 - jwx, 24.8 - jwz);
+      if (l1AshGroup.userData.armR) l1AshGroup.userData.armR.rotation.x = 0;
+    }
+  } else {
+    if (l1DallasGroup) l1DallasGroup.rotation.y = Math.PI + Math.sin(nowT * 0.9) * 0.14;
+    if (l1AshGroup) {
+      l1AshGroup.rotation.y = Math.sin(nowT * 0.7 + 1.0) * 0.12;
+      if (l1AshGroup.userData.armR) l1AshGroup.userData.armR.rotation.x = Math.sin(nowT * 2.2) * 0.08;
+    }
+  }
+  if (l1JoeState !== 'idle' && l1JoeState !== 'done' && l1JoeGroup) {
+    l1JoeT += dt;
+    if (l1JoeState === 'opening') {
+      const u = Math.min(1, l1JoeT / 0.85);
+      if (l1JoeGlassDoor) l1JoeGlassDoor.position.set(-10.95 + u * 1.1, 1.24, 25.96);
+      if (l1JoeHead) l1JoeHead.rotation.x = lerp(0.22, 0, u);
+      l1JoeGroup.position.set(-10.95, lerp(0.22, 0, smooth(u, 0.35, 1)), lerp(26.42, 25.85, smooth(u, 0.35, 1)));
+      if (u >= 1) { l1JoeState = 'walk_to_box'; l1JoeT = 0; }
+    } else if (l1JoeState === 'walk_to_box') {
+      const u = Math.min(1, l1JoeT / 1.0);
+      const sx = lerp(-10.95, -10.82, u), sz = lerp(25.85, 25.45, u);
+      l1JoeGroup.position.set(sx, 0, sz);
+      l1JoeGroup.rotation.y = lerpAngle(0, Math.PI / 2, smooth(u, 0, 0.7));
+      const sw = Math.sin(l1JoeT * 10) * 0.42;
+      if (l1JoeLegL) l1JoeLegL.rotation.x = sw; if (l1JoeLegR) l1JoeLegR.rotation.x = -sw;
+      if (l1JoeArmL) l1JoeArmL.rotation.x = -sw * 0.5; if (l1JoeArmR) l1JoeArmR.rotation.x = sw * 0.5;
+      if (u >= 1) {
+        l1JoeState = 'open_box'; l1JoeT = 0;
+        if (l1JoeLegL) l1JoeLegL.rotation.x = 0; if (l1JoeLegR) l1JoeLegR.rotation.x = 0;
+        l1JoeGroup.rotation.y = Math.PI / 2;
+        blip(620, 0.08, 'triangle', 0.05);
+      }
+    } else if (l1JoeState === 'open_box') {
+      const u = Math.min(1, l1JoeT / 1.35);
+      const reach = u < 0.4 ? smooth(u, 0, 0.4) : 1 - smooth(u, 0.75, 1);
+      if (l1JoeArmL) l1JoeArmL.rotation.x = 1.05 * reach;
+      if (l1JoeArmR) l1JoeArmR.rotation.x = 1.05 * reach;
+      if (l1JoeHead) l1JoeHead.rotation.x = 0.25 * reach;
+      if (l1MedBoxLid) l1MedBoxLid.rotation.z = 1.85 * smooth(u, 0.05, 0.48);
+      if (u >= 0.58 && !l1MedClampHeld && l1MedClamp && l1JoeArmR) {
+        l1MedClampHeld = true;
+        l1JoeArmR.add(l1MedClamp);
+        l1MedClamp.position.set(0, -0.52, -0.06);
+        l1MedClamp.rotation.set(Math.PI / 2, 0, 0);
+        blip(860, 0.08, 'square', 0.05);
+        toast('WORKING JOE: "RETRIEVING SURGICAL EXTRACTOR."');
+      }
+      if (u >= 1) { l1JoeState = 'walk_to_kane'; l1JoeT = 0; }
+    } else if (l1JoeState === 'walk_to_kane') {
+      const u = Math.min(1, l1JoeT / 1.3);
+      const sx = lerp(-10.82, -10.22, u), sz = lerp(25.45, 24.48, u);
+      l1JoeGroup.position.set(sx, 0, sz);
+      l1JoeGroup.rotation.y = lerpAngle(Math.PI / 2, Math.atan2(-10.82 - (-10.22), 25.45 - 24.48), Math.min(1, u * 3));
+      const sw = Math.sin(l1JoeT * 10) * 0.42;
+      if (l1JoeLegL) l1JoeLegL.rotation.x = sw; if (l1JoeLegR) l1JoeLegR.rotation.x = -sw;
+      if (l1JoeArmL) l1JoeArmL.rotation.x = -sw * 0.5;
+      if (l1JoeArmR) l1JoeArmR.rotation.x = 0.65;
+      if (u >= 1) {
+        l1JoeState = 'removing'; l1JoeT = 0;
+        if (l1JoeLegL) l1JoeLegL.rotation.x = 0; if (l1JoeLegR) l1JoeLegR.rotation.x = 0;
+        l1JoeGroup.rotation.y = Math.atan2(-10.22 - (-10.16), 24.48 - 23.8);
+        playFacehuggerScreech();
+      }
+    } else if (l1JoeState === 'removing') {
+      const u = Math.min(1, l1JoeT / 2.4);
+      const reach = u < 0.35 ? smooth(u, 0, 0.35) : (u < 0.75 ? 1 : 1 - smooth(u, 0.75, 1));
+      if (l1JoeArmL) l1JoeArmL.rotation.x = 1.15 * reach;
+      if (l1JoeArmR) l1JoeArmR.rotation.x = 1.15 * reach;
+      if (l1JoeHead) l1JoeHead.rotation.x = 0.25 * reach;
+      const jawOpen = u < 0.3 ? smooth(u, 0.1, 0.3) * 0.42 : (u < 0.75 ? 0.04 : 0.0);
+      if (l1MedClampJawL) l1MedClampJawL.rotation.y = jawOpen;
+      if (l1MedClampJawR) l1MedClampJawR.rotation.y = -jawOpen;
+      if (l1Facehugger && u >= 0.3) {
+        const fu = smooth(u, 0.3, 0.85);
+        l1Facehugger.position.set(lerp(-10.16, -9.95, fu), lerp(1.18, 0.08, fu * fu) + Math.sin(fu * Math.PI) * 0.22, lerp(23.8, 23.1, fu));
+        l1Facehugger.rotation.set(fu * 0.5, fu * 1.2, fu * Math.PI);
+      }
+      if (u >= 1) {
+        l1InfirmaryStage = 'detached';
+        l1InfirmaryDone = true;
+        l1KaneSitT = 0;
+        score += POINTS;
+        scoreBlip();
+        toast('FACEHUGGER REMOVED BY WORKING JOE — KANE RECOVERED!');
+        l1JoeState = 'walk_back_box';
+        l1JoeT = 0;
+      }
+    } else if (l1JoeState === 'walk_back_box') {
+      const u = Math.min(1, l1JoeT / 1.1);
+      l1JoeGroup.position.set(lerp(-10.22, -10.82, u), 0, lerp(24.48, 25.45, u));
+      l1JoeGroup.rotation.y = lerpAngle(Math.atan2(-10.22 - (-10.82), 24.48 - 25.45), Math.PI / 2, smooth(u, 0.65, 1));
+      const sw = Math.sin(l1JoeT * 10) * 0.42;
+      if (l1JoeLegL) l1JoeLegL.rotation.x = sw; if (l1JoeLegR) l1JoeLegR.rotation.x = -sw;
+      if (l1JoeArmL) l1JoeArmL.rotation.x = -sw * 0.5;
+      if (l1JoeArmR) l1JoeArmR.rotation.x = 0.65;
+      if (u >= 1) {
+        l1JoeState = 'close_box'; l1JoeT = 0;
+        if (l1JoeLegL) l1JoeLegL.rotation.x = 0; if (l1JoeLegR) l1JoeLegR.rotation.x = 0;
+      }
+    } else if (l1JoeState === 'close_box') {
+      const u = Math.min(1, l1JoeT / 0.9);
+      const reach = 1 - smooth(u, 0.45, 1);
+      if (l1JoeArmL) l1JoeArmL.rotation.x = 1.05 * reach;
+      if (l1JoeArmR) l1JoeArmR.rotation.x = 1.05 * reach;
+      if (u >= 0.3 && l1MedClampHeld && l1MedClamp) {
+        l1MedClampHeld = false;
+        scene.add(l1MedClamp);
+        l1MedClamp.position.set(-11.48, 0.91, 25.45);
+        l1MedClamp.rotation.set(0, Math.PI / 2, 0);
+        blip(540, 0.06, 'triangle', 0.04);
+      }
+      if (l1MedBoxLid) l1MedBoxLid.rotation.z = 1.85 * (1 - smooth(u, 0.4, 0.95));
+      if (u >= 1) { l1JoeState = 'walk_back'; l1JoeT = 0; }
+    } else if (l1JoeState === 'walk_back') {
+      const u = Math.min(1, l1JoeT / 1.2);
+      l1JoeGroup.position.set(lerp(-10.82, -10.95, u), lerp(0, 0.22, smooth(u, 0.65, 1)), lerp(25.45, 26.42, u));
+      l1JoeGroup.rotation.y = lerpAngle(Math.PI / 2, 0, smooth(u, 0.4, 1));
+      const sw = Math.sin(l1JoeT * 10) * 0.42 * (1 - smooth(u, 0.7, 1));
+      if (l1JoeLegL) l1JoeLegL.rotation.x = sw; if (l1JoeLegR) l1JoeLegR.rotation.x = -sw;
+      if (l1JoeArmL) l1JoeArmL.rotation.x = -sw * 0.5; if (l1JoeArmR) l1JoeArmR.rotation.x = sw * 0.5;
+      if (l1JoeGlassDoor && u > 0.65) l1JoeGlassDoor.position.set(-10.95 + (1 - (u - 0.65) / 0.35) * 1.1, 1.24, 25.96);
+      if (u >= 1) {
+        l1JoeState = 'done';
+        l1JoeGroup.rotation.y = 0;
+        if (l1JoeGlassDoor) l1JoeGlassDoor.position.set(-10.95, 1.24, 25.96);
+        if (l1JoeCaseLedMat) l1JoeCaseLedMat.emissive.setHex(0xff3b28);
+        if (l1JoeLight) l1JoeLight.color.setHex(0xff5238);
+        if (l1JoeEyeMat) l1JoeEyeMat.emissiveIntensity = 0.0;
+        if (l1JoeHead) l1JoeHead.rotation.x = 0.22;
+      }
+    }
   }
   if (l1Facehugger && l1InfirmaryStage !== 'detached') {
     const spd = l1InfirmaryStage === 'pulled' ? 14 : 4.5;
@@ -14764,39 +15142,36 @@ function updateBridge(dt) {
     bridgeSceneT += dt;
     const t = bridgeSceneT;
     const y0 = 0;
-    // Crew members watch the table Motion Tracker and glance toward the left-wall crawl vent (8.4, -2.5)
-    if (t < 12.6) {
+    // Dallas watches the tracker, stands up and draws his sidearm at 6.2s when it closes in on the vent
+    if (t < 12.0) {
       const trackerX = 10.95, trackerZ = 2.5;
       const ventX = 8.4, ventZ = -2.5;
       const lookVent = t < 9.5 ? smooth(t, 5.2, 9.5) * 0.72 : (t < 10.6 ? 1.0 : 1.0 - smooth(t, 10.6, 11.8));
       const swivelIn = smooth(t, 0.0, 0.85);
-      const crewBase = [
-        [bridgeDallasSitGroup, bridgeDallasChair, 12.75, 2.5, -Math.PI / 2, 0.0],
-        [bridgeLambertGroup, bridgeLambertChair, 9.15, 2.5, Math.PI / 2, 0.5],
-        [bridgeParkerGroup, bridgeParkerChair, 10.95, 0.7, 0, 1.1],
-        [bridgeBrettGroup, bridgeBrettChair, 8.4, 5.4, 0.22, 1.8]
-      ];
-      for (const [grp, chair, sx, sz, ry0, ph] of crewBase) {
-        if (!grp) continue;
-        grp.visible = true;
-        grp.position.set(sx, y0 - 0.34, sz);
-        const ryTracker = Math.atan2(trackerX - sx, trackerZ - sz);
-        const ryVent = Math.atan2(ventX - sx, ventZ - sz);
+      const standU = smooth(t, 6.2, 6.75);
+      if (bridgeDallasSitGroup) {
+        bridgeDallasSitGroup.visible = true;
+        bridgeDallasSitGroup.position.set(12.75, lerp(y0 - 0.34, y0, standU), 2.5);
+        const ryTracker = Math.atan2(trackerX - 12.75, trackerZ - 2.5);
+        const ryVent = Math.atan2(ventX - 12.75, ventZ - 2.5);
         let diff = ryVent - ryTracker;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const sway = Math.sin(t * 2.0 + ph) * 0.08;
+        const sway = Math.sin(t * 2.0) * 0.08 * (1 - standU * 0.5);
         const aimRy = ryTracker + diff * lookVent + sway;
-        let initDiff = aimRy - ry0;
+        let initDiff = aimRy - (-Math.PI / 2);
         while (initDiff > Math.PI) initDiff -= Math.PI * 2;
         while (initDiff < -Math.PI) initDiff += Math.PI * 2;
-        const finalRy = ry0 + initDiff * swivelIn;
-        grp.rotation.set(0, finalRy, 0);
-        if (chair) chair.rotation.y = finalRy;
-      }
-      if (t >= 12.0 && bridgeDallasSitGroup) {
-        // Sudden overhead alert — Dallas tilts back looking up at the ceiling vent
-        bridgeDallasSitGroup.rotation.x = -0.32 * smooth(t, 12.0, 12.55);
+        const finalRy = -Math.PI / 2 + initDiff * swivelIn;
+        bridgeDallasSitGroup.rotation.set(0, finalRy, 0);
+        if (bridgeDallasChair && t < 6.4) bridgeDallasChair.rotation.y = finalRy;
+        if (bridgeDallasGun) {
+          bridgeDallasGun.visible = t >= 6.3;
+          const lower = t >= 10.3 ? smooth(t, 10.3, 11.2) : 0;
+          const gy = lerp(y0 + 0.85, y0 + 1.24, standU) - lower * 0.16;
+          bridgeDallasGun.position.set(12.75 + Math.sin(finalRy) * 0.42, gy, 2.5 + Math.cos(finalRy) * 0.42);
+          bridgeDallasGun.rotation.set(lower * 0.42, finalRy, 0);
+        }
       }
     }
 
@@ -14824,7 +15199,7 @@ function updateBridge(dt) {
         drawBridgeTrackerScreen(distM, isRed, distM.toFixed(1) + 'm', Math.sin(t * 2.8) * 0.7);
       }
       if (t >= 1.6 && t - dt < 1.6) toast('MOTION TRACKER: SIGNAL APPROACHING');
-      if (t >= 6.2 && t - dt < 6.2) toast('IT\'S IN THE WALL VENT!');
+      if (t >= 6.2 && t - dt < 6.2) toast('IT\'S IN THE WALL VENT — DALLAS DREW HIS SIDEARM!');
     } else if (t < 12.0) {
       // Phase 2: Option B Fake-Out — Left-wall crawl vent pops open and Jonesy runs out
       if (t >= 9.5 && t - dt < 9.5) {
@@ -14880,7 +15255,7 @@ function updateBridge(dt) {
         drawBridgeTrackerScreen(null, false, 'CLEAR // --.-m', Math.sin(t * 2.2) * 0.65);
       }
     } else if (t < 12.6) {
-      // Phase 3: Sudden real signal overhead!
+      // Phase 3: Sudden real signal overhead — Dallas whips around and aims at the far-corner vent
       if (t >= 12.0 && t - dt < 12.0) {
         stopClip(crowdChatterSnd);
         playMotionBlip(true, 1.0);
@@ -14889,120 +15264,192 @@ function updateBridge(dt) {
       }
       if (t >= 12.25 && t - dt < 12.25) playMotionBlip(true, 1.0);
       for (const bl of bridgeLights) bl.light.intensity = bl.base * 0.35;
+      const su = smooth(t, 12.0, 12.45);
+      const aimVentYaw = Math.atan2(14.85 - 12.75, -1.85 - 2.5);
+      const ryTracker = Math.atan2(10.95 - 12.75, 2.5 - 2.5);
+      if (bridgeDallasSitGroup) {
+        bridgeDallasSitGroup.position.set(12.75, y0, 2.5);
+        bridgeDallasSitGroup.rotation.set(0, lerpAngle(ryTracker, aimVentYaw, su), 0);
+      }
+      if (bridgeDallasGun) {
+        bridgeDallasGun.visible = true;
+        bridgeDallasGun.position.set(12.75 + Math.sin(aimVentYaw) * 0.42, y0 + 1.24, 2.5 + Math.cos(aimVentYaw) * 0.42);
+        bridgeDallasGun.rotation.set(0, aimVentYaw, 0);
+      }
     } else {
-      // Phase 4: Real Xenomorph ambush on Dallas + crew flee
-      if (t < 16.75) {
+      // Phase 4: Dallas last stand (shots 1 & 2 trigger fear1 recoil + flank crawl + ambush + return climb)
+      if (t < 17.55) {
         document.getElementById('redflash').style.opacity = String(0.24 + 0.18 * Math.sin(t * 18));
-      } else if (t - dt < 16.75) {
+      } else if (t - dt < 17.55) {
         document.getElementById('redflash').style.opacity = '0';
       }
       const ventYaw = yawForForward(new THREE.Vector3(12.35 - 14.85, 0, 2.25 - (-1.85)));
       const retYaw = yawForForward(new THREE.Vector3(14.85 - 12.6, 0, (-1.85) - 2.42));
+
+      let ax = 14.85, ay = y0, az = -1.85, ary = ventYaw, arx = 0, aAnim = 'attack3';
       if (t < 13.2) {
         const fu = smooth(t, 12.6, 13.2);
-        if (bridgeXenoRig && bridgeXenoRig.root) {
-          bridgeXenoRig.root.visible = true;
-          bridgeXenoRig._customAnim = 'attack3';
-          bridgeXenoRig.root.position.set(14.85, lerp(y0 + 3.2, y0, fu * fu), -1.85);
-          bridgeXenoRig.root.rotation.set(lerp(0.2, 0.0, fu), ventYaw, 0);
-          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 1.6 * fu;
-        }
-        if (t >= 13.1 && t - dt < 13.1) {
-          noiseBurst(0.32, 0.45, 90);
+        ay = lerp(y0 + 3.2, y0, fu * fu);
+        arx = lerp(0.2, 0.0, fu);
+        aAnim = 'attack3';
+        if (t >= 13.1 && t - dt < 13.1) { noiseBurst(0.32, 0.45, 90); playAlienHiss(); }
+      } else if (t < 14.35) {
+        if (t >= 13.35 && t - dt < 13.35) {
+          if (bridgeXenoRig) { bridgeXenoRig._animCooldown = 0; bridgeXenoRig._fearT = 0.55; }
           playAlienHiss();
         }
-      } else if (t < 14.35) {
-        const cu = smooth(t, 13.2, 14.35);
-        if (bridgeXenoRig && bridgeXenoRig.root) {
-          bridgeXenoRig.root.visible = true;
-          bridgeXenoRig._customAnim = 'crawling';
-          bridgeXenoRig.root.position.set(lerp(14.85, 12.35, cu), y0, lerp(-1.85, 2.25, cu));
-          bridgeXenoRig.root.rotation.set(0, ventYaw, 0);
-          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 1.8;
+        if (t >= 13.85 && t - dt < 13.85) {
+          if (bridgeXenoRig) { bridgeXenoRig._animCooldown = 0; bridgeXenoRig._fearT = 0.55; }
+          playAlienHiss();
         }
-      } else if (t < 15.25) {
+        const rx = smooth(t, 13.35, 14.35);
+        ax = lerp(14.85, 15.1, Math.sin(rx * Math.PI));
+        az = lerp(-1.85, -1.45, rx);
+        ary = yawForForward(new THREE.Vector3(12.75 - ax, 0, 2.5 - az));
+        aAnim = t >= 13.35 ? 'fear1' : 'idle';
+      } else if (t < 15.15) {
         if (t >= 14.35 && t - dt < 14.35) {
+          if (bridgeXenoRig) { bridgeXenoRig._animCooldown = 0; bridgeXenoRig._fearT = 0; }
+          playAlienHiss();
+        }
+        const cu = smooth(t, 14.35, 15.15);
+        const bx = 14.3, bz = 0.85;
+        const m = 1 - cu;
+        ax = m * m * 14.85 + 2 * m * cu * bx + cu * cu * 12.35;
+        az = m * m * (-1.45) + 2 * m * cu * bz + cu * cu * 2.25;
+        const dx = 2 * m * (bx - 14.85) + 2 * cu * (12.35 - bx);
+        const dz = 2 * m * (bz - (-1.45)) + 2 * cu * (2.25 - bz);
+        ary = yawForForward(new THREE.Vector3(dx, 0, dz));
+        aAnim = 'crawling';
+      } else if (t < 16.05) {
+        if (t >= 15.15 && t - dt < 15.15) {
+          if (bridgeXenoRig) bridgeXenoRig._animCooldown = 0;
           playAlienHiss();
           playManScream();
           noiseBurst(0.32, 0.45, 90);
           toast('XENOMORPH AMBUSHED DALLAS!');
         }
-        const au = smooth(t, 14.35, 15.25);
-        const thrash = Math.sin(t * 28) * 0.14 * (1 - au);
+        const au = smooth(t, 15.15, 16.05);
+        ax = lerp(12.35, 12.6, au);
+        az = lerp(2.25, 2.42, au);
+        ary = lerpAngle(ventYaw, Math.PI / 2, au);
+        aAnim = 'attack1';
+      } else if (t < 16.95) {
+        if (t >= 16.05 && t - dt < 16.05) {
+          if (bridgeXenoRig) bridgeXenoRig._animCooldown = 0;
+          playAlienHiss();
+        }
+        const wu = smooth(t, 16.05, 16.95);
+        ax = lerp(12.6, 14.85, wu);
+        az = lerp(2.42, -1.85, wu);
+        ary = lerpAngle(Math.PI / 2, retYaw, Math.min(1, wu * 4));
+        aAnim = 'walk';
+      } else if (t < 17.55) {
+        if (t >= 16.95 && t - dt < 16.95) {
+          if (bridgeXenoRig) bridgeXenoRig._animCooldown = 0;
+        }
+        const uu = smooth(t, 16.95, 17.55);
+        ax = 14.85;
+        ay = lerp(y0, y0 + 3.2, uu);
+        az = -1.85;
+        ary = retYaw;
+        arx = -0.22 * uu;
+        aAnim = 'vent_climb_in';
+      }
+
+      if (t < 17.55 && bridgeXenoRig && bridgeXenoRig.root) {
+        bridgeXenoRig.root.visible = true;
+        bridgeXenoRig._customAnim = aAnim;
+        bridgeXenoRig.root.position.set(ax, ay, az);
+        bridgeXenoRig.root.rotation.set(arx, ary, 0);
+        if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = aAnim === 'attack1' ? 0.38 : 0;
+        if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = !useGlbXenomorph && aAnim === 'attack1';
+        if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = aAnim === 'vent_climb_in' ? 2.0 * (1 - smooth(t, 16.95, 17.55)) : 1.9;
+      }
+
+      // Dallas aiming + 3 sidearm shots + muzzle flash + tracer beam + gun drop
+      const aimYaw = Math.atan2(ax - 12.75, az - 2.5);
+      const shotTimes = [13.35, 13.85, 14.55];
+      let shotFlash = 0;
+      for (const st of shotTimes) {
+        if (t >= st && t - dt < st) {
+          playPistolFire();
+          biteShake = Math.max(biteShake, 0.009);
+        }
+        if (t >= st && t < st + 0.09) {
+          shotFlash = Math.max(shotFlash, 1 - (t - st) / 0.09);
+        }
+      }
+      if (t < 15.15) {
+        const recoil = shotFlash * 0.14;
         if (bridgeDallasSitGroup) {
-          bridgeDallasSitGroup.position.set(12.75 + Math.sin(t * 32) * 0.03 * (1 - au), y0 - 0.34, 2.5 + Math.cos(t * 26) * 0.02 * (1 - au));
-          bridgeDallasSitGroup.rotation.set(au * 0.34, -Math.PI / 2 + au * 0.12, thrash);
+          bridgeDallasSitGroup.position.set(12.75 - Math.sin(aimYaw) * recoil * 0.4, y0, 2.5 - Math.cos(aimYaw) * recoil * 0.4);
+          bridgeDallasSitGroup.rotation.set(-recoil * 0.45, aimYaw, 0);
         }
-        if (bridgeXenoRig && bridgeXenoRig.root) {
-          bridgeXenoRig._customAnim = 'attack1';
-          bridgeXenoRig.root.position.set(lerp(12.35, 12.6, au), y0, lerp(2.25, 2.42, au));
-          bridgeXenoRig.root.rotation.set(0, lerpAngle(ventYaw, Math.PI / 2, au), 0);
-          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38;
-          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = !useGlbXenomorph;
-          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 2.2;
+        const gx = 12.75 + Math.sin(aimYaw) * (0.42 - recoil * 0.5);
+        const gz = 2.5 + Math.cos(aimYaw) * (0.42 - recoil * 0.5);
+        const gy = y0 + 1.24 + recoil * 0.15;
+        if (bridgeDallasGun) {
+          bridgeDallasGun.visible = true;
+          bridgeDallasGun.position.set(gx, gy, gz);
+          bridgeDallasGun.rotation.set(-recoil * 0.6, aimYaw, 0);
         }
-      } else if (t < 16.75) {
-        if (t >= 15.25 && t - dt < 15.25) playAlienHiss();
-        if (bridgeXenoRig && bridgeXenoRig.root) {
-          if (t < 16.15) {
-            const wu = smooth(t, 15.25, 16.15);
-            bridgeXenoRig._customAnim = 'walk';
-            bridgeXenoRig.root.position.set(lerp(12.6, 14.85, wu), y0, lerp(2.42, -1.85, wu));
-            bridgeXenoRig.root.rotation.set(0, lerpAngle(Math.PI / 2, retYaw, Math.min(1, wu * 4)), 0);
+        if (bridgeDallasMuzzleLight) {
+          bridgeDallasMuzzleLight.position.set(gx + Math.sin(aimYaw) * 0.34, gy + 0.03, gz + Math.cos(aimYaw) * 0.34);
+          bridgeDallasMuzzleLight.intensity = shotFlash * 5.2;
+        }
+        if (bridgeDallasTracer) {
+          if (shotFlash > 0.15) {
+            const p0 = new THREE.Vector3(gx + Math.sin(aimYaw) * 0.32, gy + 0.02, gz + Math.cos(aimYaw) * 0.32);
+            const p1 = new THREE.Vector3(ax, ay + 1.28, az);
+            const dist = p0.distanceTo(p1);
+            bridgeDallasTracer.visible = true;
+            bridgeDallasTracer.position.copy(p0).lerp(p1, 0.5);
+            bridgeDallasTracer.scale.set(1, 1, Math.max(0.1, dist));
+            bridgeDallasTracer.lookAt(p1);
           } else {
-            if (t >= 16.15 && t - dt < 16.15) bridgeXenoRig._animCooldown = 0;
-            const uu = smooth(t, 16.15, 16.75);
-            bridgeXenoRig._customAnim = 'vent_climb_in';
-            bridgeXenoRig.root.position.set(14.85, lerp(y0, y0 + 3.2, uu), -1.85);
-            bridgeXenoRig.root.rotation.set(-0.22 * uu, retYaw, 0);
-            if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 2.0 * (1 - uu);
+            bridgeDallasTracer.visible = false;
           }
         }
-      } else if (t - dt < 16.75) {
+      } else {
+        if (bridgeDallasMuzzleLight) bridgeDallasMuzzleLight.intensity = 0;
+        if (bridgeDallasTracer) bridgeDallasTracer.visible = false;
+        if (t < 16.05) {
+          const au = smooth(t, 15.15, 16.05);
+          const thrash = Math.sin(t * 28) * 0.14 * (1 - au);
+          const fallYaw = Math.atan2(12.35 - 12.75, 2.25 - 2.5);
+          if (bridgeDallasSitGroup) {
+            bridgeDallasSitGroup.position.set(
+              lerp(12.75, 12.48, au) + Math.sin(t * 32) * 0.03 * (1 - au),
+              lerp(y0, y0 + 0.16, au * au),
+              lerp(2.5, 2.22, au) + Math.cos(t * 26) * 0.02 * (1 - au)
+            );
+            bridgeDallasSitGroup.rotation.set(lerp(0, Math.PI * 0.46, au), lerpAngle(aimYaw, fallYaw, au), thrash);
+          }
+          if (bridgeDallasGun) {
+            const du = smooth(t, 15.15, 15.6);
+            bridgeDallasGun.visible = true;
+            bridgeDallasGun.position.set(
+              lerp(12.95, 12.35, du),
+              lerp(y0 + 1.15, y0 + 0.04, du * du) + Math.sin(du * Math.PI) * 0.18,
+              lerp(2.3, 2.95, du)
+            );
+            bridgeDallasGun.rotation.set(lerp(0, Math.PI * 0.45, du), lerp(aimYaw, 0.7, du), lerp(0, 1.4, du));
+          }
+        }
+      }
+      if (t >= 17.55 && t - dt < 17.55) {
+        const fallYaw = Math.atan2(12.35 - 12.75, 2.25 - 2.5);
         if (bridgeDallasSitGroup) bridgeDallasSitGroup.visible = false;
         if (bridgeXenoRig && bridgeXenoRig.root) { bridgeXenoRig._customAnim = null; bridgeXenoRig.root.visible = false; }
-        if (dallasGroup) dallasGroup.visible = true;
+        if (dallasGroup) {
+          dallasGroup.visible = true;
+          dallasGroup.position.set(12.48, y0 + 0.16, 2.22);
+          dallasGroup.rotation.set(-Math.PI * 0.44, fallYaw, 0.25);
+        }
         playAlienHiss();
       }
-      // Other crew stand up and flee out the Bridge doorway (6.1, -1.5) into the hallway
-      const brRunners = [
-        { grp: bridgeParkerGroup, lL: bridgeParkerLegL, lR: bridgeParkerLegR, aL: bridgeParkerArmL, aR: bridgeParkerArmR, x0: 10.95, z0: 0.7, ry0: 0, wx: 7.4, wz: -1.35, t0: 13.05, t1: 15.2 },
-        { grp: bridgeLambertGroup, lL: bridgeLamLegL, lR: bridgeLamLegR, aL: bridgeLamArmL, aR: bridgeLamArmR, x0: 9.15, z0: 2.5, ry0: Math.PI / 2, wx: 7.3, wz: -1.5, t0: 13.15, t1: 15.4 },
-        { grp: bridgeBrettGroup, lL: bridgeBrettLegL, lR: bridgeBrettLegR, aL: bridgeBrettArmL, aR: bridgeBrettArmR, x0: 8.4, z0: 5.4, ry0: 0.22, wx: 7.2, wz: -1.6, t0: 13.25, t1: 15.7 }
-      ];
-      for (const r of brRunners) {
-        if (!r.grp || t < r.t0) continue;
-        if (t < r.t0 + 0.35) {
-          const su = smooth(t, r.t0, r.t0 + 0.35);
-          r.grp.position.set(r.x0, lerp(-0.34, 0, su), r.z0);
-          r.grp.rotation.y = r.ry0;
-          if (r.lL) r.lL.rotation.x = lerp(-Math.PI / 2, 0, su);
-          if (r.lR) r.lR.rotation.x = lerp(-Math.PI / 2, 0, su);
-        } else {
-          const ru = smooth(t, r.t0 + 0.35, r.t1);
-          let rx, rz, dx, dz;
-          if (ru < 0.65) {
-            const u1 = ru / 0.65;
-            rx = lerp(r.x0, r.wx, u1);
-            rz = lerp(r.z0, r.wz, u1);
-            dx = r.wx - r.x0; dz = r.wz - r.z0;
-          } else {
-            const u2 = (ru - 0.65) / 0.35;
-            rx = lerp(r.wx, 3.6, u2);
-            rz = lerp(r.wz, -1.5, u2);
-            dx = 3.6 - r.wx; dz = -1.5 - r.wz;
-          }
-          r.grp.position.set(rx, Math.abs(Math.sin(t * 16)) * 0.04, rz);
-          r.grp.rotation.y = yawForForward(new THREE.Vector3(-dx, 0, -dz));
-          const sw = Math.sin(t * 16) * 0.68;
-          if (r.lL) r.lL.rotation.x = sw;
-          if (r.lR) r.lR.rotation.x = -sw;
-          if (r.aL) r.aL.rotation.x = -0.35 - sw * 0.5;
-          if (r.aR) r.aR.rotation.x = -0.35 + sw * 0.5;
-          if (ru >= 1) r.grp.visible = false;
-        }
-      }
-      if (t >= 16.9) {
+      if (t >= 17.7) {
         for (const g of [bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup]) {
           if (g) g.visible = false;
         }
@@ -17031,6 +17478,16 @@ function playWeaponPickup() {
   weaponPickupSnd.volume = 0.9;
   try { weaponPickupSnd.currentTime = 0; } catch (e) {}
   const playing = weaponPickupSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+let pistolFireSnd = null;
+function playPistolFire() {
+  if (shot || params.has('selftest')) return;
+  if (!pistolFireSnd) pistolFireSnd = new Audio('assets/audio/pistol-fire.mp3');
+  pistolFireSnd.volume = 0.95;
+  try { pistolFireSnd.currentTime = 0; } catch (e) {}
+  const playing = pistolFireSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
 }
 
