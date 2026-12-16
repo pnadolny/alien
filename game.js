@@ -3714,7 +3714,7 @@ let glbXenomorphBuffer = null;
 let glbXenomorphLoading = false;
 const glbAlienRigs = [];
 
-function parseGLBToGroup(arrayBuffer) {
+function parseGLBToGroup(arrayBuffer, sharedCache = null) {
   const dv = new DataView(arrayBuffer);
   if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('Invalid GLB header');
   const jsonLen = dv.getUint32(12, true);
@@ -3744,7 +3744,7 @@ function parseGLBToGroup(arrayBuffer) {
     return tex;
   }
 
-  const mats = (gltf.materials || []).map((m) => {
+  const mats = (sharedCache && sharedCache.mats) ? sharedCache.mats : (gltf.materials || []).map((m) => {
     const pbr = m.pbrMetallicRoughness || {};
     const bc = pbr.baseColorFactor || [1, 1, 1, 1];
     const em = m.emissiveFactor || [0, 0, 0];
@@ -3767,6 +3767,7 @@ function parseGLBToGroup(arrayBuffer) {
     if (m.doubleSided) matOpts.side = THREE.DoubleSide;
     return new THREE.MeshStandardMaterial(matOpts);
   });
+  if (sharedCache && !sharedCache.mats) sharedCache.mats = mats;
 
   function readAccessor(idx) {
     const acc = gltf.accessors[idx];
@@ -3794,7 +3795,7 @@ function parseGLBToGroup(arrayBuffer) {
     return new TypedArr(arrayBuffer, off, len);
   }
 
-  const builtMeshes = (gltf.meshes || []).map((meshDef) =>
+  const builtMeshes = (sharedCache && sharedCache.builtMeshes) ? sharedCache.builtMeshes : (gltf.meshes || []).map((meshDef) =>
     meshDef.primitives.map((prim) => {
       const geo = new THREE.BufferGeometry();
       const attrMap = [
@@ -3817,6 +3818,7 @@ function parseGLBToGroup(arrayBuffer) {
       return { geo, mat: mats[prim.material] || new THREE.MeshStandardMaterial({ color: 0x14181c }) };
     })
   );
+  if (sharedCache && !sharedCache.builtMeshes) sharedCache.builtMeshes = builtMeshes;
 
   const jointNodes = new Set();
   for (const sk of (gltf.skins || [])) {
@@ -3956,12 +3958,16 @@ function syncRigGlbDemo(rig) {
       return;
     }
     if (!rig.glbGroup) {
-      const alienScene = parseGLBToGroup(glbXenomorphBuffer);
+      if (!syncRigGlbDemo._shared) syncRigGlbDemo._shared = {};
+      const alienScene = parseGLBToGroup(glbXenomorphBuffer, syncRigGlbDemo._shared);
       alienScene.traverse((ch) => {
-        if (ch.isMesh && ch.material) {
-          const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
-          for (const m of mats) {
-            if (m.metalness > 0.35) m.metalness = 0.35;
+        if (ch.isMesh) {
+          ch.castShadow = false;
+          if (ch.material) {
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            for (const m of mats) {
+              if (m.metalness > 0.35) m.metalness = 0.35;
+            }
           }
         }
       });
@@ -4023,10 +4029,19 @@ function playGlbRigAnim(rig, name, fade = 0.22, loopOnce = false) {
   rig.glbCurAction = next;
 }
 
+function isObjTreeVisible(obj) {
+  let p = obj;
+  while (p) {
+    if (!p.visible) return false;
+    p = p.parent;
+  }
+  return true;
+}
+
 function updateAllGlbAlienMixers(dt) {
   if (!useGlbXenomorph) return;
   for (const rig of glbAlienRigs) {
-    if (!rig.glbMixer || !rig.root.visible) continue;
+    if (!rig.glbMixer || !isObjTreeVisible(rig.root)) continue;
     if (rig._animCooldown > 0) rig._animCooldown = Math.max(0, rig._animCooldown - dt);
     if (rig.isDead) {
       if (rig.glbActions && rig.glbActions.die && rig.glbCurAction !== rig.glbActions.die) {
