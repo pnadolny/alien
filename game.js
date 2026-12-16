@@ -4059,6 +4059,7 @@ function updateAllGlbAlienMixers(dt) {
   if (!useGlbXenomorph) return;
   for (const rig of glbAlienRigs) {
     if (!rig.glbMixer || !isObjTreeVisible(rig.root)) continue;
+    if (rig.inner && rig.inner.visible) rig.inner.visible = false;
     if (rig._animCooldown > 0) rig._animCooldown = Math.max(0, rig._animCooldown - dt);
     if (rig.isDead) {
       if (rig.glbActions && rig.glbActions.die && rig.glbCurAction !== rig.glbActions.die) {
@@ -5019,12 +5020,12 @@ function buildBridge(y0) {
   });
   bridgeBrettGroup = bBre.grp; bridgeBrettLegL = bBre.legL; bridgeBrettLegR = bBre.legR; bridgeBrettArmL = bBre.armL; bridgeBrettArmR = bBre.armR;
 
-  // Overhead Bridge ceiling vent & full-grown Xenomorph ambush rig
+  // Far-corner Bridge ceiling vent (same wall as Jonesy's vent) & full-grown Xenomorph ambush rig
   const brVentMat = new THREE.MeshStandardMaterial({ color: 0x182028, metalness: 0.72, roughness: 0.42 });
-  box(0.95, 0.08, 0.95, 13.15, y0 + 3.36, 2.5, brVentMat, true);
+  box(0.95, 0.08, 0.95, 14.85, y0 + 3.36, -1.85, brVentMat, true);
   bridgeXenoRig = createAlienRig();
-  bridgeXenoRig.root.position.set(13.15, y0 + 3.6, 2.5);
-  bridgeXenoRig.root.rotation.y = Math.PI / 2;
+  bridgeXenoRig.root.position.set(14.85, y0 + 3.6, -1.85);
+  bridgeXenoRig.root.rotation.y = yawForForward(new THREE.Vector3(12.35 - 14.85, 0, 2.25 - (-1.85)));
   bridgeXenoRig.root.visible = false;
   addObj(bridgeXenoRig.root);
 
@@ -11283,10 +11284,12 @@ function updateParkerChase(dt) {
     if (alien) {
       alien.root.visible = true;
       if (t < 0.45) {
+        alien._customAnim = 'attack3';
         const du = smooth(t, 0, 0.45);
         alien.root.position.set(0, lerp(4.4, 0, du * du), -10.5);
         if (t >= 0.42 && t - dt < 0.42) { noiseBurst(0.24, 0.35, 90); playAlienMix(true); }
       } else {
+        alien._customAnim = null;
         const au = Math.max(0, (t - 0.45) / 3.55 - 0.12);
         const [ax, az] = samplePath(au);
         alien.root.position.set(ax, Math.abs(Math.sin(t * 10)) * 0.05, az);
@@ -11314,12 +11317,14 @@ function updateParkerChase(dt) {
       if (parkerGroup) parkerGroup.visible = true;
     }
     if (alien) {
+      alien._customAnim = 'attack3';
       const lu = smooth(t, 4.0, 4.4);
       alien.root.position.set(lerp(alien.root.position.x, 0.0, lu), 0, lerp(alien.root.position.z, -5.85, lu));
       alien.root.rotation.y = yawForForward(new THREE.Vector3(0, 0, 1));
       alien.jaw.rotation.x = -0.55;
     }
   } else if (t < 6.2) {
+    if (alien) alien._customAnim = null;
     const ju = smooth(t, 5.2, 6.2);
     if (alien) {
       const jx = 0.0;
@@ -13703,7 +13708,7 @@ function updateLevel3(dt) {
             );
             l3Alien.root.rotation.set(0.12, yawForForward(new THREE.Vector3(0, 0, 1)) + Math.sin(l3DepartT * 7) * 0.18, Math.sin(l3DepartT * 12) * 0.08);
             if (l3Alien.jaw) l3Alien.jaw.rotation.x = -0.25 - Math.abs(Math.sin(l3DepartT * 20)) * 0.38;
-            if (l3Alien.inner) l3Alien.inner.visible = Math.sin(l3DepartT * 16) > 0.2;
+            if (l3Alien.inner) l3Alien.inner.visible = !useGlbXenomorph && Math.sin(l3DepartT * 16) > 0.2;
             if (l3Alien.mawLight) l3Alien.mawLight.intensity = 2.4;
           } else {
             if (l3Alien.mawLight && l3Alien.mawLight.intensity > 0.5) {
@@ -14886,46 +14891,76 @@ function updateBridge(dt) {
       for (const bl of bridgeLights) bl.light.intensity = bl.base * 0.35;
     } else {
       // Phase 4: Real Xenomorph ambush on Dallas + crew flee
-      if (t < 14.8) {
+      if (t < 16.75) {
         document.getElementById('redflash').style.opacity = String(0.24 + 0.18 * Math.sin(t * 18));
-      } else if (t - dt < 14.8) {
+      } else if (t - dt < 16.75) {
         document.getElementById('redflash').style.opacity = '0';
       }
-      if (t < 13.3) {
-        const fu = smooth(t, 12.6, 13.3);
+      const ventYaw = yawForForward(new THREE.Vector3(12.35 - 14.85, 0, 2.25 - (-1.85)));
+      const retYaw = yawForForward(new THREE.Vector3(14.85 - 12.6, 0, (-1.85) - 2.42));
+      if (t < 13.2) {
+        const fu = smooth(t, 12.6, 13.2);
         if (bridgeXenoRig && bridgeXenoRig.root) {
           bridgeXenoRig.root.visible = true;
-          bridgeXenoRig.root.position.set(lerp(13.15, 12.95, fu), lerp(y0 + 3.6, y0 + 0.0, fu * fu), 2.5);
-          bridgeXenoRig.root.rotation.set(lerp(0.25, 0.0, fu), Math.PI / 2, 0);
-          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38 * fu;
-          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = fu > 0.65;
-          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = fu > 0.65 ? 2.2 : 0;
+          bridgeXenoRig._customAnim = 'attack3';
+          bridgeXenoRig.root.position.set(14.85, lerp(y0 + 3.2, y0, fu * fu), -1.85);
+          bridgeXenoRig.root.rotation.set(lerp(0.2, 0.0, fu), ventYaw, 0);
+          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 1.6 * fu;
         }
-        if (t >= 12.95 && t - dt < 12.95) {
+        if (t >= 13.1 && t - dt < 13.1) {
+          noiseBurst(0.32, 0.45, 90);
+          playAlienHiss();
+        }
+      } else if (t < 14.35) {
+        const cu = smooth(t, 13.2, 14.35);
+        if (bridgeXenoRig && bridgeXenoRig.root) {
+          bridgeXenoRig.root.visible = true;
+          bridgeXenoRig._customAnim = 'crawling';
+          bridgeXenoRig.root.position.set(lerp(14.85, 12.35, cu), y0, lerp(-1.85, 2.25, cu));
+          bridgeXenoRig.root.rotation.set(0, ventYaw, 0);
+          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 1.8;
+        }
+      } else if (t < 15.25) {
+        if (t >= 14.35 && t - dt < 14.35) {
           playAlienHiss();
           playManScream();
           noiseBurst(0.32, 0.45, 90);
           toast('XENOMORPH AMBUSHED DALLAS!');
         }
-      } else if (t < 14.8) {
-        if (t >= 13.75 && t - dt < 13.75) playAlienHiss();
-        const cu = smooth(t, 13.8, 14.8);
-        const thrash = Math.sin(t * 28) * 0.14 * (1 - cu);
+        const au = smooth(t, 14.35, 15.25);
+        const thrash = Math.sin(t * 28) * 0.14 * (1 - au);
         if (bridgeDallasSitGroup) {
-          bridgeDallasSitGroup.position.set(12.75 + Math.sin(t * 32) * 0.03 * (1 - cu), y0 - 0.34, 2.5 + Math.cos(t * 26) * 0.02 * (1 - cu));
-          bridgeDallasSitGroup.rotation.set(cu * 0.34, -Math.PI / 2 + cu * 0.12, thrash);
+          bridgeDallasSitGroup.position.set(12.75 + Math.sin(t * 32) * 0.03 * (1 - au), y0 - 0.34, 2.5 + Math.cos(t * 26) * 0.02 * (1 - au));
+          bridgeDallasSitGroup.rotation.set(au * 0.34, -Math.PI / 2 + au * 0.12, thrash);
         }
         if (bridgeXenoRig && bridgeXenoRig.root) {
-          const ret = smooth(t, 13.95, 14.8);
-          bridgeXenoRig.root.position.set(lerp(12.95, 13.15, ret), lerp(y0, y0 + 3.6, ret * ret), lerp(2.5, 2.5, ret));
-          bridgeXenoRig.root.rotation.set(-0.22 * ret, Math.PI / 2 + Math.sin(t * 16) * 0.12 * (1 - ret), 0);
-          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38 * (1 - ret);
-          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = ret < 0.35;
-          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = ret < 0.35 ? 2.0 : 0;
+          bridgeXenoRig._customAnim = 'attack1';
+          bridgeXenoRig.root.position.set(lerp(12.35, 12.6, au), y0, lerp(2.25, 2.42, au));
+          bridgeXenoRig.root.rotation.set(0, lerpAngle(ventYaw, Math.PI / 2, au), 0);
+          if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = 0.38;
+          if (bridgeXenoRig.inner) bridgeXenoRig.inner.visible = !useGlbXenomorph;
+          if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 2.2;
         }
-      } else if (t - dt < 14.8) {
+      } else if (t < 16.75) {
+        if (t >= 15.25 && t - dt < 15.25) playAlienHiss();
+        if (bridgeXenoRig && bridgeXenoRig.root) {
+          if (t < 16.15) {
+            const wu = smooth(t, 15.25, 16.15);
+            bridgeXenoRig._customAnim = 'walk';
+            bridgeXenoRig.root.position.set(lerp(12.6, 14.85, wu), y0, lerp(2.42, -1.85, wu));
+            bridgeXenoRig.root.rotation.set(0, lerpAngle(Math.PI / 2, retYaw, Math.min(1, wu * 4)), 0);
+          } else {
+            if (t >= 16.15 && t - dt < 16.15) bridgeXenoRig._animCooldown = 0;
+            const uu = smooth(t, 16.15, 16.75);
+            bridgeXenoRig._customAnim = 'vent_climb_in';
+            bridgeXenoRig.root.position.set(14.85, lerp(y0, y0 + 3.2, uu), -1.85);
+            bridgeXenoRig.root.rotation.set(-0.22 * uu, retYaw, 0);
+            if (bridgeXenoRig.mawLight) bridgeXenoRig.mawLight.intensity = 2.0 * (1 - uu);
+          }
+        }
+      } else if (t - dt < 16.75) {
         if (bridgeDallasSitGroup) bridgeDallasSitGroup.visible = false;
-        if (bridgeXenoRig && bridgeXenoRig.root) bridgeXenoRig.root.visible = false;
+        if (bridgeXenoRig && bridgeXenoRig.root) { bridgeXenoRig._customAnim = null; bridgeXenoRig.root.visible = false; }
         if (dallasGroup) dallasGroup.visible = true;
         playAlienHiss();
       }
@@ -14967,7 +15002,7 @@ function updateBridge(dt) {
           if (ru >= 1) r.grp.visible = false;
         }
       }
-      if (t >= 15.8) {
+      if (t >= 16.9) {
         for (const g of [bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup]) {
           if (g) g.visible = false;
         }
