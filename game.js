@@ -407,6 +407,10 @@ let survLocker2Open = false;
 let survLocker2Door = null;
 let survLocker3Open = false;
 let survLocker3Door = null;
+const survGlbLockers = [];
+let glbLockerBuffer = null;
+let glbLockerLoading = false;
+let glbLockerShared = null;
 const VENT_EYE = 0.82;
 let survInVent = false;
 let survVentId = 0;
@@ -19124,32 +19128,75 @@ function buildSurvivorBasement() {
   c1Hit.userData.kind = 'survCard1';
   survCard1Group.add(c1Hit);
   interactables.push(c1Hit);
-  // Hollow Hiding Locker #1 (Storage Room)
-  box(1.25, 0.12, 1.4, sx - 15.88, y1 + 2.34, 1.9, trimMat, false);
-  box(1.25, 2.3, 0.12, sx - 15.88, y1 + 1.15, 1.2, trimMat, false);
-  box(1.25, 2.3, 0.12, sx - 15.88, y1 + 1.15, 2.6, trimMat, false);
-  function makeSurvSlottedDoor(x, y, z, kind, mat) {
-    const dg = new THREE.Group();
-    dg.position.set(x, y, z);
-    addObj(dg);
-    function part(w, ph, d, px, py, pz) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ph, d), mat);
-      m.position.set(px, py, pz);
-      dg.add(m);
-    }
-    part(0.06, 0.72, 1.32, 0, -0.74, 0);
-    part(0.06, 0.24, 1.32, 0, 0.98, 0);
-    part(0.06, 1.24, 0.10, 0, 0.24, -0.61);
-    part(0.06, 1.24, 0.10, 0, 0.24, 0.61);
-    for (const barY of [-0.14, 0.14, 0.42, 0.68]) part(0.04, 0.024, 1.12, 0, barY, 0);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 1.32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  // Alien: Isolation GLB Hiding Locker helper
+  function makeSurvGlbLocker(x, y, z, rotY, kind, idx) {
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = rotY;
+    addObj(root);
+    const frontSign = rotY > 0 ? 1 : -1;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.2, 1.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+    hit.position.set(x + frontSign * 0.56, y + 1.1, z);
     hit.layers.set(1);
     hit.userData.kind = kind;
-    dg.add(hit);
+    addObj(hit);
     interactables.push(hit);
-    return dg;
+    const entry = { root, mixer: null, action: null, dur: 1.25, openT: 0, idx };
+    survGlbLockers.push(entry);
+    function attachLocker(buf) {
+      if (!glbLockerShared) glbLockerShared = {};
+      const lockerScene = parseGLBToGroup(buf, glbLockerShared);
+      lockerScene.traverse((ch) => {
+        if (ch.isMesh) {
+          ch.castShadow = false;
+          if (ch.material) {
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            for (const m of mats) {
+              if (m.metalness > 0.45) m.metalness = 0.45;
+            }
+          }
+        }
+      });
+      lockerScene.scale.set(1.32, 1.06, 1.32);
+      root.add(lockerScene);
+      const clips = lockerScene.userData.animations || [];
+      const getIn = clips.find((c) => c.name.toLowerCase().includes('getin')) || clips[0];
+      if (getIn) {
+        entry.mixer = new THREE.AnimationMixer(lockerScene);
+        entry.action = entry.mixer.clipAction(getIn);
+        entry.action.setLoop(THREE.LoopOnce);
+        entry.action.clampWhenFinished = true;
+        entry.action.play();
+        entry.action.paused = true;
+        entry.dur = 0.625;
+        entry.action.time = 0;
+        entry.mixer.update(0);
+      }
+    }
+    if (glbLockerBuffer) {
+      attachLocker(glbLockerBuffer);
+    } else {
+      if (!glbLockerLoading) {
+        glbLockerLoading = true;
+        fetch('assets/models/alien_isolation_locker.glb')
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+          .then((buf) => {
+            glbLockerBuffer = buf;
+            glbLockerLoading = false;
+            for (const e of survGlbLockers) {
+              if (!e.mixer && e.attach) e.attach(buf);
+            }
+          })
+          .catch((err) => {
+            glbLockerLoading = false;
+            console.warn('Could not load alien_isolation_locker.glb:', err);
+          });
+      }
+      entry.attach = attachLocker;
+    }
+    return null;
   }
-  survLocker1Door = makeSurvSlottedDoor(sx - 15.26, y1 + 1.1, 1.9, 'survLocker1', chromeMat);
+  survLocker1Door = makeSurvGlbLocker(sx - 15.88, y1, 1.9, Math.PI / 2, 'survLocker1', 1);
   const lk1Btn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.3 }));
   lk1Btn.position.set(sx - 15.55, y1 + 1.35, 2.52);
   addObj(lk1Btn);
@@ -19193,11 +19240,8 @@ function buildSurvivorBasement() {
   const supLight = new THREE.PointLight(0x9eeeff, 1.15, 8, 1.6);
   supLight.position.set(sx + 14.2, y1 + 2.6, 0);
   addObj(supLight);
-  // Hollow Vented Hiding Locker #3 (Supply Room)
-  box(1.25, 0.12, 1.4, sx + 15.88, y1 + 2.34, 1.9, trimMat, false);
-  box(1.25, 2.3, 0.12, sx + 15.88, y1 + 1.15, 1.2, trimMat, false);
-  box(1.25, 2.3, 0.12, sx + 15.88, y1 + 1.15, 2.6, trimMat, false);
-  survLocker3Door = makeSurvSlottedDoor(sx + 15.26, y1 + 1.1, 1.9, 'survLocker3', chromeMat);
+  // Hiding Locker #3 (Supply Room)
+  survLocker3Door = makeSurvGlbLocker(sx + 15.88, y1, 1.9, -Math.PI / 2, 'survLocker3', 3);
   const lk3Btn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.3 }));
   lk3Btn.position.set(sx + 15.55, y1 + 1.35, 2.52);
   addObj(lk3Btn);
@@ -19435,11 +19479,8 @@ function buildSurvivorBasement() {
   dataHit.userData.kind = 'survData';
   addObj(dataHit);
   interactables.push(dataHit);
-  // Hollow Hiding Locker #2 (Data Room)
-  box(1.25, 0.12, 1.4, sx + 15.88, y2 + 2.34, -3.7, trimMat, false);
-  box(1.25, 2.3, 0.12, sx + 15.88, y2 + 1.15, -4.4, trimMat, false);
-  box(1.25, 2.3, 0.12, sx + 15.88, y2 + 1.15, -3.0, trimMat, false);
-  survLocker2Door = makeSurvSlottedDoor(sx + 15.26, y2 + 1.1, -3.7, 'survLocker2', chromeMat);
+  // Hiding Locker #2 (Data Room)
+  survLocker2Door = makeSurvGlbLocker(sx + 15.88, y2, -3.7, -Math.PI / 2, 'survLocker2', 2);
   const lk2Btn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.3 }));
   lk2Btn.position.set(sx + 15.55, y2 + 1.35, -3.08);
   addObj(lk2Btn);
@@ -19705,9 +19746,10 @@ function resetSurvivor() {
   stunCooldown = 0;
   stunSwingT = 0;
   if (survStunPickup) survStunPickup.visible = true;
-  if (survLocker1Door) survLocker1Door.position.set(SURV_X - 15.26, SURV_Y + 1.1, 1.9);
-  if (survLocker2Door) survLocker2Door.position.set(SURV_X + 15.26, SURV_Y2 + 1.1, -3.7);
-  if (survLocker3Door) survLocker3Door.position.set(SURV_X + 15.26, SURV_Y + 1.1, 1.9);
+  for (const e of survGlbLockers) {
+    e.openT = 0;
+    if (e.action && e.mixer) { e.action.time = 0; e.mixer.update(0); }
+  }
   const joeStarts = [[SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 7.0], [SURV_X + 10.5, 7.0]];
   const joeIdx = Math.floor(Math.random() * joeStarts.length);
   survJoeState = 'patrol';
@@ -20029,7 +20071,9 @@ function updateSurvivor(dt) {
   pulsePickupHalo(survStunPickup, nowSec);
   pulsePickupHalo(survTrackerPickup, nowSec);
   for (const vl of survVentLights) vl.visible = survInVent;
-  survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : EYE, 1 - Math.exp(-dt * 12));
+  const dxL = player.pos.x - SURV_X;
+  const inLockerSlits = !survInVent && ((dxL < -15.3 && player.pos.z >= 1.1 && player.pos.z <= 2.7) || (dxL > 15.3 && ((player.pos.z >= 1.1 && player.pos.z <= 2.7) || (player.pos.z >= -4.5 && player.pos.z <= -2.9))));
+  survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : (inLockerSlits ? 1.86 : EYE), 1 - Math.exp(-dt * 12));
   player.pos.y = survGroundY(player.pos.x, player.pos.z) + survEyeCur;
   const ventMoving = survInVent && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || (pointerLocked() && (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)));
   updateVentMoveAudio(!!ventMoving);
@@ -20037,9 +20081,14 @@ function updateSurvivor(dt) {
   if (survReadyDoorMesh) survReadyDoorMesh.position.y = SURV_Y + 1.19 + survReadyDoorLift * 2.5;
   survElevDoorOpen += ((survGenDone ? 1 : 0) - survElevDoorOpen) * (1 - Math.exp(-dt * 4));
   if (survElevDoorMesh) survElevDoorMesh.position.y = SURV_Y2 + 1.2 + survElevDoorOpen * 2.5;
-  if (survLocker1Door) survLocker1Door.position.y += ((survLocker1Open ? SURV_Y + 3.2 : SURV_Y + 1.1) - survLocker1Door.position.y) * (1 - Math.exp(-dt * 10));
-  if (survLocker2Door) survLocker2Door.position.y += ((survLocker2Open ? SURV_Y2 + 3.2 : SURV_Y2 + 1.1) - survLocker2Door.position.y) * (1 - Math.exp(-dt * 10));
-  if (survLocker3Door) survLocker3Door.position.y += ((survLocker3Open ? SURV_Y + 3.2 : SURV_Y + 1.1) - survLocker3Door.position.y) * (1 - Math.exp(-dt * 10));
+  for (const e of survGlbLockers) {
+    const want = (e.idx === 1 ? survLocker1Open : (e.idx === 2 ? survLocker2Open : survLocker3Open)) ? 1 : 0;
+    e.openT += (want - e.openT) * (1 - Math.exp(-dt * 7.5));
+    if (e.action && e.mixer) {
+      e.action.time = clamp(e.openT, 0, 1) * e.dur;
+      e.mixer.update(0);
+    }
+  }
 
   if (survStairCountdown > 0 && !survStairLocked) {
     survStairCountdown -= dt;
