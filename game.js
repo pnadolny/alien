@@ -10518,6 +10518,11 @@ function poseScriptedDeath(dt) {
   if (!scripted && !live) return false;
   if (state === 'dying') {
     deathT += dt;
+    if (survivorActive) {
+      for (const e of survGlbLockers) {
+        if (e.ripped && e.xenoAction && e.mixer) { e.ripT += dt; e.mixer.update(dt); }
+      }
+    }
     if (!fellSnd && deathT >= DEATH_DROP_B) {
       fellSnd = true;
       noiseBurst(0.24, 0.32, 80);
@@ -12958,7 +12963,7 @@ function buildSurvTrackerViewmodel() {
 }
 
 function useStunBaton() {
-  if (!survivorActive || !hasStunBaton || state !== 'play' || tunerOpen) return;
+  if (!survivorActive || !hasStunBaton || isPlayerHiddenInSurvLocker() || state !== 'play' || tunerOpen) return;
   if (stunCooldown > 0) return;
   if (stunCharges <= 0) {
     deny();
@@ -12995,7 +13000,7 @@ function useStunBaton() {
 function updateStunBaton(dt) {
   if (stunCooldown > 0) stunCooldown = Math.max(0, stunCooldown - dt);
   if (stunSwingT > 0) stunSwingT = Math.max(0, stunSwingT - dt);
-  const show = survivorActive && hasStunBaton && state === 'play' && ensureActiveWeapon() === 'stun';
+  const show = survivorActive && hasStunBaton && !isPlayerHiddenInSurvLocker() && state === 'play' && ensureActiveWeapon() === 'stun';
   if (stunViewGroup) {
     stunViewGroup.visible = show;
     if (show) {
@@ -13107,7 +13112,8 @@ function buildFlamethrowerViewmodel() {
 }
 
 function updateFlamethrower(dt) {
-  const canUse = hasFlamethrower && !inPowerLoader && state === 'play' && !isL5ExternalCutscene() && ensureActiveWeapon() === 'flame';
+  const inSurvLocker = survivorActive && isPlayerHiddenInSurvLocker();
+  const canUse = hasFlamethrower && !inPowerLoader && !inSurvLocker && state === 'play' && !isL5ExternalCutscene() && ensureActiveWeapon() === 'flame';
   if (flamethrowerGroup) flamethrowerGroup.visible = canUse;
   const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown || (leftMouseDown && !pickTarget())) && flameFuel > 0;
   if (firing) {
@@ -19863,6 +19869,51 @@ function isPlayerHiddenInSurvLocker() {
   return false;
 }
 
+function ripOpenPlayerSurvLocker() {
+  const dx = player.pos.x - SURV_X;
+  const onUpper = (player.pos.y - survEyeCur) >= 1.8;
+  let rippedIdx = 0;
+  if (!onUpper && dx < -15.1 && player.pos.z >= 1.0 && player.pos.z <= 2.8) {
+    survLocker1Open = true;
+    rippedIdx = 1;
+  } else if (!onUpper && dx > 15.1 && player.pos.z >= 1.0 && player.pos.z <= 2.8) {
+    survLocker3Open = true;
+    rippedIdx = 3;
+  } else if (onUpper && dx > 15.1 && player.pos.z >= -4.6 && player.pos.z <= -2.8) {
+    survLocker2Open = true;
+    rippedIdx = 2;
+  }
+  if (rippedIdx) {
+    for (const e of survGlbLockers) {
+      if (e.idx === rippedIdx) {
+        e.openT = 1;
+        e.ripped = true;
+        e.ripT = 0;
+        if (e.xenoAction && e.mixer) {
+          if (e.action) e.action.stop();
+          e.xenoAction.reset();
+          e.xenoAction.paused = false;
+          e.xenoAction.enabled = true;
+          e.xenoAction.setEffectiveWeight(1);
+          e.xenoAction.play();
+          e.mixer.update(0.016);
+        } else if (e.action && e.mixer) {
+          e.action.time = e.dur;
+          e.mixer.update(0);
+        }
+      }
+    }
+    survTrackerOut = false;
+    document.body.classList.remove('tracker-out');
+    hydraulic();
+    playDoorSound();
+    noiseBurst(0.36, 0.55, 180);
+    blip(95, 0.24, 'sawtooth', 0.22);
+    biteShake = Math.max(biteShake, 0.025);
+  }
+  return rippedIdx;
+}
+
 function isPlayerHiddenInSurvVent() {
   return survivorActive && survInVent;
 }
@@ -20059,7 +20110,7 @@ function buildSurvivorBasement() {
     hit.userData.kind = kind;
     addObj(hit);
     interactables.push(hit);
-    const entry = { root, mixer: null, action: null, dur: 1.25, openT: 0, idx };
+    const entry = { root, mixer: null, action: null, xenoAction: null, xenoDur: 1.25, ripped: false, ripT: 0, dur: 1.25, openT: 0, idx };
     survGlbLockers.push(entry);
     function attachLocker(buf) {
       if (!glbLockerShared) glbLockerShared = {};
@@ -20079,6 +20130,7 @@ function buildSurvivorBasement() {
       root.add(lockerScene);
       const clips = lockerScene.userData.animations || [];
       const getIn = clips.find((c) => c.name.toLowerCase().includes('getin')) || clips[0];
+      const xenoClip = clips.find((c) => c.name.toLowerCase().includes('xenoopen'));
       if (getIn) {
         entry.mixer = new THREE.AnimationMixer(lockerScene);
         entry.action = entry.mixer.clipAction(getIn);
@@ -20089,6 +20141,13 @@ function buildSurvivorBasement() {
         entry.dur = 0.625;
         entry.action.time = 0;
         entry.mixer.update(0);
+      }
+      if (xenoClip) {
+        if (!entry.mixer) entry.mixer = new THREE.AnimationMixer(lockerScene);
+        entry.xenoAction = entry.mixer.clipAction(xenoClip);
+        entry.xenoAction.setLoop(THREE.LoopOnce);
+        entry.xenoAction.clampWhenFinished = true;
+        entry.xenoDur = xenoClip.duration || 1.0;
       }
     }
     if (glbLockerBuffer) {
@@ -20729,7 +20788,16 @@ function resetSurvivor() {
   if (survStunPickup) survStunPickup.visible = true;
   for (const e of survGlbLockers) {
     e.openT = 0;
-    if (e.action && e.mixer) { e.action.time = 0; e.mixer.update(0); }
+    e.ripped = false;
+    e.ripT = 0;
+    if (e.xenoAction) e.xenoAction.stop();
+    if (e.action && e.mixer) {
+      e.action.reset();
+      e.action.play();
+      e.action.paused = true;
+      e.action.time = 0;
+      e.mixer.update(0);
+    }
   }
   const joeStarts = [[SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 7.0], [SURV_X + 10.5, 7.0]];
   const joeIdx = Math.floor(Math.random() * joeStarts.length);
@@ -21001,9 +21069,25 @@ function interactSurvGenerator() {
 function interactSurvLocker(n) {
   if (!survivorActive) return;
   survUsedLocker = true;
-  if (n === 1) survLocker1Open = !survLocker1Open;
-  else if (n === 2) survLocker2Open = !survLocker2Open;
-  else survLocker3Open = !survLocker3Open;
+  let nowClosed = false;
+  if (n === 1) { survLocker1Open = !survLocker1Open; nowClosed = !survLocker1Open; }
+  else if (n === 2) { survLocker2Open = !survLocker2Open; nowClosed = !survLocker2Open; }
+  else { survLocker3Open = !survLocker3Open; nowClosed = !survLocker3Open; }
+  if (nowClosed) {
+    // Prevent player from getting trapped in the closed locker door dead zone
+    const dx = player.pos.x - SURV_X;
+    const pz = player.pos.z;
+    if (n === 1 && pz >= 1.1 && pz <= 2.7) {
+      if (dx <= -15.1 && dx > -15.72) player.pos.x = SURV_X - 15.72;
+      else if (dx > -15.1 && dx <= -14.72) player.pos.x = SURV_X - 14.72;
+    } else if (n === 3 && pz >= 1.1 && pz <= 2.7) {
+      if (dx >= 15.1 && dx < 15.72) player.pos.x = SURV_X + 15.72;
+      else if (dx < 15.1 && dx >= 14.72) player.pos.x = SURV_X + 14.72;
+    } else if (n === 2 && pz >= -4.5 && pz <= -2.9) {
+      if (dx >= 15.1 && dx < 15.72) player.pos.x = SURV_X + 15.72;
+      else if (dx < 15.1 && dx >= 14.72) player.pos.x = SURV_X + 14.72;
+    }
+  }
   hydraulic();
   playDoorSound();
 }
@@ -21082,6 +21166,11 @@ function updateSurvivor(dt) {
   survElevDoorOpen += ((survGenDone ? 1 : 0) - survElevDoorOpen) * (1 - Math.exp(-dt * 4));
   if (survElevDoorMesh) survElevDoorMesh.position.y = SURV_Y2 + 1.2 + survElevDoorOpen * 2.5;
   for (const e of survGlbLockers) {
+    if (e.ripped && e.xenoAction && e.mixer) {
+      e.ripT += dt;
+      e.mixer.update(dt);
+      continue;
+    }
     const want = (e.idx === 1 ? survLocker1Open : (e.idx === 2 ? survLocker2Open : survLocker3Open)) ? 1 : 0;
     e.openT += (want - e.openT) * (1 - Math.exp(-dt * 7.5));
     if (e.action && e.mixer) {
@@ -21445,6 +21534,15 @@ function updateSurvivor(dt) {
           noiseBurst(0.18, 0.22, 130);
           toast('XENOMORPH IS PROWLING OUTSIDE THE VENT...');
         }
+      }
+      if (!inVent && isPlayerHiddenInSurvLocker() && survTrackerOut) {
+        ripOpenPlayerSurvLocker();
+        survAlien._customAnim = null;
+        survAlien._animCooldown = 0;
+        survAlienState = 'chase';
+        toast('THE TRACKER GAVE YOU AWAY — IT RIPPED THE LOCKER OPEN!');
+        startAlienDeath(survAlien);
+        return;
       }
     }
     if (survAlienSearchT <= 0) {
@@ -21832,6 +21930,18 @@ function updateWorkingJoe(dt) {
         noiseBurst(0.14, 0.16, 160);
         toast('WORKING JOE IS CHECKING THE LOCKER...');
       }
+      if (isPlayerHiddenInSurvLocker() && survTrackerOut) {
+        ripOpenPlayerSurvLocker();
+        state = 'joeDying';
+        survJoeDeathT = 0;
+        survJoeScreamPlayed = false;
+        closeSecurityTuner();
+        document.body.classList.add('dying');
+        setJoeEyes(0xff0000, 0xff0000, 1.6);
+        playWorkingJoeLine();
+        toast('THE TRACKER GAVE YOU AWAY — WORKING JOE RIPPED THE LOCKER OPEN!');
+        return;
+      }
     }
     if (survJoeSearchT <= 0) {
       survJoeState = 'patrol';
@@ -22094,6 +22204,9 @@ function updateSkelDeath(dt) {
 function updateJoeDeath(dt) {
   survJoeDeathT += dt;
   const t = survJoeDeathT;
+  for (const e of survGlbLockers) {
+    if (e.ripped && e.xenoAction && e.mixer) { e.ripT += dt; e.mixer.update(dt); }
+  }
   if (survJoeGroup) {
     const dx = survJoeGroup.position.x - player.pos.x;
     const dz = survJoeGroup.position.z - player.pos.z;
