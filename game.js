@@ -468,6 +468,7 @@ let survAlienFloor = 1;
 let survAlienStepT = 0;
 let survAlienStunT = 0;
 let survAlienFleeT = 0;
+let survAlienFleeTX = 0, survAlienFleeTZ = 0;
 let survAlienWP = 0;
 let survAlienHealth = 1.0;
 let survScavGroup = null, survScavArmL = null, survScavArmR = null;
@@ -9921,7 +9922,6 @@ function beginOpen(door) {
     roll = 0;
     document.body.classList.add('dying');
     screech();
-    playScreamFirst();
     playAlienMix(true);
     toast('IT HAS YOU');
   } else if (door.blank) {
@@ -10506,7 +10506,6 @@ function updateFleeing(dt) {
     roll = 0;
     document.body.classList.add('dying');
     screech();
-    playScreamFirst();
     playAlienMix(true);
     toast('IT CAUGHT YOU');
   }
@@ -10527,7 +10526,7 @@ function poseScriptedDeath(dt) {
     if (!draggedSnd && deathT >= DEATH_DRAG_A) {
       draggedSnd = true;
       noiseBurst(0.55, 0.14, 180);
-      playZombieDrag();
+      // Player drag scream (zombie.mp3) removed
     }
     if (deathT >= DEATH_DRAG_B && zombieSnd && !zombieSnd.paused) stopClip(zombieSnd);
     if (!alienMixPlayed && deathT >= DEATH_STARE_A) playAlienMix();
@@ -10569,7 +10568,6 @@ function startAlienDeath(rig) {
   stopClip(lockerBreathingSnd);
   document.body.classList.add('dying');
   screech();
-  playScreamFirst();
   playAlienMix(true);
   toast('IT CAUGHT YOU');
 }
@@ -12019,7 +12017,6 @@ function updateCargoBay(dt) {
         stopClip(giantFootstepsSnd);
         document.body.classList.add('dying');
         screech();
-        playScreamFirst();
         playAlienMix(true);
         toast('IT CAUGHT YOU');
       }
@@ -13156,6 +13153,14 @@ function updateFlamethrower(dt) {
             survAlienFleeT = 7.0;
             survAlien._fearT = 1.0;
             survAlienHealth = 1.0;
+            const fleeCorners = [[SURV_X + 10.5, -8.5], [SURV_X - 10.5, -8.5], [SURV_X - 10.5, 8.0], [SURV_X + 10.5, 8.0]];
+            let bestC = fleeCorners[0], bestD = -1;
+            for (const c of fleeCorners) {
+              const d = Math.hypot(c[0] - player.pos.x, c[1] - player.pos.z);
+              if (d > bestD) { bestD = d; bestC = c; }
+            }
+            survAlienFleeTX = bestC[0];
+            survAlienFleeTZ = bestC[1];
             screech();
             if (!shot && !params.has('selftest')) playAlienMix(true);
             toast('ALIEN DRIVEN BACK — MOVE!');
@@ -16308,7 +16313,6 @@ function updateUpperDeck(dt) {
         bridgeFinalScreamPlayed = false;
         document.body.classList.add('dying');
         screech();
-        playScreamFirst();
         toast('IT LATCHED ONTO YOUR FACE!');
       }
     }
@@ -21135,18 +21139,27 @@ function updateSurvivor(dt) {
 
   if (survAlienState === 'fleeing') {
     survAlienFleeT -= dt;
-    const awayX = survAlien.root.position.x - player.pos.x;
-    const awayZ = survAlien.root.position.z - player.pos.z;
+    const aPosF = survAlien.root.position;
     if ((survAlien._fearT || 0) > 0) {
-      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(-awayX, 0, -awayZ));
-    } else {
-      const len = Math.max(0.01, Math.hypot(awayX, awayZ));
-      survMoveNpc(survAlien.root.position, (awayX / len) * 3.2 * dt, (awayZ / len) * 3.2 * dt, survAlien.root.position.y);
-      if (Math.abs(survAlien.root.position.x - SURV_X) <= 2.0 && survAlien.root.position.z >= -7.5 && survAlien.root.position.z <= 6.0) {
-        const sy = SURV_Y + clamp((4.5 - survAlien.root.position.z) / 10.5, 0, 1) * SURV_Y2;
-        survAlien.root.position.y = lerp(survAlien.root.position.y, sy, 1 - Math.exp(-dt * 6));
+      const toPX = player.pos.x - aPosF.x;
+      const toPZ = player.pos.z - aPosF.z;
+      if (Math.hypot(toPX, toPZ) > 0.45) {
+        survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(toPX, 0, toPZ)), 1 - Math.exp(-dt * 8));
       }
-      survAlien.root.rotation.y = yawForForward(new THREE.Vector3(awayX, 0, awayZ));
+    } else {
+      const [ftx, ftz] = survDoorSteer(aPosF.x, aPosF.z, aPosF.y, survAlienFleeTX, survAlienFleeTZ);
+      const dxF = ftx - aPosF.x, dzF = ftz - aPosF.z;
+      const len = Math.hypot(dxF, dzF);
+      if (len > 0.85) {
+        survMoveNpc(aPosF, (dxF / len) * 3.2 * dt, (dzF / len) * 3.2 * dt, aPosF.y);
+        survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(new THREE.Vector3(dxF / len, 0, dzF / len)), 1 - Math.exp(-dt * 9));
+      } else {
+        survAlienState = 'patrol';
+      }
+      if (Math.abs(aPosF.x - SURV_X) <= 2.0 && aPosF.z >= -7.5 && aPosF.z <= 6.0) {
+        const sy = SURV_Y + clamp((4.5 - aPosF.z) / 10.5, 0, 1) * SURV_Y2;
+        aPosF.y = lerp(aPosF.y, sy, 1 - Math.exp(-dt * 6));
+      }
     }
     if (survAlienFleeT <= 0) survAlienState = 'patrol';
     return;
@@ -21541,7 +21554,6 @@ function updateSurvivor(dt) {
     stopClip(fireBurningSnd);
     document.body.classList.add('dying');
     screech();
-    playScreamFirst();
     playAlienMix(true);
     toast('IT CAUGHT YOU');
   }
@@ -22067,7 +22079,7 @@ function updateSkelDeath(dt) {
   roll = Math.sin(t * 26) * 0.06;
   if (t >= 0.25 && !survJoeScreamPlayed) {
     survJoeScreamPlayed = true;
-    playManScream();
+    // Player scream removed
   }
   document.getElementById('redflash').style.opacity = String(0.24 + 0.22 * Math.sin(t * 18));
   if (t > 1.4) document.getElementById('blackout').style.opacity = String(clamp((t - 1.4) / 0.8, 0, 1));
@@ -22101,7 +22113,7 @@ function updateJoeDeath(dt) {
   roll = Math.sin(t * 28) * 0.065;
   if (t >= 0.45 && !survJoeScreamPlayed) {
     survJoeScreamPlayed = true;
-    playManScream();
+    // Player scream removed
   }
   document.getElementById('redflash').style.opacity = String(0.24 + 0.22 * Math.sin(t * 18));
   if (t > 2.2) document.getElementById('blackout').style.opacity = String(clamp((t - 2.2) / 1.3, 0, 1));
