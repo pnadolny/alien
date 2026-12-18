@@ -2034,8 +2034,8 @@ function buildCargoBay() {
   bayFuelGroup.add(fuelHit);
   interactables.push(fuelHit);
 
-  const bayBenchHit = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.72, 1.65), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
-  bayBenchHit.position.set(-2.95, 0.44, -6.15);
+  const bayBenchHit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.35, 1.85), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  bayBenchHit.position.set(-2.95, 0.72, -6.15);
   bayBenchHit.layers.set(1);
   bayBenchHit.userData.kind = 'bayBench';
   addObj(bayBenchHit);
@@ -9794,6 +9794,10 @@ function pickTarget() {
     (l5Step === 'blown' && l5BlowT < 3.2) ||
     (l5Step === 'launching' && l5LaunchT < 3.6)
   )) return null;
+  if (survivorActive && state === 'play' && !survInVent) {
+    const lkIn = playerInsideSurvLockerId();
+    if (lkIn) return { type: 'survLocker' + lkIn };
+  }
   applyCameraOrientation();
   camera.position.copy(player.pos);
   camera.updateMatrixWorld(true);
@@ -9802,7 +9806,7 @@ function pickTarget() {
   raycaster.set(camera.position, dir);
   raycaster.far = 2.75;
   const hits = raycaster.intersectObjects(interactables, false);
-  const inBayCage = bayCraftGateOpen && bayCraftGateLift >= 0.85 && player.pos.x < -2.05 && player.pos.z > -7.8 && player.pos.z < -4.6;
+  const inBayCage = bayCraftGateOpen && bayCraftGateLift >= 0.85 && player.pos.x < -1.80 && player.pos.z > -7.8 && player.pos.z < -4.6;
   for (const h of hits) {
     if (h.distance > 2.75) break;
     const k = h.object.userData.kind;
@@ -17289,7 +17293,8 @@ function update(dt) {
     updateFinalReport(dt);
   } else {
     camera.position.copy(player.pos);
-    if (state === 'play' && !fleeing && !scriptedDeath && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) {
+    const inLockerBob = survivorActive && playerInsideSurvLockerId() > 0;
+    if (state === 'play' && !fleeing && !scriptedDeath && !inLockerBob && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) {
       bob += dt * (keys.ShiftLeft ? 12 : 8.5);
       camera.position.y += Math.sin(bob) * 0.028;
     }
@@ -17301,6 +17306,7 @@ function update(dt) {
     if (biteShake > 0) {
       camera.position.x += (Math.random() - 0.5) * biteShake;
       camera.position.y += (Math.random() - 0.5) * biteShake;
+      biteShake = Math.max(0, biteShake - dt * 0.045);
     }
     applyCameraOrientation();
   }
@@ -18268,7 +18274,7 @@ function initWakeCrew() {
 }
 
 function wakeBackgroundCrew() {
-  return [bridgeDallasSitGroup, bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup, ashAliveGroup];
+  return [bridgeDallasSitGroup, ashAliveGroup];
 }
 
 function parkWakeCrewAsleep() {
@@ -21437,6 +21443,21 @@ function interactSurvGenerator() {
   }
 }
 
+function playerInsideSurvLockerId() {
+  if (!survivorActive) return 0;
+  const dx = player.pos.x - SURV_X;
+  const pz = player.pos.z;
+  const onUpper = (player.pos.y - EYE) >= 1.8;
+  if (!onUpper) {
+    if (dx <= -14.95 && dx >= -16.4 && pz >= 1.0 && pz <= 2.8) return 1;
+    if (dx >= 14.95 && dx <= 16.4 && pz >= 1.0 && pz <= 2.8) return 3;
+  } else {
+    if (dx <= -14.95 && dx >= -16.4 && pz >= 1.0 && pz <= 2.8) return 4;
+    if (dx >= 14.95 && dx <= 16.4 && pz >= -4.6 && pz <= -2.8) return 2;
+  }
+  return 0;
+}
+
 function interactSurvLocker(n) {
   if (!survivorActive) return;
   survUsedLocker = true;
@@ -21661,7 +21682,7 @@ function updateSurvivor(dt) {
   for (const vl of survVentLights) vl.visible = survInVent;
   const dxL = player.pos.x - SURV_X;
   const inLockerSlits = !survInVent && ((dxL < -15.3 && player.pos.z >= 1.1 && player.pos.z <= 2.7) || (dxL > 15.3 && ((player.pos.z >= 1.1 && player.pos.z <= 2.7) || (player.pos.z >= -4.5 && player.pos.z <= -2.9))));
-  survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : (inLockerSlits ? 1.86 : EYE), 1 - Math.exp(-dt * 12));
+  survEyeCur = lerp(survEyeCur, survInVent ? VENT_EYE : (inLockerSlits ? 1.86 : EYE), 1 - Math.exp(-dt * 7));
   player.pos.y = survGroundY(player.pos.x, player.pos.z) + survEyeCur;
   const ventMoving = survInVent && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || (pointerLocked() && (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)));
   updateVentMoveAudio(!!ventMoving);
