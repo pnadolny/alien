@@ -430,6 +430,17 @@ const survGlbLockers = [];
 let glbLockerBuffer = null;
 let glbLockerLoading = false;
 let glbLockerShared = null;
+let glbLockerPromise = null;
+function loadGlbLockerBuffer() {
+  if (glbLockerBuffer) return Promise.resolve(glbLockerBuffer);
+  if (!glbLockerPromise) {
+    glbLockerPromise = fetch('assets/models/alien_isolation_locker.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbLockerBuffer = buf; return buf; })
+      .catch((err) => { glbLockerPromise = null; throw err; });
+  }
+  return glbLockerPromise;
+}
 const VENT_EYE = 0.82;
 let survInVent = false;
 let survVentId = 0;
@@ -730,13 +741,16 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 function makeCanvas(w, h, draw) {
+  const scale = (w > 512 || h > 512) ? 0.5 : 1;
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
+  c.width = Math.max(1, Math.round(w * scale));
+  c.height = Math.max(1, Math.round(h * scale));
+  const ctx = c.getContext('2d');
+  if (scale !== 1) ctx.scale(scale, scale);
+  draw(ctx, w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = (Math.max(c.width, c.height) >= 512) ? 2 : 1;
   return tex;
 }
 
@@ -9296,10 +9310,8 @@ function buildLevel5Narcissus(y3) {
   if (glbLockerBuffer) {
     attachL5Locker(glbLockerBuffer);
   } else {
-    fetch('assets/models/alien_isolation_locker.glb')
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    loadGlbLockerBuffer()
       .then((buf) => {
-        if (!glbLockerBuffer) glbLockerBuffer = buf;
         if (l5LockerGlbEntry && !l5LockerGlbEntry.mixer) attachL5Locker(buf);
       })
       .catch((err) => console.warn('Could not load Narcissus GLB locker:', err));
@@ -15039,27 +15051,39 @@ function updateLv426(dt) {
       toast('ASH OVERRIDES QUARANTINE — HATCH OPENING');
     }
     if (t >= 5.5) {
-      lvState = 'carry_in';
+      lvState = 'done';
       lvT = 0;
       lvEvaDone = true;
+      l1InfirmaryDoorOpen = true;
+      if (lvDallas) lvDallas.grp.visible = false;
+      if (lvKane) lvKane.grp.visible = false;
+      if (lvLambert) lvLambert.grp.visible = false;
+      if (lvFacehugger) lvFacehugger.visible = false;
+      if (lvAsh) lvAsh.grp.visible = false;
+      toast('KANE BROUGHT TO INFIRMARY — CHECK WEST CRYO DOOR');
     }
   } else if (lvState === 'carry_in') {
     lvT += dt;
     const dx = lvDallas ? lvDallas.grp.position.x : -8;
     let txD, tzD, txL, tzL;
+    const dz = lvDallas ? lvDallas.grp.position.z : 23.8;
     if (dx > 6.5) {
       txD = 6.2; tzD = 23.3;
       txL = 6.2; tzL = 24.3;
-    } else if (dx > 2.8) {
-      txD = 2.6; tzD = 22.3;
-      txL = 2.8; tzL = 22.7;
-    } else if (dx > -0.2) {
-      txD = -0.3; tzD = 22.35;
-      txL = -0.1; tzL = 22.65;
-    } else if (dx > -3.5) {
-      txD = -3.7; tzD = 22.4;
-      txL = -3.5; tzL = 22.8;
+    } else if (dx > 4.6) {
+      // Swing wide east of Pod 1 & Pod 6 before heading north
+      txD = 4.55; tzD = 20.1;
+      txL = 4.55; tzL = 20.9;
+    } else if (dx > -4.6 && dz > 20.2) {
+      // Clear north of Pods 5 & 6 (outer edge is z = 20.54)
+      txD = 4.3; tzD = 19.3;
+      txL = 4.3; tzL = 20.0;
+    } else if (dx > -4.6) {
+      // Walk west along the wide-open north aisle (south of MU-TH-UR station at z = 18.15)
+      txD = -4.8; tzD = 19.3;
+      txL = -4.8; tzL = 20.0;
     } else if (dx > -6.0) {
+      // Swing down west of Pod 4 & Pod 5 toward the Infirmary door
       txD = -6.2; tzD = 23.4;
       txL = -6.2; tzL = 24.2;
     } else {
@@ -15088,11 +15112,12 @@ function updateLv426(dt) {
     }
     if (lvAsh) {
       const ax = lvAsh.grp.position.x;
+      const az = lvAsh.grp.position.z;
       let tax = -7.2, taz = 23.8;
       if (ax > 6.5) { tax = 6.2; taz = 23.8; }
-      else if (ax > 2.8) { tax = 2.6; taz = 22.45; }
-      else if (ax > -0.2) { tax = -0.3; taz = 22.45; }
-      else if (ax > -3.5) { tax = -3.7; taz = 22.5; }
+      else if (ax > 4.6) { tax = 4.55; taz = 20.5; }
+      else if (ax > -4.6 && az > 20.2) { tax = 4.3; taz = 19.65; }
+      else if (ax > -4.6) { tax = -4.8; taz = 19.65; }
       else if (ax > -6.0) { tax = -6.2; taz = 23.8; }
       walkCrewToward(lvAsh, tax, taz, 1.95);
     }
@@ -20491,10 +20516,8 @@ function buildSurvivorBasement() {
     } else {
       if (!glbLockerLoading) {
         glbLockerLoading = true;
-        fetch('assets/models/alien_isolation_locker.glb')
-          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+        loadGlbLockerBuffer()
           .then((buf) => {
-            glbLockerBuffer = buf;
             glbLockerLoading = false;
             for (const e of survGlbLockers) {
               if (!e.mixer && e.attach) e.attach(buf);
