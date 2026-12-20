@@ -1528,8 +1528,8 @@ function buildExit() {
     emissiveIntensity: 1.35,
     roughness: 0.35
   });
-  const edge = new THREE.MeshStandardMaterial({ color: 0x241c18, metalness: 0.5, roughness: 0.45 });
-  const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.18, 0.08), [edge, edge, edge, edge, exitSignMat, edge]);
+  const exitDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.18, 0.08), exitDoorMat);
   exitDoor.position.set(0, 0.02 + 1.09, 0.12);
   exitDoor.castShadow = true;
   exitDoor.receiveShadow = true;
@@ -1537,7 +1537,7 @@ function buildExit() {
   addObj(exitDoor);
   interactables.push(exitDoor);
   exitDoorMesh = exitDoor;
-  dressNostromoDoor(exitDoorMesh, 1.2, 2.18, 0.08, { axis: 'z', keepCenterClear: true, icons: ['bulkhead', 'hazard'], led: 'red' });
+  dressNostromoDoor(exitDoorMesh, 1.2, 2.18, 0.08, { axis: 'z', icons: ['bulkhead', 'hazard'], led: 'red' });
 
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), exitSignMat);
   sign.position.set(0, 2.48, 0.2);
@@ -1546,6 +1546,119 @@ function buildExit() {
   exitGlow = new THREE.PointLight(0xff2218, 0.7, 8, 2);
   exitGlow.position.set(0, 2.35, 0.55);
   addObj(exitGlow);
+
+  // Small framed crew portraits flanking the Mess Hall EXIT door
+  const portraitFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.62, roughness: 0.36 });
+  const portraitSpecs = [
+    { name: 'DALLAS',  x: -3.75, suit: '#3d4440', skin: '#cfc4b6', hair: '#3b2d22', beard: true },
+    { name: 'KANE',    x: -2.90, suit: '#dcd6c8', skin: '#cfc4b6', hair: '#3b2d22' },
+    { name: 'RIPLEY',  x: -2.05, suit: '#8a8f86', skin: '#d2b29b', hair: '#2a211c', longHair: true },
+    { name: 'LAMBERT', x: -1.20, suit: '#6b7064', skin: '#d2b29b', hair: '#4a3222', bobHair: true },
+    { name: 'PARKER',  x:  1.20, suit: '#6b6652', skin: '#5a3825', hair: '#181412', bandana: '#c84b31' },
+    { name: 'BRETT',   x:  2.05, suit: '#265c8a', skin: '#c9a88e', hair: '#2b221c', cap: '#2c3d4f', beard: true },
+    { name: 'ASH',     x:  2.90, suit: '#bcd6e8', skin: '#cfc4b6', hair: '#9ea4aa' },
+    { name: 'JONESY',  x:  3.75, isCat: true }
+  ];
+  const frameZ = WALL_T / 2 + 0.018;
+  for (const ps of portraitSpecs) {
+    const tex = makeCanvas(160, 208, (g, w, h) => {
+      // Matte photo backdrop
+      g.fillStyle = '#0f1215';
+      g.fillRect(0, 0, w, h);
+      const grad = g.createRadialGradient(w * 0.5, h * 0.36, 12, w * 0.5, h * 0.42, 110);
+      grad.addColorStop(0, '#444b4f');
+      grad.addColorStop(1, '#1a1f24');
+      g.fillStyle = grad;
+      g.fillRect(10, 10, w - 20, h - 54);
+      // Portrait silhouette
+      if (ps.isCat) {
+        g.fillStyle = '#d47c2e';
+        // Shoulders/body
+        g.beginPath(); g.ellipse(w * 0.5, 146, 36, 26, 0, Math.PI, 0, false); g.lineTo(w * 0.5 + 36, h - 44); g.lineTo(w * 0.5 - 36, h - 44); g.closePath(); g.fill();
+        // Head
+        g.beginPath(); g.ellipse(w * 0.5, 100, 30, 26, 0, 0, Math.PI * 2); g.fill();
+        // Ears
+        g.beginPath(); g.moveTo(w * 0.5 - 26, 86); g.lineTo(w * 0.5 - 20, 56); g.lineTo(w * 0.5 - 4, 78); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(w * 0.5 + 26, 86); g.lineTo(w * 0.5 + 20, 56); g.lineTo(w * 0.5 + 4, 78); g.closePath(); g.fill();
+        // Stripes & eyes
+        g.fillStyle = '#8f4714';
+        g.fillRect(w * 0.5 - 4, 78, 8, 12);
+        g.fillStyle = '#7dff88';
+        g.beginPath(); g.arc(w * 0.5 - 11, 98, 4, 0, Math.PI * 2); g.arc(w * 0.5 + 11, 98, 4, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#111';
+        g.fillRect(w * 0.5 - 12, 95, 2, 6); g.fillRect(w * 0.5 + 10, 95, 2, 6);
+        g.fillStyle = '#e89ca0';
+        g.beginPath(); g.moveTo(w * 0.5 - 5, 108); g.lineTo(w * 0.5 + 5, 108); g.lineTo(w * 0.5, 114); g.closePath(); g.fill();
+      } else {
+        // Shoulders & jumpsuit
+        g.fillStyle = ps.suit;
+        g.beginPath(); g.moveTo(22, h - 44); g.quadraticCurveTo(28, 122, w * 0.5, 118); g.quadraticCurveTo(w - 28, 122, w - 22, h - 44); g.closePath(); g.fill();
+        // Neck
+        g.fillStyle = ps.skin;
+        g.fillRect(w * 0.5 - 10, 104, 20, 22);
+        // Back hair for longer styles
+        if (ps.longHair) {
+          g.fillStyle = ps.hair;
+          g.beginPath(); g.roundRect(w * 0.5 - 30, 56, 60, 74, 20); g.fill();
+        } else if (ps.bobHair) {
+          g.fillStyle = ps.hair;
+          g.beginPath(); g.roundRect(w * 0.5 - 28, 56, 56, 58, 18); g.fill();
+        }
+        // Head
+        g.fillStyle = ps.skin;
+        g.beginPath(); g.ellipse(w * 0.5, 86, 23, 28, 0, 0, Math.PI * 2); g.fill();
+        // Top hair / cap / bandana
+        g.fillStyle = ps.hair;
+        g.beginPath(); g.arc(w * 0.5, 76, 24, Math.PI, 0, false); g.fill();
+        if (ps.bandana) {
+          g.fillStyle = ps.bandana;
+          g.fillRect(w * 0.5 - 24, 63, 48, 9);
+        }
+        if (ps.cap) {
+          g.fillStyle = ps.cap;
+          g.beginPath(); g.arc(w * 0.5, 70, 25, Math.PI, 0, false); g.fill();
+          g.fillRect(w * 0.5 - 26, 67, 52, 6);
+        }
+        if (ps.beard) {
+          g.fillStyle = 'rgba(30,22,18,0.45)';
+          g.beginPath(); g.arc(w * 0.5, 92, 20, 0.15 * Math.PI, 0.85 * Math.PI, false); g.fill();
+        }
+        // Subtle eyes & closed mouth
+        g.fillStyle = '#1b1d20';
+        g.beginPath(); g.arc(w * 0.5 - 8, 86, 2.6, 0, Math.PI * 2); g.arc(w * 0.5 + 8, 86, 2.6, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(40,26,22,0.65)';
+        g.lineWidth = 2;
+        g.beginPath(); g.moveTo(w * 0.5 - 7, 101); g.lineTo(w * 0.5 + 7, 101); g.stroke();
+      }
+      // Crisp inner photo border
+      g.strokeStyle = '#6f777f';
+      g.lineWidth = 2;
+      g.strokeRect(10, 10, w - 20, h - 54);
+      // Nameplate at bottom of frame
+      g.fillStyle = '#121518';
+      g.fillRect(10, h - 42, w - 20, 32);
+      g.fillStyle = '#e8edf2';
+      g.font = '700 18px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(ps.name, w * 0.5, h - 25);
+    });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.036), portraitFrameMat);
+    frame.position.set(ps.x, 1.62, frameZ);
+    addObj(frame);
+    const photo = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.48, 0.63),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.28,
+        roughness: 0.55
+      })
+    );
+    photo.position.set(ps.x, 1.62, frameZ + 0.02);
+    addObj(photo);
+  }
 
   const hazard = makeCanvas(128, 64, (g, w, h) => {
     g.fillStyle = '#1a140c';
@@ -5870,7 +5983,7 @@ function buildLv426() {
 
 function buildMessHall(y0) {
   const mhH = 4.2;
-  const mhWall = new THREE.MeshStandardMaterial({ color: 0xe6e1d5, roughness: 0.45, metalness: 0.12 });
+  const mhWall = repeatedMat(sharedWallTex, 6, 2, 0.8, 0.2);
   const mhCeil = repeatedMat(sharedCeilTex, 6, 10, 0.85, 0.08);
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.6, roughness: 0.4 });
   const whitePlastic = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.32, metalness: 0.08 });
@@ -5979,8 +6092,160 @@ function buildMessHall(y0) {
       const vmLight = new THREE.PointLight(0xd8f4ff, 0.75, 4.2, 1.8);
       vmLight.position.set(3.75, y0 + 1.4, targetZ);
       addObj(vmLight);
+      // Framed xeno.png (267x208, ~1.284) with "Xeno" nameplate on the Mess Hall west wall (left from entry)
+      const xenoTex = new THREE.TextureLoader().load('assets/art/xeno.png');
+      xenoTex.colorSpace = THREE.SRGBColorSpace;
+      xenoTex.anisotropy = 2;
+      const xenoW = 1.16, xenoH = 0.90, xenoY = y0 + 1.85, xenoZ = 13.5;
+      const xenoFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, xenoH + 0.08, xenoW + 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 })
+      );
+      xenoFrame.position.set(-4.78, xenoY, xenoZ);
+      addObj(xenoFrame);
+      const xenoPoster = new THREE.Mesh(
+        new THREE.PlaneGeometry(xenoW, xenoH),
+        new THREE.MeshStandardMaterial({
+          map: xenoTex,
+          emissive: 0xffffff,
+          emissiveMap: xenoTex,
+          emissiveIntensity: 0.28,
+          roughness: 0.55
+        })
+      );
+      xenoPoster.position.set(-4.755, xenoY, xenoZ);
+      xenoPoster.rotation.y = Math.PI / 2;
+      addObj(xenoPoster);
+      // Crisp "Xeno" nameplate mounted on the bottom edge of the frame
+      const xenoNameTex = makeCanvas(256, 64, (g, w, h) => {
+        g.fillStyle = '#121518';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#6f777f';
+        g.lineWidth = 4;
+        g.strokeRect(2, 2, w - 4, h - 4);
+        g.fillStyle = '#e8edf2';
+        g.font = '700 34px ui-monospace, monospace';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('Xeno', w * 0.5, h * 0.5 + 2);
+      });
+      const xenoPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.68, 0.17),
+        new THREE.MeshStandardMaterial({
+          map: xenoNameTex,
+          emissive: 0xffffff,
+          emissiveMap: xenoNameTex,
+          emissiveIntensity: 0.30,
+          roughness: 0.5
+        })
+      );
+      xenoPlate.position.set(-4.748, xenoY - xenoH / 2 - 0.085, xenoZ);
+      xenoPlate.rotation.y = Math.PI / 2;
+      addObj(xenoPlate);
+      // Framed joe.png (258x228, ~1.132) with "Joe" nameplate right beside Xeno
+      const joePicTex = new THREE.TextureLoader().load('assets/art/joe.png');
+      joePicTex.colorSpace = THREE.SRGBColorSpace;
+      joePicTex.anisotropy = 2;
+      const joeW = 1.02, joeH = 0.90, joeY = y0 + 1.85, joeZ = 15.1;
+      const joeFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, joeH + 0.08, joeW + 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 })
+      );
+      joeFrame.position.set(-4.78, joeY, joeZ);
+      addObj(joeFrame);
+      const joePoster = new THREE.Mesh(
+        new THREE.PlaneGeometry(joeW, joeH),
+        new THREE.MeshStandardMaterial({
+          map: joePicTex,
+          emissive: 0xffffff,
+          emissiveMap: joePicTex,
+          emissiveIntensity: 0.28,
+          roughness: 0.55
+        })
+      );
+      joePoster.position.set(-4.755, joeY, joeZ);
+      joePoster.rotation.y = Math.PI / 2;
+      addObj(joePoster);
+      const joeNameTex = makeCanvas(256, 64, (g, w, h) => {
+        g.fillStyle = '#121518';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#6f777f';
+        g.lineWidth = 4;
+        g.strokeRect(2, 2, w - 4, h - 4);
+        g.fillStyle = '#e8edf2';
+        g.font = '700 34px ui-monospace, monospace';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('Joe', w * 0.5, h * 0.5 + 2);
+      });
+      const joePlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.68, 0.17),
+        new THREE.MeshStandardMaterial({
+          map: joeNameTex,
+          emissive: 0xffffff,
+          emissiveMap: joeNameTex,
+          emissiveIntensity: 0.30,
+          roughness: 0.5
+        })
+      );
+      joePlate.position.set(-4.748, joeY - joeH / 2 - 0.085, joeZ);
+      joePlate.rotation.y = Math.PI / 2;
+      addObj(joePlate);
     })
     .catch((err) => console.warn('Could not load alien_isolation_vending_machine.glb:', err));
+
+  // Framed safety poster (assets/art/safety.png, 2:1) on the Mess Hall west wall (left from entry)
+  const safetyTex = new THREE.TextureLoader().load('assets/art/safety.png?v=2');
+  safetyTex.colorSpace = THREE.SRGBColorSpace;
+  safetyTex.anisotropy = 2;
+  const safetyFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 1.18, 2.28),
+    new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 })
+  );
+  safetyFrame.position.set(-4.78, y0 + 1.85, 3.8);
+  addObj(safetyFrame);
+  const safetyPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 1.1),
+    new THREE.MeshStandardMaterial({
+      map: safetyTex,
+      emissive: 0xffffff,
+      emissiveMap: safetyTex,
+      emissiveIntensity: 0.24,
+      roughness: 0.6
+    })
+  );
+  safetyPoster.position.set(-4.755, y0 + 1.85, 3.8);
+  safetyPoster.rotation.y = Math.PI / 2;
+  addObj(safetyPoster);
+
+  // Framed portrait posters on the Mess Hall east wall (opposite safety.png, clear of vending machine)
+  const posterFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 });
+  const eastPosters = [
+    { file: 'assets/art/seegson-man.png',       z: 3.0,  w: 0.95, h: 1.40 },
+    { file: 'assets/art/stay-focused.png',      z: 4.7,  w: 0.98, h: 1.40 },
+    { file: 'assets/art/tomorrow-together.png', z: 14.6, w: 1.10, h: 1.40 }
+  ];
+  for (const ep of eastPosters) {
+    const tex = new THREE.TextureLoader().load(ep.file);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 2;
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.04, ep.h + 0.08, ep.w + 0.08), posterFrameMat);
+    fr.position.set(4.78, y0 + 1.85, ep.z);
+    addObj(fr);
+    const pl = new THREE.Mesh(
+      new THREE.PlaneGeometry(ep.w, ep.h),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.24,
+        roughness: 0.6
+      })
+    );
+    pl.position.set(4.755, y0 + 1.85, ep.z);
+    pl.rotation.y = -Math.PI / 2;
+    addObj(pl);
+  }
 
   // Dead body of Executive Officer Kane on the Mess Hall floor near the fallen chair (revealed after chestburster)
   kaneGroup = new THREE.Group();
@@ -7965,6 +8230,60 @@ function buildLevel3Station(y3) {
   boardSign.position.set(-27.11, y3 + 3.65, 22.8);
   boardSign.rotation.y = Math.PI / 2;
   addObj(boardSign);
+
+  // Framed caution-train.png poster (518x744, ~0.70) on the Space Subway north wall near the platform edge
+  const l3CautionTex = new THREE.TextureLoader().load('assets/art/caution-train.png');
+  l3CautionTex.colorSpace = THREE.SRGBColorSpace;
+  l3CautionTex.anisotropy = 2;
+  const l3CautionFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.13, 1.58, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 })
+  );
+  l3CautionFrame.position.set(-24.2, y3 + 1.85, 16.82);
+  addObj(l3CautionFrame);
+  const l3CautionPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.05, 1.50),
+    new THREE.MeshStandardMaterial({
+      map: l3CautionTex,
+      emissive: 0xffffff,
+      emissiveMap: l3CautionTex,
+      emissiveIntensity: 0.28,
+      roughness: 0.6
+    })
+  );
+  l3CautionPoster.position.set(-24.2, y3 + 1.85, 16.845);
+  addObj(l3CautionPoster);
+
+  // Framed Sevastopol station posters on open Space Subway walls
+  const l3FrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 });
+  const l3SevPosters = [
+    { file: 'assets/art/sevastapool-station-small.png', x: -20.32, y: y3 + 1.85, z: 20.9,   rotY: -Math.PI / 2, w: 1.05, h: 0.98, oz: 0,      ox: -0.025 },
+    { file: 'assets/art/bag-theft.png',                 x: -25.5,  y: y3 + 1.95, z: 28.78,  rotY: Math.PI,      w: 1.02, h: 1.50, oz: -0.025, ox: 0 },
+    { file: 'assets/art/report.png',                    x: -20.32, y: y3 + 1.85, z: 24.8,   rotY: -Math.PI / 2, w: 0.98, h: 1.50, oz: 0,      ox: -0.025 }
+  ];
+  for (const sp of l3SevPosters) {
+    const tex = new THREE.TextureLoader().load(sp.file);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 2;
+    const isXWall = Math.abs(sp.rotY) > 1.0 && Math.abs(sp.rotY) < 2.0;
+    const frGeo = isXWall ? new THREE.BoxGeometry(0.04, sp.h + 0.08, sp.w + 0.08) : new THREE.BoxGeometry(sp.w + 0.08, sp.h + 0.08, 0.04);
+    const fr = new THREE.Mesh(frGeo, l3FrameMat);
+    fr.position.set(sp.x, sp.y, sp.z);
+    addObj(fr);
+    const pl = new THREE.Mesh(
+      new THREE.PlaneGeometry(sp.w, sp.h),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.28,
+        roughness: 0.6
+      })
+    );
+    pl.position.set(sp.x + sp.ox, sp.y, sp.z + sp.oz);
+    pl.rotation.y = sp.rotY;
+    addObj(pl);
+  }
 
   // Station ceiling lights (start off until station generator is started)
   l3Lights = [];
@@ -19896,6 +20215,19 @@ function runSelfTest() {
   console.log(document.getElementById('test-out').textContent);
 }
 
+function startMessHallTemp() {
+  startGame({ skipTour: true });
+  cryoComputerInspected = true;
+  l1InfirmaryDone = true;
+  messDoorOpen = true;
+  messDoorLift = 1;
+  if (messDoorMesh) messDoorMesh.position.y = 1.17 + 2.5;
+  player.pos.set(0.0, EYE, 5.2);
+  yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+  pitch = 0;
+  toast('MESS HALL — EXIT DOOR PORTRAITS');
+}
+
 function startLevel1Bridge() {
   startGame({ skipTour: true });
   score = NEED_SCORE;
@@ -20142,6 +20474,8 @@ const playL1BridgeBtn = document.getElementById('play-l1-bridge');
 if (playL1BridgeBtn) playL1BridgeBtn.addEventListener('click', startLevel1Bridge);
 const playL1MaintBtn = document.getElementById('play-l1-maint');
 if (playL1MaintBtn) playL1MaintBtn.addEventListener('click', startLevel1Maint);
+const playMessTempBtn = document.getElementById('play-mess-temp');
+if (playMessTempBtn) playMessTempBtn.addEventListener('click', startMessHallTemp);
 const playL2Btn = document.getElementById('play-l2');
 if (playL2Btn) playL2Btn.addEventListener('click', startLevel2);
 const playL3Btn = document.getElementById('play-l3');
@@ -20787,6 +21121,63 @@ function buildSurvivorBasement() {
     const sl = new THREE.PointLight(0x9eeeff, 1.35, 10, 1.5);
     sl.position.set(sx, stY, stZ);
     addObj(sl);
+  }
+
+  // Framed tomorrow-together.png poster (1038x1316, ~0.789) on the Upper Floor north wall facing down the stairs
+  const survTTTex = new THREE.TextureLoader().load('assets/art/tomorrow-together.png');
+  survTTTex.colorSpace = THREE.SRGBColorSpace;
+  survTTTex.anisotropy = 2;
+  const survTTFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.43, 1.79, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 })
+  );
+  survTTFrame.position.set(sx, y2 + 1.85, -9.98);
+  addObj(survTTFrame);
+  const survTTPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 1.71),
+    new THREE.MeshStandardMaterial({
+      map: survTTTex,
+      emissive: 0xffffff,
+      emissiveMap: survTTTex,
+      emissiveIntensity: 0.28,
+      roughness: 0.6
+    })
+  );
+  survTTPoster.position.set(sx, y2 + 1.85, -9.955);
+  addObj(survTTPoster);
+
+  // Framed Seegson/hazard posters at the ends of the Basement halls
+  const survHallFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: 0.6, roughness: 0.4 });
+  const survHallPosters = [
+    { file: 'assets/art/keep-vigilant.png', x: sx + 11.98, y: y1 + 1.85, z: 7.0,   rotY: -Math.PI / 2, w: 1.05, h: 1.50, ox: -0.025, oz: 0 },
+    { file: 'assets/art/seegson-man.png',   x: sx - 11.98, y: y2 + 1.85, z: 8.0,   rotY:  Math.PI / 2, w: 1.02, h: 1.50, ox:  0.025, oz: 0 },
+    { file: 'assets/art/stay-focused.png',  x: sx,         y: y1 + 1.85, z: -9.98, rotY:  0,           w: 1.05, h: 1.50, ox:  0,     oz: 0.025 },
+    { file: 'assets/art/you-always-know-a-working-joe.png', x: sx + 11.98, y: y1 + 1.85, z: -4.5, rotY: -Math.PI / 2, w: 1.17, h: 1.50, ox: -0.025, oz: 0 },
+    { file: 'assets/art/joe-looking-for-a-part.png',        x: sx - 11.98, y: y1 + 1.85, z: -4.5, rotY:  Math.PI / 2, w: 1.17, h: 1.50, ox:  0.025, oz: 0 },
+    { file: 'assets/art/joes-built-not-created.png',        x: sx + 11.98, y: y2 + 1.85, z:  2.0, rotY: -Math.PI / 2, w: 1.10, h: 1.50, ox: -0.025, oz: 0 }
+  ];
+  for (const hp of survHallPosters) {
+    const tex = new THREE.TextureLoader().load(hp.file);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 2;
+    const isXWall = Math.abs(hp.rotY) > 1.0 && Math.abs(hp.rotY) < 2.0;
+    const frGeo = isXWall ? new THREE.BoxGeometry(0.04, hp.h + 0.08, hp.w + 0.08) : new THREE.BoxGeometry(hp.w + 0.08, hp.h + 0.08, 0.04);
+    const fr = new THREE.Mesh(frGeo, survHallFrameMat);
+    fr.position.set(hp.x, hp.y, hp.z);
+    addObj(fr);
+    const pl = new THREE.Mesh(
+      new THREE.PlaneGeometry(hp.w, hp.h),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.28,
+        roughness: 0.6
+      })
+    );
+    pl.position.set(hp.x + hp.ox, hp.y, hp.z + hp.oz);
+    pl.rotation.y = hp.rotY;
+    addObj(pl);
   }
   // Stairwell Lockdown Shutter & Keypad
   survStairDoorMesh = box(3.96, 3.0, 0.12, sx, y1 + 6.2, 5.45, trimMat, true);
@@ -21516,27 +21907,18 @@ function resetSurvivor() {
   }
   if (survJoeLeftEye) { survJoeLeftEye.material.color.setHex(0xf2f6ff); survJoeLeftEye.material.emissive.setHex(0xdbe6ff); }
   if (survJoeRightEye) { survJoeRightEye.material.color.setHex(0xf2f6ff); survJoeRightEye.material.emissive.setHex(0xdbe6ff); }
-  survJoe2LockerId = Math.random() < 0.5 ? 2 : 4;
-  survJoe2State = 'locker_dormant';
+  survJoe2State = 'patrol';
   survJoe2EmergeT = 0;
   survJoe2SearchT = 0; survJoe2SearchLooked = false;
   survJoe2WP = 0; survJoe2StunT = 0; survJoe2VoiceCooldown = 0; survJoe2StepT = 0; survJoe2BurnT = 0;
   if (survJoe2Group) {
     survJoe2Group.visible = false;
-    const lx = survJoe2LockerId === 2 ? SURV_X + 15.82 : SURV_X - 15.82;
-    const lz = survJoe2LockerId === 2 ? -3.7 : 1.9;
-    const lyaw = survJoe2LockerId === 2 ? Math.PI / 2 : -Math.PI / 2;
-    survJoe2Group.position.set(lx, SURV_Y2, lz);
-    survJoe2Group.rotation.set(0, lyaw, 0);
+    survJoe2Group.position.set(SURV_X + 10.5, SURV_Y2, 8.0);
+    survJoe2Group.rotation.set(0, 0, 0);
   }
-  if (survJoe2AmbushLight) {
-    const alx = survJoe2LockerId === 2 ? SURV_X + 15.12 : SURV_X - 15.12;
-    const alz = survJoe2LockerId === 2 ? -3.7 : 1.9;
-    survJoe2AmbushLight.position.set(alx, SURV_Y2 + 1.55, alz);
-    survJoe2AmbushLight.visible = false;
-  }
-  if (survJoe2LeftEye) { survJoe2LeftEye.material.color.setHex(0xff9933); survJoe2LeftEye.material.emissive.setHex(0xff7700); survJoe2LeftEye.material.emissiveIntensity = 0.55; }
-  if (survJoe2RightEye) { survJoe2RightEye.material.color.setHex(0xff9933); survJoe2RightEye.material.emissive.setHex(0xff7700); survJoe2RightEye.material.emissiveIntensity = 0.55; }
+  if (survJoe2AmbushLight) survJoe2AmbushLight.visible = false;
+  if (survJoe2LeftEye) { survJoe2LeftEye.material.color.setHex(0xf2f6ff); survJoe2LeftEye.material.emissive.setHex(0xdbe6ff); survJoe2LeftEye.material.emissiveIntensity = 2.0; }
+  if (survJoe2RightEye) { survJoe2RightEye.material.color.setHex(0xf2f6ff); survJoe2RightEye.material.emissive.setHex(0xdbe6ff); survJoe2RightEye.material.emissiveIntensity = 2.0; }
   survSkelState = 'patrol';
   survSkelSearchT = 0;
   survSkelWP = 0;
@@ -22003,11 +22385,6 @@ function triggerSurvJoe2Ambush(byPlayerOpen) {
 
 function interactSurvLocker(n) {
   if (!survivorActive) return;
-  if (survJoe2State === 'locker_dormant' && n === survJoe2LockerId) {
-    survUsedLocker = true;
-    triggerSurvJoe2Ambush(true);
-    return;
-  }
   survUsedLocker = true;
   let nowClosed = false;
   if (n === 1) { survLocker1Open = !survLocker1Open; nowClosed = !survLocker1Open; }
@@ -23798,7 +24175,7 @@ function updateMotionTracker(dt) {
   const pFootY = player.pos.y - survEyeCur;
   const floorTol = 1.8;
   const j1Ok = survStarted && survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && Math.abs(pFootY - survJoeGroup.position.y) < floorTol;
-  const j2Ok = survStarted && survJoe2Group && survJoe2Group.visible && survJoe2State !== 'stunned' && survJoe2State !== 'locker_dormant' && Math.abs(pFootY - survJoe2Group.position.y) < floorTol;
+  const j2Ok = survStarted && survJoe2Group && survJoe2Group.visible && survJoe2State !== 'stunned' && Math.abs(pFootY - survJoe2Group.position.y) < floorTol;
   const jGrp = j1Ok ? survJoeGroup : (j2Ok ? survJoe2Group : survJoeGroup);
   const hasAlien = survStarted && aRig && aRig.root.visible && Math.abs(pFootY - aRig.root.position.y) < floorTol;
   const hasJoe = j1Ok || j2Ok;
