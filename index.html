@@ -490,6 +490,43 @@
   .menu-meta b { color: var(--amber); font-weight: 600; }
   .menu-meta a { color: var(--amber); font-weight: 600; text-decoration: none; border-bottom: 1px solid rgba(230, 177, 90, 0.4); }
   .menu-meta a:hover { color: var(--paper); border-bottom-color: var(--paper); }
+  .menu-meta-right { display: inline-flex; align-items: center; gap: 14px; }
+  #credits-btn {
+    background: none; border: none; border-bottom: 1px solid rgba(230, 177, 90, 0.4);
+    margin: 0; padding: 0; cursor: pointer; border-radius: 0;
+    color: var(--amber); font: inherit; font-weight: 600; line-height: inherit;
+    letter-spacing: inherit; text-transform: uppercase; vertical-align: baseline;
+  }
+  #credits-btn:hover { color: var(--paper); border-bottom-color: var(--paper); }
+  #credits-modal {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(2, 6, 8, 0.82); backdrop-filter: blur(4px);
+  }
+  #credits-modal.open { display: flex; }
+  .credits-box {
+    width: min(640px, 100%); max-height: 82vh; overflow-y: auto;
+    background: rgba(10, 14, 17, 0.96); border: 1px solid rgba(110, 175, 180, 0.35);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75); padding: 22px 24px;
+    color: #cbd5da; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .credits-box h3 {
+    margin: 0 0 12px; font-size: 14px; letter-spacing: 0.16em; color: #e6f4f5;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .credits-box ul { margin: 0 0 14px; padding-left: 18px; }
+  .credits-box li { margin-bottom: 8px; }
+  .credits-box a { color: #7ce6ec; }
+  .credits-note {
+    margin: 12px 0 0; padding: 10px 12px; border-left: 2px solid #e0a95b;
+    background: rgba(224, 169, 91, 0.08); color: #d9cfc0; font-size: 12px;
+  }
+  #credits-close {
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(180, 210, 214, 0.3);
+    color: #e6f4f5; font: 600 11px ui-monospace, monospace; letter-spacing: 0.12em;
+    padding: 5px 10px; cursor: pointer;
+  }
+  #credits-close:hover { background: rgba(255, 255, 255, 0.14); }
 </style>
 </head>
 <body>
@@ -534,7 +571,10 @@
     </div>
     <div class="menu-meta">
       <span>BY <b>PAUL NADOLNY</b></span>
-      <span>SOURCE: <a href="https://github.com/pnadolny/alien" target="_blank" rel="noopener noreferrer">github.com/pnadolny/alien</a></span>
+      <span class="menu-meta-right">
+        <button id="credits-btn" type="button">CREDITS</button>
+        <span>SOURCE: <a href="https://github.com/pnadolny/alien" target="_blank" rel="noopener noreferrer">github.com/pnadolny/alien</a></span>
+      </span>
     </div>
   </div>
 </div>
@@ -641,5 +681,33 @@
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
 <script src="game.js?v=alien_glb_154"></script>
+<div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+  <div class="credits-box">
+    <h3 id="credits-title">CREDITS &amp; ATTRIBUTIONS <button id="credits-close" type="button">CLOSE</button></h3>
+    <ul>
+      <li><b>Xenomorph Model:</b> <a href="https://skfb.ly/pCDOU" target="_blank" rel="noopener noreferrer">"Alien_isolation_xenomorph_rig"</a> by vvmilleriii — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Locker Model:</b> <a href="https://skfb.ly/oZxnB" target="_blank" rel="noopener noreferrer">"Alien Isolation: Locker"</a> by NO DONT EAT ME CASEOH (Ferris wheel) — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Ceiling Vent Model:</b> <a href="https://skfb.ly/oZx6B" target="_blank" rel="noopener noreferrer">"Alien Isolation: Ceiling Vent"</a> by NO DONT EAT ME CASEOH (Ferris wheel) — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Vending Machine Model:</b> <a href="https://skfb.ly/SAYJ" target="_blank" rel="noopener noreferrer">"Alien Isolation Vending Machine"</a> by MattFiler — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Shuttle Door:</b> <a href="https://skfb.ly/pqONA" target="_blank" rel="noopener noreferrer">"Morris Door Loops"</a> by jamorris5 — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Shuttle Exterior:</b> <a href="https://skfb.ly/pHrEA" target="_blank" rel="noopener noreferrer">"Spaceship COLAID1 50k"</a> by Jungle Jim — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+      <li><b>Space Container Model:</b> <a href="https://skfb.ly/owuPP" target="_blank" rel="noopener noreferrer">"Space container - Mars mission"</a> by Hansalex — <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+    </ul>
+    <p class="credits-note"><b>In-Game Wall Art &amp; Posters (assets/art/):</b> The posters, signage, and wall artwork displayed throughout the game are from <i>Alien: Isolation</i> (Creative Assembly / SEGA) and were not created by the author of this repository. This is a non-commercial fan project made solely for fun; all rights remain with their respective owners. If you are a rights holder and would like any asset removed, please open an issue or contact the repository owner.</p>
+  </div>
+</div>
+<script>
+(() => {
+  const modal = document.getElementById('credits-modal');
+  const openBtn = document.getElementById('credits-btn');
+  const closeBtn = document.getElementById('credits-close');
+  if (!modal || !openBtn || !closeBtn) return;
+  const close = () => modal.classList.remove('open');
+  openBtn.addEventListener('click', () => modal.classList.add('open'));
+  closeBtn.addEventListener('click', close);
+  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
 </body>
 </html>
