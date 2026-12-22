@@ -4,6 +4,8 @@
 
 A first-person 3D sci-fi horror game built with **Three.js**, inspired by *Alien* (1979) and *Alien: Isolation*.
 
+> **Non-Commercial Fan Tribute:** This is an unofficial, non-commercial fan project made solely for fun and learning. It is not affiliated with, endorsed by, or monetized against 20th Century Studios / The Walt Disney Company, Creative Assembly, or SEGA. All franchise trademarks, characters, audio, and original artwork belong to their respective owners.
+
 
 ## Campaign Levels (*USCSS Nostromo*)
 
@@ -68,4 +70,4 @@ python3 -m http.server 8000
 - **3D Medical Console Model (`assets/models/medical_console.glb`):** ["Medical Console"](https://skfb.ly/6YCZA) by Oliver Triplett is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
 - **3D Drinking Bird Model (`assets/models/drinking_bird_asset.glb`):** ["Drinking_Bird_Asset"](https://skfb.ly/6ZDXn) by ZachWilkins1997 is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
 - **3D Boombox Radio Model (`assets/models/generic_electric_boombox.glb`):** ["Generic Electric boombox"](https://skfb.ly/ovFqC) by Dani Satellite is licensed under [Creative Commons Attribution](http://creativecommons.org/licenses/by/4.0/).
-- **In-Game Wall Art & Posters (`assets/art/`):** The posters, signage, and wall artwork displayed throughout the game are from *Alien: Isolation* (Creative Assembly / SEGA) and were not created by the author of this repository. This is a non-commercial fan project made solely for fun; all rights to *Alien: Isolation* and related artwork remain with their respective owners. If you are a rights holder and would like any asset removed, please open an issue or contact the repository owner.
+- **In-Game Wall Art, Posters & Audio (`assets/art/`, `assets/audio/`):** The posters, signage, and wall artwork are from *Alien: Isolation* (Creative Assembly / SEGA), and certain voice lines and audio clips are from *Alien* (1979) (20th Century Studios / The Walt Disney Company) and *Alien: Isolation*; none were created by the author of this repository. This is a non-commercial fan project made solely for fun, and all rights remain with their respective owners. If you are a rights holder and would like any asset removed, please open an issue or contact the repository owner.
