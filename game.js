@@ -625,6 +625,80 @@ function attachGlbBoombox(root, targetW = 0.48) {
   });
 }
 
+let glbPodBuffer = null;
+let glbPodShared = null;
+let glbPodPromise = null;
+function loadGlbPodBuffer() {
+  if (glbPodBuffer) return Promise.resolve(glbPodBuffer);
+  if (!glbPodPromise) {
+    glbPodPromise = fetch('assets/models/sleeping_pod.glb?v=2')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbPodBuffer = buf; return buf; })
+      .catch((err) => { glbPodPromise = null; throw err; });
+  }
+  return glbPodPromise;
+}
+
+function attachGlbPod(podGroup, rec) {
+  return loadGlbPodBuffer().then((buf) => {
+    if (!glbPodShared) glbPodShared = {};
+    const glb = parseGLBToGroup(buf, glbPodShared);
+    glb.traverse((o) => {
+      if (o.isMesh || o.isSkinnedMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        if (o.isSkinnedMesh && o.skeleton) {
+          o.bindMode = THREE.AttachedBindMode || 'attached';
+          o.bind(o.skeleton, new THREE.Matrix4().identity());
+        }
+      }
+    });
+    const anims = glb.userData.animations || [];
+    const clip = anims.find((a) => a.name === 'ArmatureAction') || anims[0] || null;
+    let mixer = null, action = null, duration = 5.0;
+    if (clip) {
+      mixer = new THREE.AnimationMixer(glb);
+      action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.enabled = true;
+      action.play();
+      action.paused = true;
+      duration = Math.max(0.01, clip.duration || 5.0);
+      action.time = 0;
+      mixer.update(0);
+    }
+    // Native bounds: X [-0.62..0.62] (1.24m), Y [0..3.132], Z [-0.435..3.263] (3.698m)
+    // Scale up so the sleeping tub/canopy fits a full-sized (~1.68m) crew member
+    const sc = 0.82;
+    glb.scale.setScalar(sc);
+    glb.position.set(0, 0, -((3.263 - 0.435) * 0.5) * sc);
+    podGroup.add(glb);
+    for (const c of podGroup.children) {
+      if (c !== glb && c.userData && c.userData.isProcPod) c.visible = false;
+    }
+    const ctrl = {
+      group: glb,
+      mixer,
+      action,
+      duration,
+      setOpen(u) {
+        if (!action || !mixer) return;
+        const clamped = Math.max(0, Math.min(1, u));
+        action.time = clamped * duration;
+        mixer.update(0);
+      }
+    };
+    rec.glbPod = ctrl;
+    ctrl.setOpen(rec.lidU !== undefined ? rec.lidU : 1);
+    return ctrl;
+  }).catch((err) => {
+    console.warn('[pod-glb] failed to load sleeping_pod.glb:', err);
+    return null;
+  });
+}
+
 let glbEggBuffer = null;
 let glbEggShared = null;
 let glbEggPromise = null;
@@ -717,6 +791,59 @@ function attachGlbEgg(targetGroup, opts = {}) {
     return ctrl;
   }).catch((err) => {
     console.warn('[egg-glb] failed to load facehugger_egg.glb:', err);
+    return null;
+  });
+}
+
+let glbFlamethrowerBuffer = null;
+let glbFlamethrowerShared = null;
+let glbFlamethrowerPromise = null;
+function loadGlbFlamethrowerBuffer() {
+  if (glbFlamethrowerBuffer) return Promise.resolve(glbFlamethrowerBuffer);
+  if (!glbFlamethrowerPromise) {
+    glbFlamethrowerPromise = fetch('assets/models/flamethrower_final.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbFlamethrowerBuffer = buf; return buf; })
+      .catch((err) => { glbFlamethrowerPromise = null; throw err; });
+  }
+  return glbFlamethrowerPromise;
+}
+
+function attachGlbFlamethrower(targetGroup, opts = {}) {
+  const targetLen = opts.targetLength || 0.78;
+  return loadGlbFlamethrowerBuffer().then((buf) => {
+    if (!glbFlamethrowerShared) glbFlamethrowerShared = {};
+    // Intentionally ignore embedded 'Take 001' clip (1-frame static pose with a broken offset).
+    const glb = parseGLBToGroup(buf, glbFlamethrowerShared);
+    glb.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = !opts.isViewmodel;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+      }
+    });
+    const wrap = new THREE.Group();
+    wrap.add(glb);
+    // Raw barrel/nozzle points along +X; rotate +PI/2 around Y so it faces camera -Z.
+    glb.rotation.y = Math.PI / 2;
+    wrap.updateMatrixWorld(true);
+    const b0 = new THREE.Box3().setFromObject(wrap);
+    const s0 = new THREE.Vector3();
+    b0.getSize(s0);
+    const sc = s0.z > 0.001 ? (targetLen / s0.z) : 1;
+    glb.scale.setScalar(sc);
+    wrap.updateMatrixWorld(true);
+    const b1 = new THREE.Box3().setFromObject(wrap);
+    const c1 = new THREE.Vector3();
+    b1.getCenter(c1);
+    glb.position.set(-c1.x, -c1.y, -c1.z);
+    targetGroup.add(wrap);
+    for (const c of targetGroup.children) {
+      if (c !== wrap && c.userData && c.userData.isProcFlame) c.visible = false;
+    }
+    return wrap;
+  }).catch((err) => {
+    console.warn('[flamethrower-glb] failed to load flamethrower_final.glb:', err);
     return null;
   });
 }
@@ -1529,10 +1656,9 @@ function inside(x, z) {
     const inL5ShuttleDoor = level5Active && l5ShuttleDoorOpen > 0.75 && lx >= -4.1 && lx <= -3.0 && z >= -88.2 + R && z <= -85.8 - R;
     const onL5Console = lx > 1.65 - R && lx < 2.65 + R && z > -88.0 - R && z < -86.0 + R;
     const onL5Chair = lx > 0.22 - R && lx < 0.78 + R && z > -87.32 - R && z < -86.68 + R;
-    const onL5Cryo = lx > -1.2 - R && lx < 0.3 + R && z > -85.4 - R && z < -84.4;
-    const onL5Cryo2 = lx > 0.75 - R && lx < 2.15 + R && z > -89.6 && z < -88.65 + R;
+    const onL5Cryo = lx > -1.97 - R && lx < 1.07 + R && z > -85.35 - R && z < -84.4;
     const onL5Lever = lx > -3.1 - R && lx < -2.3 + R && z > -85.4 - R && z < -84.4;
-    const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Cryo2 && !onL5Lever && !onL5Chair;
+    const inL5Shuttle = level5Active && lx >= -3.5 + R && lx <= 2.8 - R && z >= -89.6 + R && z <= -84.4 - R && !onL5Console && !onL5Cryo && !onL5Lever && !onL5Chair;
     const inL5Locker = level5Active && ((l5LockerOpen && z <= -89.1) || (!l5LockerOpen && player.pos.z < -89.8 && z <= -89.85)) && lx >= -0.7 + R && lx <= 0.7 - R && z >= -90.9 + R;
     return inElev2 || inDoorGap || (inPlatform && !onBench1 && !onBench2 && !onJoeCase && !onL3Gen && !onL3MaintLocker && !onPillar1 && !onPillar2 && !onLeverBox) || inSubwayDoor || inSubwayCar || inDepartingCar || inSubwayCar4 || inL4Door || inL4Vestibule || inL4Arch || inL4Mainframe || inL4EvaAirlock || inL4Spacewalk || inL4ReactorPlat || inL4ExitDoor || inL4Airlock || inL4BayDoor || inL5Bay || inL5ShuttleDoor || inL5Shuttle || inL5Locker;
   }
@@ -1598,7 +1724,7 @@ function inside(x, z) {
     if (x > 1.09 - R && x < 3.61 + R && z < 18.65 + R) return false;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      if (Math.hypot(x - Math.cos(a) * 2.65, z - (23.8 + Math.sin(a) * 2.65)) < 0.65 + R) return false;
+      if (Math.hypot(x - Math.cos(a) * 2.65, z - (23.8 + Math.sin(a) * 2.65)) < 0.78 + R) return false;
     }
     return true;
   }
@@ -3206,14 +3332,15 @@ function buildCryoBay() {
 
   // Central cylindrical MU-TH-UR stasis tower at (0, 0, 23.8)
   const hubX = 0, hubZ = 23.8;
-  const hubBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.96, 1.12, 24), podWhiteMat);
+  const hubMetalMat = new THREE.MeshStandardMaterial({ color: 0x8f98a0, roughness: 0.34, metalness: 0.72 });
+  const hubBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.96, 1.12, 24), hubMetalMat);
   hubBase.position.set(hubX, 0.56, hubZ);
   hubBase.castShadow = true;
   addObj(hubBase);
   const hubTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 24), podTrimMat);
   hubTrim.position.set(hubX, 1.15, hubZ);
   addObj(hubTrim);
-  const hubPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, bayH - 1.2, 16), podWhiteMat);
+  const hubPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, bayH - 1.2, 16), hubMetalMat);
   hubPillar.position.set(hubX, 1.2 + (bayH - 1.2) / 2, hubZ);
   addObj(hubPillar);
   for (let m = 0; m < 4; m++) {
@@ -3275,9 +3402,11 @@ function buildCryoBay() {
     plate.position.set(0, 0.26, 0.935);
     pg.add(plate);
 
+    for (const part of [base, pad, pillow, glowStrip, lid]) part.userData.isProcPod = true;
     const sleeper = makeCryoSleeper(pg, name);
-    const rec = { name, group: pg, lid, sleeper: sleeper.group, torso: sleeper.torso, head: sleeper.head };
+    const rec = { name, group: pg, lid, sleeper: sleeper.group, torso: sleeper.torso, head: sleeper.head, glbPod: null };
     setPodLid(rec, 1);
+    attachGlbPod(pg, rec);
     cryoPods.push(rec);
     return rec;
   }
@@ -3649,6 +3778,7 @@ function setPodLid(pod, u) {
   pod.lid.position.set(lerp(0, -0.32, k), lerp(0.78, 0.88, k), 0);
   pod.lid.rotation.z = lerp(0, 0.62, k);
   pod.lidU = k;
+  if (pod.glbPod) pod.glbPod.setOpen(k);
 }
 
 function makeCryoSleeper(podGroup, name) {
@@ -3659,7 +3789,9 @@ function makeCryoSleeper(podGroup, name) {
   const hairMat = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.78 });
   const boot = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.55 });
   const sleeper = new THREE.Group();
-  sleeper.position.set(0, 0.66, 0.02);
+  // Seated inside the scaled-up sleeping_pod.glb tub (full human proportions)
+  sleeper.position.set(0, 0.38, 0.28);
+  sleeper.scale.setScalar(0.96);
   sleeper.visible = false;
   podGroup.add(sleeper);
   const hip = new THREE.Group();
@@ -9602,7 +9734,9 @@ function buildLevel4Muthur(y3) {
   const ftRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), l4FtRingMat);
   ftRing.rotation.x = -Math.PI / 2;
   ftRing.position.set(0, -0.04, 0);
+  for (const part of [ftBody, ftBarrel, ftTank]) part.userData.isProcFlame = true;
   l4FlamethrowerPickup.add(ftBody, ftBarrel, ftTank, ftBeacon, ftRing);
+  attachGlbFlamethrower(l4FlamethrowerPickup, { targetLength: 1.05 });
   const ftHit = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.9, 0.9),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
@@ -10059,7 +10193,7 @@ function buildLevel5Narcissus(y3) {
   l5SpaceLight.position.set(7.5, y3 + 4.2, -83.2);
   narcissusGroup.add(l5SpaceLight);
 
-  // Two hypersleep cryotubes (Ripley's starboard tube with Jonesy curled inside + second port tube)
+  // Single hypersleep pod (starboard side, with Jonesy curled inside) using sleeping_pod.glb
   function buildL5Cryotube(cx, cz, withJonesy) {
     const pod = new THREE.Group();
     pod.position.set(cx, y3 + 0.16, cz);
@@ -10073,10 +10207,19 @@ function buildLevel5Narcissus(y3) {
     const lid = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.28, 0.74), spaceGlassMat);
     lid.position.set(0, 0.68, withJonesy ? 0.04 : 0);
     lid.rotation.x = withJonesy ? 0.18 : 0;
-    pod.add(base, pad, rim, lid);
+    const procWrap = new THREE.Group();
+    procWrap.userData.isProcPod = true;
+    procWrap.add(base, pad, rim, lid);
+    // Rotate so the tall stasis tower sits at +X (between ceiling ribs) and the bed extends toward -X
+    const glbWrap = new THREE.Group();
+    glbWrap.rotation.y = -Math.PI / 2;
+    glbWrap.add(procWrap);
+    pod.add(glbWrap);
     pod.userData.lid = lid;
     pod.userData.lidOpenY = 0.68;
     pod.userData.lidOpenRot = withJonesy ? 0.18 : 0;
+    pod.userData.lidU = 1;
+    attachGlbPod(glbWrap, pod.userData);
     if (withJonesy) {
       const glow = new THREE.PointLight(0x7dffa8, 0, 2.4, 2);
       glow.position.set(0, 0.95, 0);
@@ -10085,7 +10228,7 @@ function buildLevel5Narcissus(y3) {
     }
     if (withJonesy) {
       const catGroup = new THREE.Group();
-      catGroup.position.set(0.12, 0.56, 0.0);
+      catGroup.position.set(-0.22, 0.62, 0.0);
       catGroup.visible = false;
       const catMat = new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.72 });
       const earMat = new THREE.MeshStandardMaterial({ color: 0xb85218, roughness: 0.75 });
@@ -10105,10 +10248,10 @@ function buildLevel5Narcissus(y3) {
       pod.add(catGroup);
       pod.userData.catGroup = catGroup;
       const cryoHit = new THREE.Mesh(
-        new THREE.BoxGeometry(1.5, 0.9, 1.0),
+        new THREE.BoxGeometry(2.8, 1.4, 1.15),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
       );
-      cryoHit.position.set(0, 0.45, 0);
+      cryoHit.position.set(0, 0.7, 0);
       cryoHit.layers.set(1);
       cryoHit.userData.kind = 'l5JonesyCryo';
       pod.add(cryoHit);
@@ -10116,8 +10259,7 @@ function buildLevel5Narcissus(y3) {
     }
     return pod;
   }
-  l5Carrier = buildL5Cryotube(-0.45, -84.9, true);
-  buildL5Cryotube(1.45, -89.15, false);
+  l5Carrier = buildL5Cryotube(-0.45, -84.82, true);
   createRadarCRT(2.02, y3 + 0.96, -87.75, -Math.PI / 2);
   addFramedPoster(1.75, y3 + 1.85, -89.76, 0, 'USCSS NOSTROMO', 'COMMERCIAL TOWING // CREW', '#4ef0ff');
 
@@ -13905,9 +14047,11 @@ function buildFlamethrowerViewmodel() {
     new THREE.MeshBasicMaterial({ color: 0x4ef0ff })
   );
   pilot.position.set(0, 0.032, -0.47);
+  for (const part of [rec, barrel, tank, pilot]) part.userData.isProcFlame = true;
   flamethrowerGroup.add(rec, barrel, tank, pilot);
+  attachGlbFlamethrower(flamethrowerGroup, { targetLength: 0.78, isViewmodel: true });
   flameLight = new THREE.PointLight(0xff7a22, 0, 14, 1.6);
-  flameLight.position.set(0, 0.05, -0.55);
+  flameLight.position.set(0, 0.04, -0.46);
   flamethrowerGroup.add(flameLight);
 }
 
@@ -13916,6 +14060,18 @@ function updateFlamethrower(dt) {
   const canUse = hasFlamethrower && !inPowerLoader && !inSurvLocker && state === 'play' && !isL5ExternalCutscene() && ensureActiveWeapon() === 'flame';
   if (flamethrowerGroup) flamethrowerGroup.visible = canUse;
   const firing = canUse && !tunerOpen && (keys.KeyF || rightMouseDown || (leftMouseDown && !pickTarget())) && flameFuel > 0;
+  if (flamethrowerGroup && canUse) {
+    const tNow = performance.now() * 0.001;
+    const swayX = Math.sin(tNow * 1.9) * 0.006;
+    const swayY = Math.cos(tNow * 3.8) * 0.004;
+    const recoilZ = firing ? (0.022 + Math.sin(tNow * 38) * 0.006) : 0;
+    const recoilPitch = firing ? (0.035 + Math.sin(tNow * 31) * 0.012) : 0;
+    const k = Math.min(1, dt * 14);
+    flamethrowerGroup.position.x += (0.26 + swayX - flamethrowerGroup.position.x) * k;
+    flamethrowerGroup.position.y += (-0.25 + swayY - flamethrowerGroup.position.y) * k;
+    flamethrowerGroup.position.z += (-0.45 + recoilZ - flamethrowerGroup.position.z) * k;
+    flamethrowerGroup.rotation.x += (recoilPitch - flamethrowerGroup.rotation.x) * k;
+  }
   if (firing) {
     if (!flameWasFiring) playFlameFireup();
     flameWasFiring = true;
@@ -17619,6 +17775,8 @@ function resetPodLid() {
     lid.position.y = l5Carrier.userData.lidOpenY || 0.68;
     lid.rotation.x = l5Carrier.userData.lidOpenRot || 0;
   }
+  l5Carrier.userData.lidU = 1;
+  if (l5Carrier.userData.glbPod) l5Carrier.userData.glbPod.setOpen(1);
   if (l5Carrier.userData.glow) l5Carrier.userData.glow.intensity = 0;
 }
 
@@ -17765,6 +17923,10 @@ function updateFinalReport(dt) {
     const lid = l5Carrier.userData.lid;
     lid.position.y = lerp(l5Carrier.userData.lidOpenY || 0.68, 1.12, sealU);
     lid.rotation.x = lerp(l5Carrier.userData.lidOpenRot || 0.18, 0, sealU);
+  }
+  if (l5Carrier) {
+    l5Carrier.userData.lidU = 1 - sealU;
+    if (l5Carrier.userData.glbPod) l5Carrier.userData.glbPod.setOpen(1 - sealU);
   }
   if (l5Carrier && l5Carrier.userData.glow) l5Carrier.userData.glow.intensity = sealU * 1.5;
   const frost = document.getElementById('report-frost');
@@ -20844,6 +21006,8 @@ const playL3Btn = document.getElementById('play-l3');
 if (playL3Btn) playL3Btn.addEventListener('click', startLevel3);
 const playL4Btn = document.getElementById('play-l4');
 if (playL4Btn) playL4Btn.addEventListener('click', startLevel4);
+const playL5Btn = document.getElementById('play-l5');
+if (playL5Btn) playL5Btn.addEventListener('click', startLevel5);
 document.getElementById('end-btn').addEventListener('click', () => location.reload());
 const reportAgainBtn = document.getElementById('report-again');
 if (reportAgainBtn) reportAgainBtn.addEventListener('click', () => location.reload());
@@ -21057,8 +21221,10 @@ function buildSurvivorBasement() {
   sftRing.position.set(0, -0.04, 0);
   const sftLight = new THREE.PointLight(0xffa838, 1.5, 4.5, 1.8);
   sftLight.position.set(0, 0.28, 0);
+  for (const part of [ftBody, ftTank]) part.userData.isProcFlame = true;
   survFlamePickup.userData.halo = { ring: sftRing, beacon: sftBeacon, light: sftLight, baseY: y1 + 0.85, phase: 0 };
   survFlamePickup.add(ftBody, ftTank, sftBeacon, sftRing, sftLight);
+  attachGlbFlamethrower(survFlamePickup, { targetLength: 1.05 });
   const sftHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   sftHit.layers.set(1);
   sftHit.userData.kind = 'survFlame';
