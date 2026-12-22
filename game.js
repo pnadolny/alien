@@ -631,7 +631,7 @@ let glbPodPromise = null;
 function loadGlbPodBuffer() {
   if (glbPodBuffer) return Promise.resolve(glbPodBuffer);
   if (!glbPodPromise) {
-    glbPodPromise = fetch('assets/models/sleeping_pod.glb?v=2')
+    glbPodPromise = fetch('assets/models/sleeping_pod.glb?v=4')
       .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then((buf) => { glbPodBuffer = buf; return buf; })
       .catch((err) => { glbPodPromise = null; throw err; });
