@@ -2,16 +2,17 @@ Build a first-person 3D sci-fi survival horror web game titled **THE PERFECT ORG
 
 ## 1. Tech Stack & Project Layout
 
-- **Runtime**: Pure HTML5, CSS3, and vanilla ES5/ES6 JavaScript (`'use strict'`) — no bundler, no npm build step, no TypeScript. Runs on any static HTTP server or Firebase Hosting.
-- **3D Engine**: Bundled Three.js (`vendor/three.min.js`, global `THREE`) plus an embedded GLB/base64 Xenomorph model (`assets/models/xenomorph-sample.glb.js`) with a runtime GLB parser (`parseGLBToGroup`) and procedural fallback rig (`createAlienRig`).
+- **Runtime**: Pure HTML5, CSS3, and vanilla ES5/ES6 JavaScript (`'use strict'`) — no bundler, no npm build step, no TypeScript. Runs on any static HTTP server or GitHub Pages.
+- **3D Engine**: Bundled Three.js r160 (`vendor/three.min.js`, global `THREE`) with a runtime GLB parser (`parseGLBToGroup`) loading 7 external GLB models from `assets/models/` (plus procedural fallback rigs like `createAlienRig`).
 - **Files**:
-  - `index.html`: Single-page shell with `<canvas id="view">`, CSS HUD/vignette/film-grain/damage overlays, Start Menu (with Bonus Survivor Mode launch), End/Death modal, and interactive modal overlays (`#dallas-id-card`, `#cryo-log-card`, `#muthur-terminal`, `#retina-scan`, `#security-tuner`, `#final-report`, `#motion-tracker`).
+  - `index.html`: Single-page shell with `<canvas id="view">`, CSS HUD/vignette/film-grain/damage overlays, Start Menu (**WAKE UP** and **THE BASEMENT** Survivor Mode launch), End/Death modal, `#credits-modal` (linked from footer `CREDITS`), and interactive modal overlays (`#dallas-id-card`, `#cryo-log-card`, `#muthur-terminal`, `#retina-scan`, `#security-tuner`, `#final-report`, `#motion-tracker`).
   - `game.js`: Self-contained engine (Three.js scene, procedural textures & 3D geometry builders, `inside()` collision, layer-1 raycast interaction, 5 campaign levels + Survivor Mode, NPC/Xenomorph/Working Joe/Facehugger AI, viewmodels/weapons, Web Audio + MP3 manager, cutscenes, self-test runner, and `requestAnimationFrame` loop).
-  - `vendor/three.min.js`: Three.js UMD bundle.
-  - `assets/models/xenomorph-sample.glb` & `xenomorph-sample.glb.js`: Xenomorph 3D mesh.
+  - `vendor/three.min.js`: Three.js r160 UMD bundle.
+  - `assets/models/`: 7 GLB assets — `alien_isolation_xenomorph_rig.glb`, `alien_isolation_locker.glb` (shared fetch via `loadGlbLockerBuffer()`), `alien_isolation_ceiling_vent.glb`, `alien_isolation_vending_machine.glb`, `morris_door_loops.glb`, `space_container_-_mars_mission.glb`, and `spaceship_colaid1_50k.glb`.
+  - `assets/art/`: *Alien: Isolation* posters, signage, and wall artwork (attributed in `readme.md` and `#credits-modal`).
   - `assets/audio/`: MP3/M4A sound effects, voice lines, alarms, and ambient loops.
   - `alien-pic.png`: Favicon and menu card icon.
-  - `readme.md`: Documentation, controls, and local run instructions.
+  - `readme.md`: Documentation, controls, local run instructions, CC BY 4.0 model credits, and wall-art attribution.
 
 ## 2. Visual Aesthetic, Camera & Rendering
 
@@ -24,7 +25,7 @@ Build a first-person 3D sci-fi survival horror web game titled **THE PERFECT ORG
 
 ## 3. Procedural Textures, Geometry & Collision
 
-- **Procedural Canvas Textures**: `makeCanvas(w, h, drawFn)` -> `THREE.CanvasTexture` (`SRGBColorSpace`, `anisotropy = 8`), `repeatedMat()` for tiled walls/floors/grates, `makeSemioticTex()` for Ron Cobb *Nostromo* Semiotic Standard signage, CRT screens (`drawL1InfirmaryCrt`, `drawL1Xray`, `drawBridgeTrackerScreen`, `drawRetinaCanvas`), and crew portraits (`drawCrewPortrait`).
+- **Procedural Canvas Textures**: `makeCanvas(w, h, drawFn)` -> `THREE.CanvasTexture` (`SRGBColorSpace`, renders canvases `>512px` at `0.5×` backing resolution, `anisotropy = 2` for `>=512px` / `1` for `<512px`), `repeatedMat()` for tiled walls/floors/grates, `makeSemioticTex()` for Ron Cobb *Nostromo* Semiotic Standard signage, CRT screens (`drawL1InfirmaryCrt`, `drawL1Xray`, `drawBridgeTrackerScreen`, `drawRetinaCanvas`), and crew portraits (`drawCrewPortrait`).
 - **3D Builders**: `box()`, `capsuleMesh()`, articulated `THREE.Group` rigs with limb/head/tail pivots, `dressNostromoDoor()` / `dressBridgeDoor()` for recessed panels, ribs, vents, locking bars, and status LEDs, plus retro props (`createDrinkingBird`, `createTapeDeck`, `createNewtonsCradle`, `createLavaLamp`, `createRadarCRT`, `createJonesyCarrier`, `addFramedPoster`).
 - **2D Footprint Collision**: Deterministic `inside(x, z)` (and level-specific `survInside`, `survVentInside`, `bayNpcCanStand`, `upperNpcCanStand`, `l4NpcCanStand`, `survNpcCanStand`) using player radius `R = 0.28`, axis-aligned room/corridor bounds, obstacle subtraction, door lift gating (`doorLift > 0.85`), and independent X/Z wall sliding (`movePlayer`).
 - **Raycast Interaction**: `THREE.Raycaster` from screen center `(0, 0)` on layer `1` (`hit.layers.set(1)`) against invisible oversized hitboxes. Hovering updates `#prompt` (`E — ...`); `E` or Left-Click triggers `tryInteract()`.
@@ -45,8 +46,8 @@ Build a first-person 3D sci-fi survival horror web game titled **THE PERFECT ORG
    - **Hypersleep Bay (`buildCryoBay`)**: Wake from `POD 01`–`POD 06` with animated crew wake-up tour (`beginWakeTour`, `beginCrewWake`, skippable with `E`). Inspect the central MU-TH-UR computer (`#cryo-log-card`) to receive the LV-426 directive.
    - **LV-426 Derelict (`buildLv426`)**: Exit east airlock onto LV-426, explore the Space Jockey chamber and Egg Chamber with Facehugger ambush (`triggerFacehuggerDeath`).
    - **Infirmary Quarantine (`buildLevel1Infirmary`)**: Examine Kane with Dallas and Ash present, live Medical Scanner CRT (`drawL1InfirmaryCrt`), and backlit Wall X-Ray Lightbox (`drawL1Xray`).
-   - **Mess Hall (`buildMessHall`)**: Witness the chestburster cutscene and collect the Mess Hall keycard (`pickupMessKeycard`).
-   - **Hallway & Cargo Bay (`buildHall`, `buildCargoBay`)**: Search compartments for 3 emergency power cells while evading the patrolling Xenomorph and robot (`buildRobot`), optionally craft/use tools (`collectBayTorch`, `collectBayFuel`, `buildBayFlamethrower`, `enterPowerLoader`), and escape via the elevator (`enterElevator`).
+   - **Mess Hall (`buildMessHall`)**: Witness the chestburster cutscene and collect the Mess Hall keycard (`pickupMessKeycard`), surrounded by framed crew portraits flanking the bulkhead EXIT door and `assets/art/` posters.
+   - **Hallway & Cargo Bay (`buildHall`, `buildCargoBay`)**: Search compartments for 3 emergency power cells while evading the patrolling Xenomorph and robot (`buildRobot`), with Cargo Bay floor crates rendered from scaled `space_container_-_mars_mission.glb` clones (with box fallback). Optionally craft/use tools (`collectBayTorch`, `collectBayFuel`, `buildBayFlamethrower`, `enterPowerLoader`) and escape via the elevator (`enterElevator`).
 2. **Level 2 — Upper Deck (`buildUpperDeck`)**
    - Explore the Containment Lab, Operating Room, *Nostromo* **Bridge** (`buildBridge` with 1979 CRT consoles and Xenomorph ceiling ambush on Dallas; inspectable Dallas ID card `#dallas-id-card`), Science Lab (`buildScienceLab` — interrogate Ash via `interrogateAsh`), and Engine Room (`buildEngineRoom` with Parker/Lambert chases).
    - Unlock the Escape Tunnel (`buildEscapeTunnel`), trigger the Steam Emergency (`triggerSteamEmergency`), and take the second elevator (`enterElevator2`) down to Sector 4.
@@ -62,7 +63,7 @@ Build a first-person 3D sci-fi survival horror web game titled **THE PERFECT ORG
 
 - Accessible directly from the Start Menu (`#play-basement`, `startSurvivor()`).
 - **Live Clock & Motion Tracker**: Timed challenge tracking elapsed time (`formatSurvTime`), Motion Tracker radar, and score multipliers (**No Preparation +4,000**, **No Hiding +2,000**).
-- **Threats & Stealth**: Evade both a patrolling **Xenomorph** and a **Seegson Working Joe** (`updateWorkingJoe` with red/white eyes, voice lines, Stun Baton 10s stun, and Flamethrower ignition/death). Hide inside **3 Slotted Lockers** (`isPlayerHiddenInSurvLocker`) or **crawl vents** (`survVentInside`, `interactSurvVent`).
+- **Threats & Stealth**: Evade a patrolling **Xenomorph** and two patrolling **Seegson Working Joes** (`updateWorkingJoe` — one per floor, with an empty open glass case on Floor 2, red/white eyes, voice lines, Stun Baton 10s stun, and Flamethrower ignition/death). Hide inside **3 Slotted Lockers** (`isPlayerHiddenInSurvLocker`) or **crawl vents** (`survVentInside`, `interactSurvVent`).
 - **Objectives**:
   - Pick up Stun Baton, Flamethrower, and Motion Tracker (`pickupSurvStun`, `pickupSurvFlame`, `pickupSurvTracker`).
   - Optional: Collect **2 Crew ID Cards** (`pickupSurvCard`), **Delete System Data** (`interactSurvData`), and trigger the **Stairwell Lockdown** via the **Seegson Access Tuner** minigame (`#security-tuner` — match 4 symbols on a 4×4 scrolling grid using `F`).

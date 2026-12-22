@@ -145,7 +145,7 @@ let tunerTarget = 'survLockdown';
 let bayAlienStunT = 0;
 let loaderGroup = null;
 let inPowerLoader = false;
-let loaderObstacle = { x0: -0.72, x1: 0.72, z0: -11.92, z1: -10.48 };
+let loaderObstacle = null;
 const bayObstacles = [];
 let airlockDoorMesh = null;
 let cargoDoorOpen = false;
@@ -441,6 +441,285 @@ function loadGlbLockerBuffer() {
   }
   return glbLockerPromise;
 }
+
+let glbTrackerBuffer = null;
+let glbTrackerShared = null;
+let glbTrackerPromise = null;
+function loadGlbTrackerBuffer() {
+  if (glbTrackerBuffer) return Promise.resolve(glbTrackerBuffer);
+  if (!glbTrackerPromise) {
+    glbTrackerPromise = fetch('assets/models/motion_tracker_-_alien_isolation.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbTrackerBuffer = buf; return buf; })
+      .catch((err) => { glbTrackerPromise = null; throw err; });
+  }
+  return glbTrackerPromise;
+}
+
+function attachGlbTracker(targetGroup, opts = {}) {
+  const targetH = opts.targetHeight || 0.30;
+  return loadGlbTrackerBuffer().then((buf) => {
+    if (!glbTrackerShared) glbTrackerShared = {};
+    const glb = parseGLBToGroup(buf, glbTrackerShared);
+    let screenParent = null;
+    glb.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        // Force body material opaque (exported with alphaMode: BLEND)
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (!m) continue;
+          if (o.name !== 'B_LP_blinn1_0') {
+            m.transparent = false;
+            m.opacity = 1;
+            m.depthWrite = true;
+          }
+          m.needsUpdate = true;
+        }
+        if (o.name === 'B_LP_blinn1_0') {
+          screenParent = o.parent;
+          o.visible = false;
+        }
+      }
+    });
+    // Mount full-UV live/glowing screen quad at exact B_LP_blinn1_0 bounds in GLB local space
+    if (screenParent && opts.screenMat) {
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(165.8, 165.8), opts.screenMat);
+      scr.position.set(0, 100.0, 88.4);
+      screenParent.add(scr);
+    }
+    // Raw GLB units: Sketchfab node 0 * node 1 = 0.01 * I, mesh Y span is -225..240 (465 * 0.01 = 4.65 m)
+    const sc = targetH / 4.65;
+    glb.scale.setScalar(sc);
+    glb.position.set(0, -0.075 * sc, 0);
+    if (opts.yaw) glb.rotation.y = opts.yaw;
+    targetGroup.add(glb);
+    for (const c of targetGroup.children) {
+      if (c !== glb && c.userData && c.userData.isProcTracker) c.visible = false;
+    }
+    return glb;
+  }).catch((err) => {
+    console.warn('[tracker-glb] failed to load motion_tracker_-_alien_isolation.glb:', err);
+    return null;
+  });
+}
+
+let glbBirdBuffer = null;
+let glbBirdShared = null;
+let glbBirdPromise = null;
+function loadGlbBirdBuffer() {
+  if (glbBirdBuffer) return Promise.resolve(glbBirdBuffer);
+  if (!glbBirdPromise) {
+    glbBirdPromise = fetch('assets/models/drinking_bird_asset.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbBirdBuffer = buf; return buf; })
+      .catch((err) => { glbBirdPromise = null; throw err; });
+  }
+  return glbBirdPromise;
+}
+
+function attachGlbDrinkingBird(root, entry) {
+  return loadGlbBirdBuffer().then((buf) => {
+    if (!glbBirdShared) glbBirdShared = {};
+    const glb = parseGLBToGroup(buf, glbBirdShared);
+    glb.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+      }
+    });
+    // Separate moving bird parts from static stand (polySurface16) and pivot rod (Rod_LP)
+    const wade = glb.getObjectByName('Wading_Bird_LP');
+    const movingNames = new Set(['Head_LP', 'Stem_LP', 'Tail_LP', 'Bowl_LP', 'Water_LP', 'Hat_LP']);
+    if (wade) {
+      const birdPivot = new THREE.Group();
+      // Rod_LP center in Wading_Bird_LP local space (after z=-280 offset): (5.15, 38.58, 0)
+      const px = 5.15, py = 38.58, pz = 0;
+      birdPivot.position.set(px, py, pz);
+      const toMove = [];
+      for (const ch of wade.children) {
+        if (movingNames.has(ch.name)) toMove.push(ch);
+      }
+      for (const ch of toMove) {
+        wade.remove(ch);
+        ch.position.x -= px;
+        ch.position.y -= py;
+        ch.position.z -= pz;
+        birdPivot.add(ch);
+      }
+      wade.add(birdPivot);
+      entry.glbPivot = birdPivot;
+    }
+    // Raw GLB height: 0.152..71.182 (71.03 units) -> scale to ~0.22 m tall; beak faces -X -> rotate +PI/2 so beak faces +Z
+    const sc = 0.22 / 71.03;
+    glb.scale.setScalar(sc);
+    glb.rotation.y = Math.PI / 2;
+    glb.position.set(0, -0.152 * sc, 0);
+    root.add(glb);
+    for (const c of root.children) {
+      if (c !== glb && c.userData && c.userData.isProcBird) c.visible = false;
+    }
+    return glb;
+  }).catch((err) => {
+    console.warn('[bird-glb] failed to load drinking_bird_asset.glb:', err);
+    return null;
+  });
+}
+
+let glbBoomboxBuffer = null;
+let glbBoomboxShared = null;
+let glbBoomboxPromise = null;
+function loadGlbBoomboxBuffer() {
+  if (glbBoomboxBuffer) return Promise.resolve(glbBoomboxBuffer);
+  if (!glbBoomboxPromise) {
+    glbBoomboxPromise = fetch('assets/models/generic_electric_boombox.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbBoomboxBuffer = buf; return buf; })
+      .catch((err) => { glbBoomboxPromise = null; throw err; });
+  }
+  return glbBoomboxPromise;
+}
+
+function attachGlbBoombox(root, targetW = 0.48) {
+  return loadGlbBoomboxBuffer().then((buf) => {
+    if (!glbBoomboxShared) glbBoomboxShared = {};
+    const glb = parseGLBToGroup(buf, glbBoomboxShared);
+    glb.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m && m.color && m.color.g > 0.85 && m.color.r < 0.25 && m.color.b < 0.1) {
+            m.emissive.setRGB(0.08, 0.95, 0.05);
+            m.emissiveIntensity = 1.1;
+          }
+        }
+      }
+    });
+    const wrap = new THREE.Group();
+    wrap.add(glb);
+    wrap.updateMatrixWorld(true);
+    const b0 = new THREE.Box3().setFromObject(wrap);
+    const s0 = new THREE.Vector3();
+    b0.getSize(s0);
+    const sc = s0.x > 0.001 ? (targetW / s0.x) : 1;
+    glb.scale.setScalar(sc);
+    wrap.updateMatrixWorld(true);
+    const b1 = new THREE.Box3().setFromObject(wrap);
+    const c1 = new THREE.Vector3();
+    b1.getCenter(c1);
+    glb.position.set(-c1.x, -b1.min.y, -c1.z);
+    root.add(wrap);
+    for (const c of root.children) {
+      if (c !== wrap && c.userData && c.userData.isProcTape) c.visible = false;
+    }
+    return wrap;
+  }).catch((err) => {
+    console.warn('[boombox-glb] failed to load generic_electric_boombox.glb:', err);
+    return null;
+  });
+}
+
+let glbEggBuffer = null;
+let glbEggShared = null;
+let glbEggPromise = null;
+function loadGlbEggBuffer() {
+  if (glbEggBuffer) return Promise.resolve(glbEggBuffer);
+  if (!glbEggPromise) {
+    glbEggPromise = fetch('assets/models/facehugger_egg.glb')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then((buf) => { glbEggBuffer = buf; return buf; })
+      .catch((err) => { glbEggPromise = null; throw err; });
+  }
+  return glbEggPromise;
+}
+
+function attachGlbEgg(targetGroup, opts = {}) {
+  const targetH = opts.targetHeight || 0.90;
+  const cloneMat = !!opts.cloneMaterial;
+  const preferClip = opts.clipName || 'eggOpenSlow';
+  return loadGlbEggBuffer().then((buf) => {
+    if (!glbEggShared) glbEggShared = {};
+    const glb = parseGLBToGroup(buf, glbEggShared);
+    const meshes = [];
+    glb.traverse((o) => {
+      if (o.isMesh || o.isSkinnedMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        if (cloneMat && o.material) {
+          o.material = o.material.clone();
+          o.userData.origColor = o.material.color.clone();
+          o.userData.origEmissive = o.material.emissive.clone();
+          o.userData.origEmissiveIntensity = o.material.emissiveIntensity || 0;
+        }
+        meshes.push(o);
+      }
+    });
+    const anims = glb.userData.animations || [];
+    const clip = anims.find((a) => a.name === preferClip)
+      || anims.find((a) => a.duration > 0.05)
+      || anims[0]
+      || null;
+    let mixer = null, action = null, duration = 1.0;
+    if (clip) {
+      mixer = new THREE.AnimationMixer(glb);
+      action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.enabled = true;
+      action.play();
+      action.paused = true;
+      action.time = 0;
+      duration = Math.max(0.01, clip.duration || 1.0);
+      mixer.update(0);
+    }
+    // Ensure AttachedBindMode with identity bindMatrix so Three.js cancels modelMatrix
+    // (bindMatrixInverse = matrixWorld^-1) and renders strictly via bone.matrixWorld * ibm.
+    // Verified for facehugger_egg.glb: bone.matrixWorld * ibm = exact 0.01 * I, raw mesh height = 0.9213 m.
+    const skMesh = meshes.find((o) => o.isSkinnedMesh) || null;
+    if (skMesh && skMesh.skeleton) {
+      skMesh.bindMode = THREE.AttachedBindMode || 'attached';
+      skMesh.bind(skMesh.skeleton, new THREE.Matrix4().identity());
+    }
+    const sc = targetH / 0.009213;
+    glb.scale.setScalar(sc);
+    glb.position.set(0, 0.00864 * 0.01 * sc, 0);
+    if (opts.yaw) glb.rotation.y = opts.yaw;
+    targetGroup.add(glb);
+    glb.updateMatrixWorld(true);
+    if (!window._eggGlbLogged) {
+      window._eggGlbLogged = true;
+      console.info('[egg-glb] attached OK', { scale: +sc.toFixed(2), pos: glb.position.toArray(), world: targetGroup.position.toArray() });
+    }
+    for (const c of targetGroup.children) {
+      if (c !== glb && c.userData && c.userData.isProcEgg) c.visible = false;
+    }
+    const ctrl = {
+      group: glb,
+      meshes,
+      mixer,
+      action,
+      duration,
+      setOpen(u) {
+        if (!action || !mixer) return;
+        const clamped = Math.max(0, Math.min(1, u));
+        action.time = clamped * duration;
+        mixer.update(0);
+      }
+    };
+    if (typeof opts.onReady === 'function') opts.onReady(ctrl);
+    return ctrl;
+  }).catch((err) => {
+    console.warn('[egg-glb] failed to load facehugger_egg.glb:', err);
+    return null;
+  });
+}
 const VENT_EYE = 0.82;
 let survInVent = false;
 let survVentId = 0;
@@ -500,6 +779,7 @@ let survJoeBurnT = 0;
 let survJoeLastClip = -1;
 let survJoeDeathT = 0;
 let survJoeScreamPlayed = false;
+let survJoeKiller = 1, survJoeDeathBaseY = 0, survJoeDeathAwayX = 0, survJoeDeathAwayZ = -1, survJoeDeathLinePlayed = false;
 let survJoe2Group = null;
 let survJoe2LeftEye = null, survJoe2RightEye = null;
 let survJoe2LeftArm = null, survJoe2RightArm = null;
@@ -588,7 +868,8 @@ let lvOuterDoorOpen = false, lvOuterDoorLift = 0, lvOuterDoorMesh = null;
 let lvRampOpen = 0, lvRampGroup = null;
 let lvStrobeLight = null;
 let lvDallas = null, lvKane = null, lvLambert = null, lvAsh = null;
-let lvHeroEgg = null, lvEggPetals = [], lvEggGlow = null;
+let lvHeroEgg = null, lvHeroEggGlb = null, lvEggPetals = [], lvEggGlow = null;
+let lvBeaconLight = null, lvBeaconOrbMat = null, lvBeaconRing = null;
 let lvFacehugger = null, lvFhLegs = [];
 const lvDust = [];
 function lvGroundY(x, z) {
@@ -637,7 +918,7 @@ let bridgeTrackerPingT = 0, bridgeTrackerLastDraw = -1;
 let bridgeVentDoor = null;
 let bridgeJonesyGroup = null, bridgeJonesyTail = null;
 let dallasGroup = null;
-let bridgeDallasSitGroup = null, bridgeDallasChair = null;
+let bridgeDallasSitGroup = null, bridgeDallasChair = null, bdLegL = null, bdLegR = null, bdKneeL = null, bdKneeR = null;
 let bridgeDallasGun = null, bridgeDallasMuzzleLight = null, bridgeDallasTracer = null;
 let bridgeLambertGroup = null, bridgeLambertChair = null, bridgeLamLegL = null, bridgeLamLegR = null, bridgeLamArmL = null, bridgeLamArmR = null;
 let bridgeParkerGroup = null, bridgeParkerChair = null, bridgeParkerLegL = null, bridgeParkerLegR = null, bridgeParkerArmL = null, bridgeParkerArmR = null;
@@ -1322,13 +1603,12 @@ function inside(x, z) {
     return true;
   }
   if (x >= 6.1 + R && x <= 15.8 - R && z >= -2.5 + R && z <= 7.6 - R) {
-    if (x > 9.85 - R && x < 12.05 + R && z > 1.4 - R && z < 3.6 + R) return false;
-    if (z > 6.55 - R && x > 7.2 - R && x < 14.7 + R) return false;
     if (x < 6.85 + R && z > 0.0 - R && z < 5.8 + R) return false;
     if (x > 15.05 - R && z > 0.0 - R && z < 5.8 + R) return false;
-    for (const [cx, cz] of [[10.95, 5.15], [8.4, 5.4], [13.5, 5.4], [9.15, 2.5], [12.75, 2.5], [10.95, 0.7]]) {
-      if (Math.hypot(x - cx, z - cz) < 0.40 + R) return false;
-    }
+    if (Math.hypot(x - 10.95, z - 5.85) < 0.44 + R) return false;
+    if (Math.hypot(x - 10.95, z - 6.72) < 0.48 + R) return false;
+    if (Math.hypot(x - 12.65, z - 5.45) < 0.44 + R) return false;
+    if (Math.hypot(x - 12.90, z - 6.32) < 0.48 + R) return false;
     return true;
   }
   if (z < Z_FACE + R) {
@@ -1342,13 +1622,12 @@ function inside(x, z) {
       const inBridgeRoom = x >= 6.1 + R && x <= 15.8 - R && z >= -2.5 + R && z <= 7.6 - R;
       if (!inBridgeHall && !inBridgeDoor && !inBridgeRoom) return false;
       if (inBridgeRoom) {
-        if (x > 9.85 - R && x < 12.05 + R && z > 1.4 - R && z < 3.6 + R) return false;
-        if (z > 6.55 - R && x > 7.2 - R && x < 14.7 + R) return false;
         if (x < 6.85 + R && z > 0.0 - R && z < 5.8 + R) return false;
         if (x > 15.05 - R && z > 0.0 - R && z < 5.8 + R) return false;
-        for (const [cx, cz] of [[10.95, 5.15], [8.4, 5.4], [13.5, 5.4], [9.15, 2.5], [12.75, 2.5], [10.95, 0.7]]) {
-          if (Math.hypot(x - cx, z - cz) < 0.40 + R) return false;
-        }
+        if (Math.hypot(x - 10.95, z - 5.85) < 0.44 + R) return false;
+        if (Math.hypot(x - 10.95, z - 6.72) < 0.48 + R) return false;
+        if (Math.hypot(x - 12.65, z - 5.45) < 0.44 + R) return false;
+        if (Math.hypot(x - 12.90, z - 6.32) < 0.48 + R) return false;
       }
       return true;
     }
@@ -1658,6 +1937,17 @@ function buildExit() {
     );
     photo.position.set(ps.x, 1.62, frameZ + 0.02);
     addObj(photo);
+    const pHit = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.80, 0.16),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
+    );
+    pHit.position.set(ps.x, 1.62, frameZ + 0.06);
+    pHit.layers.set(1);
+    pHit.userData.kind = 'crewPortrait';
+    pHit.userData.who = ps.name.toLowerCase();
+    pHit.userData.label = ps.name;
+    addObj(pHit);
+    interactables.push(pHit);
   }
 
   const hazard = makeCanvas(128, 64, (g, w, h) => {
@@ -2514,68 +2804,9 @@ function buildCargoBay() {
   pWorkLight.position.set(-0.95, 0.55, -5.7);
   addObj(pWorkLight);
 
-  // P-5000 Powered Work Loader (yellow Caterpillar-style exoskeleton mech, middle of room facing player)
-  loaderGroup = new THREE.Group();
-  loaderGroup.position.set(0.0, 0, -11.2);
-  loaderGroup.rotation.y = Math.PI;
-  addObj(loaderGroup);
-  const plYellow = new THREE.MeshStandardMaterial({ color: 0xe2a824, roughness: 0.42, metalness: 0.28 });
-  const plDark = new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: 0.72, roughness: 0.36 });
-  const plSteel = new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: 0.88, roughness: 0.22 });
-  const plAmber = new THREE.MeshStandardMaterial({ color: 0x1a0c00, emissive: 0xff8c1a, emissiveIntensity: 1.8 });
-  function plPart(geo, mat, x, y, z, rx, ry, rz) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    if (rx) m.rotation.x = rx;
-    if (ry) m.rotation.y = ry;
-    if (rz) m.rotation.z = rz;
-    m.castShadow = true;
-    loaderGroup.add(m);
-    return m;
-  }
-  // Heavy feet & articulated hydraulic legs
-  for (const sx of [-0.42, 0.42]) {
-    plPart(new THREE.BoxGeometry(0.32, 0.14, 0.58), plDark, sx, 0.07, 0.04);
-    plPart(new THREE.BoxGeometry(0.20, 0.62, 0.22), plYellow, sx, 0.44, 0.08, -0.15);
-    plPart(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8), plSteel, sx, 0.44, -0.06, -0.15);
-    plPart(new THREE.BoxGeometry(0.24, 0.62, 0.26), plYellow, sx, 1.00, 0.0, 0.18);
-  }
-  // Pelvis, rear power-pack & operator roll cage
-  plPart(new THREE.BoxGeometry(1.06, 0.24, 0.62), plDark, 0, 1.32, 0.02);
-  plPart(new THREE.BoxGeometry(0.86, 0.92, 0.46), plYellow, 0, 1.84, 0.30);
-  plPart(new THREE.BoxGeometry(0.76, 0.44, 0.12), plDark, 0, 1.86, 0.54);
-  for (const cx of [-0.42, 0.42]) {
-    plPart(new THREE.CylinderGeometry(0.032, 0.032, 1.15, 8), plYellow, cx, 1.98, -0.26);
-    plPart(new THREE.CylinderGeometry(0.032, 0.032, 1.15, 8), plYellow, cx, 1.98, 0.18);
-    plPart(new THREE.BoxGeometry(0.06, 0.06, 0.52), plYellow, cx, 2.54, -0.04);
-  }
-  plPart(new THREE.BoxGeometry(0.92, 0.06, 0.52), plYellow, 0, 2.54, -0.04);
-  // Seat & flashing amber beacon on top of roll cage
-  plPart(new THREE.BoxGeometry(0.46, 0.52, 0.12), plDark, 0, 1.72, 0.04);
-  plPart(new THREE.BoxGeometry(0.46, 0.12, 0.44), plDark, 0, 1.48, -0.12);
-  plPart(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 12), plAmber, 0, 2.64, -0.04);
-  const plLight = new THREE.PointLight(0xff9a2a, 1.5, 7.5, 1.8);
-  plLight.position.set(0, 2.85, -0.04);
-  loaderGroup.add(plLight);
-  // Hydraulic shoulder booms, forearms & twin pincer claws
-  for (const sx of [-0.62, 0.62]) {
-    plPart(new THREE.BoxGeometry(0.22, 0.24, 0.56), plYellow, sx, 2.12, -0.16, 0.25);
-    plPart(new THREE.CylinderGeometry(0.032, 0.032, 0.52, 8), plSteel, sx, 1.95, -0.22, 0.55);
-    plPart(new THREE.BoxGeometry(0.18, 0.18, 0.64), plYellow, sx, 1.76, -0.62, -0.15);
-    // Twin hydraulic pincer jaws
-    plPart(new THREE.BoxGeometry(0.06, 0.22, 0.34), plDark, sx - 0.08, 1.72, -1.04, 0.12, 0.18);
-    plPart(new THREE.BoxGeometry(0.06, 0.22, 0.34), plDark, sx + 0.08, 1.72, -1.04, 0.12, -0.18);
-  }
-  const loaderHit = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 2.6, 1.5),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
-  );
-  loaderHit.position.set(0, 1.3, 0);
-  loaderHit.layers.set(1);
-  loaderHit.userData.kind = 'powerLoader';
-  loaderGroup.add(loaderHit);
-  interactables.push(loaderHit);
-  loaderObstacle = { x0: -0.72, x1: 0.72, z0: -11.92, z1: -10.48 };
+  // P-5000 Power Loader removed to keep the cargo bay chase lane clear
+  loaderGroup = null;
+  loaderObstacle = null;
 
   // Industrial Rigging: Overhead I-Beam Gantries, Chain Winch Hoists & Thick Cables
   const chainMat = new THREE.MeshStandardMaterial({ color: 0x626b74, metalness: 0.85, roughness: 0.32 });
@@ -3158,9 +3389,9 @@ function buildLevel1Infirmary() {
   const fhHit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   fhHit.layers.set(1); fhHit.userData.kind = 'l1InfirmaryFacehugger';
   l1Facehugger.add(fhHit); interactables.push(fhHit);
-  // Medical Scanner CRT Console at head of bed
-  box(0.75, 1.05, 0.95, -11.4, 0.525, 23.8, trimMat, true);
-  box(0.55, 0.65, 0.85, -11.5, 1.375, 23.8, bedMat, true);
+  // Medical Scanner CRT Console at head of bed (base pedestal + medical_console.glb + live vitals screen)
+  const medBase = box(0.78, 0.88, 1.38, -11.48, 0.44, 23.8, trimMat, true);
+  const medProcTop = box(0.55, 0.65, 0.85, -11.5, 1.375, 23.8, bedMat, true);
   const crtC = document.createElement('canvas'); crtC.width = 256; crtC.height = 160;
   l1InfirmaryCrtCtx = crtC.getContext('2d');
   l1InfirmaryCrtTex = new THREE.CanvasTexture(crtC);
@@ -3172,6 +3403,40 @@ function buildLevel1Infirmary() {
   l1InfirmaryCrtScreen.position.set(-11.21, 1.38, 23.8);
   l1InfirmaryCrtScreen.rotation.y = Math.PI / 2;
   addObj(l1InfirmaryCrtScreen);
+  fetch('assets/models/medical_console.glb')
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    .then((buf) => {
+      const glb = parseGLBToGroup(buf);
+      glb.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          o.frustumCulled = false;
+        }
+      });
+      // Normalize & orient front panels (+Z in GLB) to face +X (toward bed & player)
+      const wrap = new THREE.Group();
+      wrap.add(glb);
+      glb.rotation.y = Math.PI / 2;
+      wrap.updateMatrixWorld(true);
+      const b0 = new THREE.Box3().setFromObject(wrap);
+      const s0 = new THREE.Vector3();
+      b0.getSize(s0);
+      const sc = s0.z > 0.001 ? (1.42 / s0.z) : 1;
+      glb.scale.setScalar(sc);
+      wrap.updateMatrixWorld(true);
+      const b1 = new THREE.Box3().setFromObject(wrap);
+      const c1 = new THREE.Vector3();
+      b1.getCenter(c1);
+      glb.position.set(-11.48 - c1.x, 0.88 - b1.min.y, 23.8 - c1.z);
+      addObj(wrap);
+      medProcTop.visible = false;
+      // Sit the live vitals CRT just above the sloped console body so it never clips
+      const conTopY = 0.88 + (b1.max.y - b1.min.y);
+      l1InfirmaryCrtScreen.position.set(-11.22, Math.max(1.48, conTopY + 0.14), 23.8);
+      medBase.receiveShadow = true;
+    })
+    .catch((err) => console.warn('[med-console-glb] failed to load medical_console.glb:', err));
   const scanHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.75, 1.1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   scanHit.position.set(-11.4, 0.9, 23.8); scanHit.layers.set(1); scanHit.userData.kind = 'l1InfirmaryScanner';
   addObj(scanHit); interactables.push(scanHit);
@@ -3310,111 +3575,10 @@ function buildLevel1Infirmary() {
   l1DallasGroup = makeMedCrew(-9.4, 22.8, Math.PI, CRYO_LOOK.DALLAS, false);
   l1AshGroup = makeMedCrew(-9.8, 24.8, 0, CRYO_LOOK.ASH, true);
 
-  // Seegson Working Joe glass storage case along the south wall facing Kane (-Z)
-  const ijx = -10.95, ijz = 26.42;
-  const iJoeCaseMat = new THREE.MeshStandardMaterial({ color: 0x1c232b, metalness: 0.72, roughness: 0.34 });
-  const iJoeGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x8be4ff, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false
-  });
-  box(1.24, 0.22, 1.04, ijx, 0.11, ijz, iJoeCaseMat, true);
-  box(1.24, 0.24, 1.04, ijx, 2.38, ijz, iJoeCaseMat, true);
-  box(1.16, 2.04, 0.08, ijx, 1.24, ijz + 0.46, iJoeCaseMat, true);
-  for (const sx of [-0.56, 0.56]) {
-    for (const sz of [-0.46, 0.46]) box(0.08, 2.04, 0.08, ijx + sx, 1.24, ijz + sz, iJoeCaseMat, true);
-    const sGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 2.02), iJoeGlassMat);
-    sGlass.rotation.y = Math.PI / 2;
-    sGlass.position.set(ijx + sx, 1.24, ijz);
-    addObj(sGlass);
-  }
-  l1JoeGlassDoor = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 2.02), iJoeGlassMat);
-  l1JoeGlassDoor.position.set(ijx, 1.24, ijz - 0.46);
-  addObj(l1JoeGlassDoor);
-  l1JoeCaseLedMat = new THREE.MeshStandardMaterial({ color: 0x1a0808, emissive: 0xff3b28, emissiveIntensity: 1.4 });
-  const iJoeLed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.05), l1JoeCaseLedMat);
-  iJoeLed.position.set(ijx, 2.38, ijz - 0.53);
-  addObj(iJoeLed);
-  const iJoePlaqueTex = makeCanvas(256, 96, (g, w, h) => {
-    g.fillStyle = '#0c141c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#ffd27a'; g.font = '700 22px ui-monospace, monospace'; g.fillText('WORKING JOE', 16, 36);
-    g.fillStyle = '#8ef5ff'; g.font = '600 18px ui-monospace, monospace'; g.fillText('[E] ACTIVATE', 16, 70);
-  });
-  const iJoePlaque = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.42, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: iJoePlaqueTex, emissiveIntensity: 1.0 })
-  );
-  iJoePlaque.position.set(ijx + 0.34, 1.15, ijz - 0.525);
-  iJoePlaque.rotation.y = Math.PI;
-  addObj(iJoePlaque);
-  l1JoeLight = new THREE.PointLight(0xff5238, 0.65, 4.5, 2);
-  l1JoeLight.position.set(ijx, 2.15, ijz - 0.1);
-  addObj(l1JoeLight);
-
-  l1JoeGroup = new THREE.Group();
-  l1JoeGroup.position.set(ijx, 0.22, ijz);
-  l1JoeGroup.rotation.y = 0; // faces -Z toward Kane
-  addObj(l1JoeGroup);
-  const ijSkin = new THREE.MeshStandardMaterial({ color: 0x767c82, roughness: 0.36, metalness: 0.22 });
-  const ijBrown = new THREE.MeshStandardMaterial({ color: 0x3e2a1d, roughness: 0.76 });
-  const ijPants = new THREE.MeshStandardMaterial({ color: 0x352419, roughness: 0.80 });
-  const ijOrange = new THREE.MeshStandardMaterial({ color: 0xd95a1e, roughness: 0.48 });
-  const ijBlack = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.58 });
-  const ijZip = new THREE.MeshStandardMaterial({ color: 0x8a929a, metalness: 0.75, roughness: 0.3 });
-  l1JoeEyeMat = new THREE.MeshStandardMaterial({ color: 0x181c20, emissive: 0xffffff, emissiveIntensity: 0.0 });
-  function makeL1JoeLeg(side) {
-    const lg = new THREE.Group();
-    lg.position.set(side * 0.11, 0.88, 0);
-    const thigh = capsuleMesh(v3(0, 0, 0), v3(0, -0.42, 0), 0.082, ijPants);
-    const shin = capsuleMesh(v3(0, -0.42, 0), v3(0, -0.78, 0), 0.072, ijPants);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.72, 0.032), ijOrange);
-    stripe.position.set(side * 0.078, -0.38, 0);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.24), ijBlack);
-    boot.position.set(0, -0.82, -0.04);
-    lg.add(thigh, shin, stripe, boot);
-    l1JoeGroup.add(lg);
-    return lg;
-  }
-  l1JoeLegL = makeL1JoeLeg(-1);
-  l1JoeLegR = makeL1JoeLeg(1);
-  const ijTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.24), ijBrown);
-  ijTorso.position.set(0, 1.16, 0); l1JoeGroup.add(ijTorso);
-  const ijZipM = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.52, 0.015), ijZip);
-  ijZipM.position.set(0, 1.16, -0.122); l1JoeGroup.add(ijZipM);
-  const ijShould = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.11, 0.255), ijOrange);
-  ijShould.position.set(0, 1.38, 0); l1JoeGroup.add(ijShould);
-  const ijCol = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.08, 12), ijBlack);
-  ijCol.position.set(0, 1.46, 0); l1JoeGroup.add(ijCol);
-  function makeL1JoeArm(side) {
-    const ag = new THREE.Group();
-    ag.position.set(side * 0.26, 1.38, 0);
-    const upper = capsuleMesh(v3(0, 0, 0), v3(0, -0.24, 0), 0.058, ijOrange);
-    const lower = capsuleMesh(v3(0, -0.24, 0), v3(0, -0.46, 0), 0.052, ijBrown);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.04, 10), ijBlack);
-    cuff.position.set(0, -0.45, 0);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), ijSkin);
-    hand.position.set(0, -0.52, 0);
-    ag.add(upper, lower, cuff, hand);
-    l1JoeGroup.add(ag);
-    return ag;
-  }
-  l1JoeArmL = makeL1JoeArm(-1);
-  l1JoeArmR = makeL1JoeArm(1);
-  l1JoeHead = new THREE.Group(); l1JoeHead.position.set(0, 1.49, 0); l1JoeHead.rotation.x = 0.22;
-  const ijHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), ijSkin);
-  ijHead.scale.set(0.92, 1.12, 0.96); ijHead.position.set(0, 0.12, 0); l1JoeHead.add(ijHead);
-  for (const ex of [-0.042, 0.042]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), l1JoeEyeMat);
-    eye.position.set(ex, 0.14, -0.115); l1JoeHead.add(eye);
-  }
-  const ijMouth = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.007, 0.012), new THREE.MeshStandardMaterial({ color: 0x3b4147, roughness: 0.82 }));
-  ijMouth.position.set(0, 0.062, -0.110); l1JoeHead.add(ijMouth);
-  l1JoeGroup.add(l1JoeHead);
-  const l1JoeHit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 1.15), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
-  l1JoeHit.position.set(ijx, 1.15, ijz);
-  l1JoeHit.layers.set(1);
-  l1JoeHit.userData.kind = 'l1WorkingJoe';
-  addObj(l1JoeHit);
-  interactables.push(l1JoeHit);
+  // Infirmary Working Joe & storage case removed
+  l1JoeGroup = null; l1JoeGlassDoor = null; l1JoeCaseLedMat = null;
+  l1JoeEyeMat = null; l1JoeLight = null;
+  l1JoeLegL = null; l1JoeLegR = null; l1JoeArmL = null; l1JoeArmR = null; l1JoeHead = null;
 
   // Medical supply stand, hinged med-box with red cross, and surgical clamp extractor
   const mbx = -11.48, mbz = 25.45;
@@ -3501,11 +3665,25 @@ function makeCryoSleeper(podGroup, name) {
   const hip = new THREE.Group();
   hip.position.set(0, 0, 0.18);
   sleeper.add(hip);
-  hip.add(capsuleMesh(v3(0, 0.02, 0.02), v3(0, 0.02, 0.42), 0.07, suit));
-  hip.add(capsuleMesh(v3(0, 0.02, 0.42), v3(0, 0.015, 0.72), 0.055, boot));
+  for (const sx of [-0.095, 0.095]) {
+    hip.add(capsuleMesh(v3(sx, 0.02, 0.02), v3(sx, 0.02, 0.42), 0.062, suit));
+    hip.add(capsuleMesh(v3(sx, 0.02, 0.42), v3(sx, 0.015, 0.70), 0.05, boot));
+    const toe = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.06), boot);
+    toe.position.set(sx, 0.045, 0.72);
+    hip.add(toe);
+  }
   const torso = new THREE.Group();
   hip.add(torso);
-  torso.add(capsuleMesh(v3(0, 0.03, -0.02), v3(0, 0.04, -0.40), 0.11, torsoMat));
+  const tMesh = capsuleMesh(v3(0, 0.03, -0.02), v3(0, 0.04, -0.40), 0.11, torsoMat);
+  tMesh.scale.set(1.24, 0.86, 1.0);
+  torso.add(tMesh);
+  for (const sx of [-1, 1]) {
+    torso.add(capsuleMesh(v3(sx * 0.17, 0.035, -0.34), v3(sx * 0.185, 0.025, -0.08), 0.045, torsoMat));
+    torso.add(capsuleMesh(v3(sx * 0.185, 0.025, -0.08), v3(sx * 0.115, 0.045, 0.05), 0.038, torsoMat));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), skin);
+    hand.position.set(sx * 0.105, 0.048, 0.065);
+    torso.add(hand);
+  }
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 12), skin);
   head.position.set(0, 0.07, -0.56);
   torso.add(head);
@@ -3624,7 +3802,10 @@ function createDrinkingBird(x, y, z, rotY) {
   water.position.set(0, 0.022, 0.105);
   root.add(water);
 
-  drinkingBirds.push({ pivot, phase: Math.random() * Math.PI * 2 });
+  for (const c of root.children) c.userData.isProcBird = true;
+  const entry = { pivot, glbPivot: null, phase: Math.random() * Math.PI * 2 };
+  drinkingBirds.push(entry);
+  attachGlbDrinkingBird(root, entry);
 }
 
 function createTapeDeck(x, y, z, rotY) {
@@ -3653,6 +3834,8 @@ function createTapeDeck(x, y, z, rotY) {
   led.position.set(0.16, 0.125, 0.09);
   g.add(led);
   recLeds.push(ledMat);
+  for (const c of g.children) c.userData.isProcTape = true;
+  attachGlbBoombox(g, 0.48);
 }
 
 function createNewtonsCradle(x, y, z, rotY) {
@@ -4496,6 +4679,11 @@ function updateAllGlbAlienMixers(dt) {
     if (!rig.glbMixer || !isObjTreeVisible(rig.root)) continue;
     if (rig.inner && rig.inner.visible) rig.inner.visible = false;
     if (rig._animCooldown > 0) rig._animCooldown = Math.max(0, rig._animCooldown - dt);
+    if (rig === bridgeXenoRig && bridgeSceneState === 'playing') {
+      if (rig.glbCurAction && rig.glbCurAction.paused) rig.glbCurAction.paused = false;
+      rig.glbMixer.update(dt);
+      continue;
+    }
     if (rig.isDead) {
       if (rig.glbActions && rig.glbActions.die && rig.glbCurAction !== rig.glbActions.die) {
         playGlbRigAnim(rig, 'die', 0.01, true);
@@ -4685,35 +4873,7 @@ function buildBridge(y0) {
   box(9.7, 0.18, 10.1, 10.95, y0 + brH + 0.09, 2.55, brCeil, false);
   // Back wall at z = -2.5 (left wall when looking from the Bridge doorway)
   box(9.7, brH, 0.18, 10.95, y0 + brH / 2, -2.5 - 0.09, brWall, false);
-  // Basement-style crawl vent on the left wall (z = -2.5, x = 8.4) where Jonesy darts out
-  const brVentGrp = new THREE.Group();
-  brVentGrp.position.set(8.4, y0 + 0.62, -2.44);
-  addObj(brVentGrp);
-  const brVentBack = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.06, 0.08), new THREE.MeshStandardMaterial({ color: 0x050709, roughness: 0.9 }));
-  brVentBack.position.set(0, 0, -0.04);
-  brVentGrp.add(brVentBack);
-  const brVfTop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.14), trimMat); brVfTop.position.set(0, 0.56, 0);
-  const brVfBot = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.14), trimMat); brVfBot.position.set(0, -0.56, 0);
-  const brVfL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.12, 0.14), trimMat); brVfL.position.set(-0.59, 0, 0);
-  const brVfR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.12, 0.14), trimMat); brVfR.position.set(0.59, 0, 0);
-  brVentGrp.add(brVfTop, brVfBot, brVfL, brVfR);
-  const brVentLed = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0x39ff88 }));
-  brVentLed.position.set(0.42, 0.56, 0);
-  brVentGrp.add(brVentLed);
-  bridgeVentDoor = new THREE.Group();
-  bridgeVentDoor.position.set(-0.54, 0, 0.03);
-  const brGrateMat = new THREE.MeshStandardMaterial({ color: 0x5c6670, metalness: 0.8, roughness: 0.35 });
-  const brDoorTop = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.03), brGrateMat); brDoorTop.position.set(0.54, 0.49, 0);
-  const brDoorBot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.03), brGrateMat); brDoorBot.position.set(0.54, -0.49, 0);
-  const brDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.03), brGrateMat); brDoorL.position.set(0.02, 0, 0);
-  const brDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.03), brGrateMat); brDoorR.position.set(1.06, 0, 0);
-  bridgeVentDoor.add(brDoorTop, brDoorBot, brDoorL, brDoorR);
-  for (let sx = 0.14; sx <= 0.94; sx += 0.16) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.96, 0.024), brGrateMat);
-    bar.position.set(sx, 0, 0);
-    bridgeVentDoor.add(bar);
-  }
-  brVentGrp.add(bridgeVentDoor);
+  bridgeVentDoor = null;
   // Left wall (x = 6.1) split around Bridge Hallway doorway at z in [-2.3, -0.7]
   box(0.18, brH, 0.2, 6.1 - 0.09, y0 + brH / 2, -2.4, brWall, false);
   box(0.18, brH, 8.3, 6.1 - 0.09, y0 + brH / 2, 3.45, brWall, false);
@@ -4749,25 +4909,57 @@ function buildBridge(y0) {
   const brStarGeo = new THREE.BufferGeometry();
   brStarGeo.setAttribute('position', new THREE.BufferAttribute(brStarPos, 3));
   addObj(new THREE.Points(brStarGeo, new THREE.PointsMaterial({ color: 0xe6f6ff, size: 0.3, sizeAttenuation: true })));
+  const calpTex = makeCanvas(256, 128, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#4f3828');
+    grad.addColorStop(0.22, '#a87d52');
+    grad.addColorStop(0.40, '#6e4c32');
+    grad.addColorStop(0.58, '#c79a66');
+    grad.addColorStop(0.76, '#5c3f2b');
+    grad.addColorStop(1.0, '#3a281c');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(240, 200, 150, 0.14)';
+    for (let y = 8; y < h; y += 14) g.fillRect(0, y, w, 4);
+  });
   const calpamos = new THREE.Mesh(
-    new THREE.SphereGeometry(8.5, 24, 18),
-    new THREE.MeshStandardMaterial({ color: 0x8c6848, emissive: 0x26160c, emissiveIntensity: 0.7, roughness: 0.75 })
+    new THREE.SphereGeometry(9.6, 28, 20),
+    new THREE.MeshStandardMaterial({ map: calpTex, emissive: 0x3a2414, emissiveMap: calpTex, emissiveIntensity: 0.65, roughness: 0.72 })
   );
-  calpamos.position.set(24, y0 + 8.5, 58);
+  calpamos.position.set(20.5, y0 + 6.8, 52);
   addObj(calpamos);
   const calpRing = new THREE.Mesh(
-    new THREE.RingGeometry(11.0, 15.5, 36),
-    new THREE.MeshStandardMaterial({ color: 0xd4b28a, emissive: 0x3a2a18, emissiveIntensity: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
+    new THREE.RingGeometry(12.2, 17.5, 44),
+    new THREE.MeshStandardMaterial({ color: 0xd9b890, emissive: 0x42301a, emissiveIntensity: 0.55, side: THREE.DoubleSide, transparent: true, opacity: 0.62 })
   );
   calpRing.position.copy(calpamos.position);
-  calpRing.rotation.set(1.2, 0.3, 0.25);
+  calpRing.rotation.set(1.22, 0.28, 0.22);
   addObj(calpRing);
+
+  const lvTex = makeCanvas(256, 128, (g, w, h) => {
+    g.fillStyle = '#25323d';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 42; i++) {
+      const y = (i * 19) % h;
+      g.fillStyle = i % 2 === 0 ? 'rgba(130, 156, 178, 0.22)' : 'rgba(18, 26, 34, 0.28)';
+      g.fillRect(0, y, w, 6 + (i % 5) * 3);
+    }
+    g.fillStyle = 'rgba(210, 224, 238, 0.16)';
+    g.beginPath(); g.ellipse(w * 0.36, h * 0.44, 42, 14, -0.15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(w * 0.72, h * 0.62, 34, 10, 0.1, 0, Math.PI * 2); g.fill();
+  });
   const lv426 = new THREE.Mesh(
-    new THREE.SphereGeometry(1.8, 16, 12),
-    new THREE.MeshStandardMaterial({ color: 0x5c6670, emissive: 0x182028, emissiveIntensity: 0.6, roughness: 0.85 })
+    new THREE.SphereGeometry(4.2, 26, 18),
+    new THREE.MeshStandardMaterial({ map: lvTex, emissive: 0x203444, emissiveMap: lvTex, emissiveIntensity: 0.72, roughness: 0.78 })
   );
-  lv426.position.set(10.5, y0 + 4.5, 48);
+  lv426.position.set(7.8, y0 + 3.1, 36);
   addObj(lv426);
+  const lvHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(4.55, 20, 14),
+    new THREE.MeshBasicMaterial({ color: 0x6ea8cc, transparent: true, opacity: 0.14, side: THREE.BackSide })
+  );
+  lvHalo.position.copy(lv426.position);
+  addObj(lvHalo);
 
   // Moody industrial bridge lighting
   bridgeLights.length = 0;
@@ -4777,14 +4969,11 @@ function buildBridge(y0) {
     addObj(bl);
     bridgeLights.push({ light: bl, base: 1.1 });
   }
-  const drumGlow = new THREE.PointLight(0x4ef0ff, 1.3, 9, 1.8);
-  drumGlow.position.set(10.95, y0 + 2.9, 2.5);
+  const drumGlow = new THREE.PointLight(0x4ef0ff, 1.35, 9, 1.8);
+  drumGlow.position.set(10.95, y0 + 2.85, 6.28);
   addObj(drumGlow);
 
-  // Central Square Navigation Table with illuminated planet map + 3D planetary display
-  const tx = 10.95, tz = 2.5;
-  box(2.2, 0.82, 2.2, tx, y0 + 0.41, tz, trimMat, true);
-  box(2.3, 0.08, 2.3, tx, y0 + 0.85, tz, chromeMat, true);
+  // Nostromo forward cockpit telemetry map texture (shared by CRTs)
   const planetMapTex = makeCanvas(512, 512, (g, w, h) => {
     g.fillStyle = '#031214';
     g.fillRect(0, 0, w, h);
@@ -4807,10 +4996,12 @@ function buildBridge(y0) {
     g.fillStyle = '#ffd26a';
     g.fillText('LV-426: SIGNAL ORIGIN', 24, h - 24);
   });
-  // Large 3-sided triangular Motion Tracker centered on the clean table so everyone sees the blips & distance
+
+  // Compact 3-sided Motion Tracker mounted on the forward central control column
   bridgeTrackerGroup = new THREE.Group();
-  bridgeTrackerGroup.position.set(tx, y0 + 0.895, tz);
-  bridgeTrackerGroup.rotation.y = 0.12;
+  bridgeTrackerGroup.position.set(10.95, y0 + 0.94, 6.72);
+  bridgeTrackerGroup.rotation.y = 0.0;
+  bridgeTrackerGroup.scale.setScalar(0.55);
   addObj(bridgeTrackerGroup);
   const btBodyMat = new THREE.MeshStandardMaterial({ color: 0x26322b, metalness: 0.52, roughness: 0.46 });
   const btBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 3), btBodyMat);
@@ -4837,30 +5028,62 @@ function buildBridge(y0) {
     faceGrp.add(scr);
     bridgeTrackerGroup.add(faceGrp);
   }
-  bridgeTrackerLight = new THREE.PointLight(0x39ff88, 0.95, 4.5, 1.8);
+  bridgeTrackerLight = new THREE.PointLight(0x39ff88, 0.85, 4.0, 1.8);
   bridgeTrackerLight.position.set(0, 0.62, 0);
   bridgeTrackerGroup.add(bridgeTrackerLight);
 
-  // Overhead circular CRT monitor drum hanging above the center table
-  const drumGroup = new THREE.Group();
-  drumGroup.position.set(tx, y0 + 3.45, tz);
-  addObj(drumGroup);
-  const drumBody = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.35, 1.35, 24), trimMat);
-  drumBody.position.set(0, 0.45, 0);
-  drumGroup.add(drumBody);
-  const fanRim = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 20), chromeMat);
-  fanRim.position.set(0, -0.22, 0);
-  drumGroup.add(fanRim);
-  for (let d = 0; d < 6; d++) {
-    const ang = (d / 6) * Math.PI * 2;
-    const crt = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.74, 0.52),
-      new THREE.MeshStandardMaterial({ color: 0x000000, emissive: d % 2 === 0 ? 0x4ef0ff : 0x39ff88, emissiveMap: planetMapTex, emissiveIntensity: 0.95 })
-    );
-    crt.position.set(Math.sin(ang) * 1.41, 0.35, Math.cos(ang) * 1.41);
-    crt.rotation.y = ang;
-    drumGroup.add(crt);
+  // Central control column in the nose of the cockpit (in front of Dallas)
+  const ctrlCol = new THREE.Group();
+  ctrlCol.position.set(10.95, y0, 6.72);
+  addObj(ctrlCol);
+  const ccBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.66), trimMat);
+  ccBase.position.set(0, 0.07, 0); ccBase.castShadow = true; ctrlCol.add(ccBase);
+  const ccShaft = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.72, 0.42), trimMat);
+  ccShaft.position.set(0, 0.46, 0.06); ccShaft.castShadow = true; ctrlCol.add(ccShaft);
+  const ccHood = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.64), chromeMat);
+  ccHood.position.set(0, 0.87, 0.02); ccHood.castShadow = true; ctrlCol.add(ccHood);
+  const ccCrt = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.28),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: planetMapTex, emissiveIntensity: 0.95 })
+  );
+  ccCrt.position.set(-0.18, 0.945, -0.14);
+  ccCrt.rotation.set(-0.95, Math.PI, 0);
+  ctrlCol.add(ccCrt);
+  for (const sx of [-1, 1]) {
+    const gripStem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.26, 8), chromeMat);
+    gripStem.position.set(sx * 0.24, 0.78, -0.26);
+    gripStem.rotation.x = 0.55;
+    ctrlCol.add(gripStem);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 8), padMat);
+    grip.position.set(sx * 0.24, 0.88, -0.34);
+    grip.rotation.z = sx * 0.15;
+    ctrlCol.add(grip);
   }
+  for (let b = 0; b < 4; b++) {
+    const bMat = new THREE.MeshBasicMaterial({ color: b % 2 === 0 ? 0xffb03a : 0x39ff88 });
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.055), bMat);
+    btn.position.set(-0.26 + b * 0.085, 0.945, -0.02);
+    ctrlCol.add(btn);
+    cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.2 + Math.random() * 4.5, thresh: -0.15 + Math.random() * 0.4 });
+  }
+
+  // Overhead single large live Motion Tracker pod suspended above Dallas's center command chair
+  const ohPod = new THREE.Group();
+  ohPod.position.set(10.95, y0 + 3.22, 6.28);
+  addObj(ohPod);
+  const ohBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 1.34, 0.56), trimMat);
+  ohBody.position.set(0, 0, 0); ohPod.add(ohBody);
+  const ohRim = new THREE.Mesh(new THREE.BoxGeometry(2.02, 1.44, 0.08), chromeMat);
+  ohRim.position.set(0, 0, -0.26); ohPod.add(ohRim);
+  for (const sx of [-0.76, 0.76]) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 1.05, 8), chromeMat);
+    strut.position.set(sx, 1.06, 0.06); ohPod.add(strut);
+  }
+  const ohTrackerScr = new THREE.Mesh(new THREE.PlaneGeometry(1.68, 1.18), btScrMat);
+  ohTrackerScr.position.set(0, 0, -0.31);
+  ohTrackerScr.rotation.set(0, Math.PI, 0);
+  ohPod.add(ohTrackerScr);
+  ohPod.rotation.x = -0.18;
 
   // Captain & Crew padded high-back flight chairs
   const ejShellMat = new THREE.MeshStandardMaterial({ color: 0x2e3632, metalness: 0.55, roughness: 0.45 });
@@ -4895,12 +5118,35 @@ function buildBridge(y0) {
     }
     return ch;
   }
-  addFlightChair(10.95, 5.15, 0);                           // Captain chair facing forward viewports
-  bridgeBrettChair = addFlightChair(8.4, 5.4, 0.22);        // Pilot chair (Brett)
-  addFlightChair(13.5, 5.4, -0.22);                         // Co-pilot chair
-  bridgeLambertChair = addFlightChair(9.15, 2.5, Math.PI / 2); // Nav station chair (Lambert)
-  bridgeDallasChair = addFlightChair(12.75, 2.5, -Math.PI / 2); // Science/Comm chair (Dallas)
-  bridgeParkerChair = addFlightChair(10.95, 0.7, 0);        // Aft table chair (Parker)
+  // Forward movie-style cockpit: Dallas (Center, further forward) & Lambert's navigator station (Port/Left, +X, empty)
+  bridgeDallasChair = addFlightChair(10.95, 5.85, 0);
+  bridgeLambertChair = addFlightChair(12.65, 5.45, -0.26);
+
+  // Port / Left angled Navigator console in front of Lambert's station
+  const navCon = new THREE.Group();
+  navCon.position.set(12.90, y0, 6.32);
+  navCon.rotation.y = Math.PI - 0.26;
+  addObj(navCon);
+  const ncBase = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.86, 0.62), trimMat);
+  ncBase.position.set(0, 0.43, 0); ncBase.castShadow = true; navCon.add(ncBase);
+  const ncTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 0.68), chromeMat);
+  ncTop.position.set(0, 0.89, 0); navCon.add(ncTop);
+  for (const sx of [-0.30, 0.30]) {
+    const ncCrt = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0x000000, emissive: sx < 0 ? 0x39ff88 : 0x4ef0ff, emissiveMap: planetMapTex, emissiveIntensity: 0.95 })
+    );
+    ncCrt.position.set(sx, 1.12, -0.10);
+    ncCrt.rotation.x = -0.22;
+    navCon.add(ncCrt);
+  }
+  for (let b = 0; b < 5; b++) {
+    const bMat = new THREE.MeshBasicMaterial({ color: b % 2 === 0 ? 0x4ef0ff : 0xffb03a });
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.024, 0.06), bMat);
+    btn.position.set(-0.36 + b * 0.18, 0.935, 0.18);
+    navCon.add(btn);
+    cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 4.5, thresh: -0.15 + Math.random() * 0.45 });
+  }
 
   // 1979 CRT post-FX (scanlines, rolling refresh bar, curved-tube corner vignette, glass glint)
   function drawCrtPostFx(g, cw, ch, t) {
@@ -5221,10 +5467,9 @@ function buildBridge(y0) {
       cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 5.0, thresh: -0.15 + Math.random() * 0.45 });
     }
   }
-  addBridgeConsole(10.95, 7.05, 7.2, 0.85, Math.PI, 'NOSTROMO HELM', helmFeeds);
   addBridgeConsole(6.52, 2.9, 5.2, 0.68, Math.PI / 2, 'COMM // SENSOR', commFeeds);
   addBridgeConsole(15.38, 2.9, 5.2, 0.68, -Math.PI / 2, 'ENG // TELEMETRY', engFeeds);
-  createDrinkingBird(10.95, y0 + 0.92, 6.95, Math.PI);
+  createDrinkingBird(11.28, y0 + 0.90, 6.70, Math.PI);
 
   // Ron Cobb Semiotic Symbol Panels mounted on the Bridge bulkheads
   const semioticDefs = [ ['LIFE SUPPORT', '#39ff88', 6.22, 2.15, 0.2, Math.PI / 2], ['COMMS // NAV', '#4ef0ff', 15.68, 2.15, 0.2, -Math.PI / 2], ['AIRLOCK // BIO', '#ffb03a', 8.2, 2.15, -2.38, 0] ];
@@ -5251,25 +5496,11 @@ function buildBridge(y0) {
     addObj(new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 12, 0.022, 8, false), chromeMat));
   }
   box(0.45, 0.04, 0.12, 10.2, y0 + 0.93, 6.85, tapeMat, false);
-  box(0.12, 0.04, 0.42, 11.7, y0 + 0.93, 6.82, tapeMat, false);
-
-  // Emergency gear, flight log clipboards, binders & oxygen tanks
-  const clipMat = new THREE.MeshStandardMaterial({ color: 0x7c5230, roughness: 0.72 });
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: 0.8 });
-  const binderMat = new THREE.MeshStandardMaterial({ color: 0x24487a, roughness: 0.6 });
-  const oxyMat = new THREE.MeshStandardMaterial({ color: 0xe68a1e, roughness: 0.42, metalness: 0.25 });
-  for (const [cx, cy, cz] of [[10.2, y0 + 0.90, 2.8], [11.6, y0 + 0.90, 1.9], [10.35, y0 + 0.93, 6.82]]) {
-    box(0.24, 0.014, 0.32, cx, cy, cz, clipMat, false);
-    box(0.20, 0.018, 0.26, cx, cy + 0.004, cz, paperMat, false);
-  }
-  box(0.26, 0.06, 0.32, 11.55, y0 + 0.93, 6.80, binderMat, true);
-  const oxyTank = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.46, 12), oxyMat);
-  oxyTank.rotation.z = Math.PI / 2; oxyTank.position.set(14.95, y0 + 1.00, 1.4); addObj(oxyTank);
 
   // Dead body of Captain Dallas slumped in his Bridge chair with Xenomorph claw slashes
   dallasGroup = new THREE.Group();
-  dallasGroup.position.set(12.75, y0 - 0.34, 2.5);
-  dallasGroup.rotation.y = -Math.PI / 2;
+  dallasGroup.position.set(10.95, y0 - 0.34, 5.85);
+  dallasGroup.rotation.y = 0;
   dallasGroup.visible = false;
   addObj(dallasGroup);
   const dSuitMat = new THREE.MeshStandardMaterial({ color: 0x3d4440, roughness: 0.78, metalness: 0.06 });
@@ -5378,10 +5609,10 @@ function buildBridge(y0) {
   dallasGroup.add(dallasHit);
   interactables.push(dallasHit);
 
-  // Living Dallas seated at the center navigation table facing the player (-X)
+  // Living Dallas seated in the forward center command chair facing space (+Z)
   bridgeDallasSitGroup = new THREE.Group();
-  bridgeDallasSitGroup.position.set(12.75, y0 - 0.34, 2.5);
-  bridgeDallasSitGroup.rotation.y = -Math.PI / 2;
+  bridgeDallasSitGroup.position.set(10.95, y0 - 0.34, 5.85);
+  bridgeDallasSitGroup.rotation.y = 0;
   addObj(bridgeDallasSitGroup);
   const bdTorso = capsuleMesh(v3(0, 0.88, -0.02), v3(0, 1.34, 0.02), 0.15, dJacketMat);
   bdTorso.scale.set(1.26, 1.0, 0.86); bridgeDallasSitGroup.add(bdTorso);
@@ -5398,10 +5629,18 @@ function buildBridge(y0) {
   bridgeDallasSitGroup.add(capsuleMesh(v3(0.20, 1.30, 0.02), v3(0.18, 1.12, 0.38), 0.056, dJacketMat));
   const bdPatch = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.05), dPatchMat);
   bdPatch.position.set(-0.23, 1.24, 0.12); bridgeDallasSitGroup.add(bdPatch);
-  bridgeDallasSitGroup.add(capsuleMesh(v3(-0.10, 0.84, 0.02), v3(-0.12, 0.82, 0.36), 0.072, dSuitMat));
-  bridgeDallasSitGroup.add(capsuleMesh(v3(-0.12, 0.82, 0.36), v3(-0.12, 0.40, 0.38), 0.058, dBootMat));
-  bridgeDallasSitGroup.add(capsuleMesh(v3(0.10, 0.84, 0.02), v3(0.12, 0.82, 0.36), 0.072, dSuitMat));
-  bridgeDallasSitGroup.add(capsuleMesh(v3(0.12, 0.82, 0.36), v3(0.12, 0.40, 0.38), 0.058, dBootMat));
+  bdLegL = new THREE.Group(); bdLegL.position.set(-0.10, 0.84, 0.02); bdLegL.rotation.x = -Math.PI / 2;
+  bdLegL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.072, dSuitMat));
+  bdKneeL = new THREE.Group(); bdKneeL.position.set(0, -0.44, 0); bdKneeL.rotation.x = Math.PI / 2;
+  bdKneeL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.40, 0), 0.058, dBootMat));
+  bdLegL.add(bdKneeL);
+  bridgeDallasSitGroup.add(bdLegL);
+  bdLegR = new THREE.Group(); bdLegR.position.set(0.10, 0.84, 0.02); bdLegR.rotation.x = -Math.PI / 2;
+  bdLegR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.44, 0), 0.072, dSuitMat));
+  bdKneeR = new THREE.Group(); bdKneeR.position.set(0, -0.44, 0); bdKneeR.rotation.x = Math.PI / 2;
+  bdKneeR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.40, 0), 0.058, dBootMat));
+  bdLegR.add(bdKneeR);
+  bridgeDallasSitGroup.add(bdLegR);
 
   // Other surviving crew members seated in the Bridge (Lambert, Parker, Brett — Ash is in Science Lab)
   function makeBridgeSeatedCrew(x, z, rotY, suitCol, torsoCol, skinCol, hairCol, extraFn) {
@@ -5437,7 +5676,7 @@ function buildBridge(y0) {
     if (extraFn) extraFn(grp, hMat);
     return { grp, legL, legR, armL, armR };
   }
-  const bLam = makeBridgeSeatedCrew(9.15, 2.5, Math.PI / 2, 0x6b7064, 0x6b7064, 0xd2b29b, 0x4a3222, (g, hMat) => {
+  const bLam = makeBridgeSeatedCrew(12.65, 5.45, -0.26, 0x6b7064, 0x6b7064, 0xd2b29b, 0x4a3222, (g, hMat) => {
     const hb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.08), hMat);
     hb.position.set(0, 1.42, -0.08); g.add(hb);
   });
@@ -5576,19 +5815,6 @@ function buildBridge(y0) {
   bridgeBaby.visible = false;
   addObj(bridgeBaby);
 
-  // Green alien slobber dripping from ceiling above Dallas before the attack
-  const slobberMat = new THREE.MeshStandardMaterial({ color: 0x58ff6a, emissive: 0x24b836, emissiveIntensity: 0.75, transparent: true, opacity: 0.82, roughness: 0.15 });
-  const slobberPuddle = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), slobberMat);
-  slobberPuddle.rotation.x = -Math.PI / 2;
-  slobberPuddle.position.set(10.95, y0 + 0.014, 2.5);
-  addObj(slobberPuddle);
-  for (let i = 0; i < 3; i++) {
-    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), slobberMat);
-    drop.scale.set(0.65, 2.2, 0.65);
-    drop.position.set(10.95 + (i - 1) * 0.05, y0 + 3.65, 2.5 + (i % 2 ? 0.04 : -0.03));
-    addObj(drop);
-    bridgeSlobberDrops.push({ mesh: drop, topY: y0 + 3.65, botY: y0 + 0.02, phase: i * 0.33 });
-  }
 }
 
 function buildLv426() {
@@ -5909,10 +6135,12 @@ function buildLv426() {
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), eggMat);
     body.scale.set(1.0, 1.45, 1.0);
     body.position.y = 0.42;
+    body.userData.isProcEgg = true;
     eg.add(body);
     eg.position.set(ex, -1.2, ez);
     eg.scale.setScalar(sc);
     addObj(eg);
+    attachGlbEgg(eg, { targetHeight: 0.90, clipName: 'eggOpenSlow', yaw: ((ex * 1.7 + ez * 2.3) % (Math.PI * 2)) });
   }
   for (const [ex, ez, sc] of [[33.4, 21.8, 0.9], [35.8, 22.1, 1.05], [36.2, 25.4, 0.95], [33.6, 25.9, 1.0], [35.3, 24.0, 0.85]]) {
     makeStaticEgg(ex, ez, sc);
@@ -5924,9 +6152,11 @@ function buildLv426() {
   const heroBase = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), eggMat);
   heroBase.scale.set(1.0, 1.35, 1.0);
   heroBase.position.y = 0.42;
+  heroBase.userData.isProcEgg = true;
   lvHeroEgg.add(heroBase);
   const heroCore = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), eggCoreMat);
   heroCore.position.y = 0.52;
+  heroCore.userData.isProcEgg = true;
   lvHeroEgg.add(heroCore);
   lvEggPetals = [];
   for (let p = 0; p < 4; p++) {
@@ -5934,6 +6164,7 @@ function buildLv426() {
     const piv = new THREE.Group();
     piv.position.set(Math.cos(a) * 0.22, 0.68, Math.sin(a) * 0.22);
     piv.rotation.y = -a;
+    piv.userData.isProcEgg = true;
     const petal = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 6), eggMat);
     petal.position.set(-0.08, 0.14, 0);
     petal.rotation.z = 0.42;
@@ -5945,6 +6176,42 @@ function buildLv426() {
   lvEggGlow.position.set(0, 0.85, 0);
   lvHeroEgg.add(lvEggGlow);
   addObj(lvHeroEgg);
+  lvHeroEggGlb = null;
+  attachGlbEgg(lvHeroEgg, {
+    targetHeight: 0.94,
+    clipName: 'eggOpenSlow',
+    yaw: -Math.PI * 0.5,
+    onReady: (ctrl) => { lvHeroEggGlb = ctrl; }
+  });
+
+  // Derelict warning / distress beacon near the LV-426 egg cluster (signal that drew the Nostromo)
+  const lvBeaconGrp = new THREE.Group();
+  lvBeaconGrp.position.set(32.6, -1.2, 22.0);
+  addObj(lvBeaconGrp);
+  const bcBaseMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.65 });
+  const bcBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 0.42, 8), bcBaseMat);
+  bcBase.position.y = 0.21; bcBase.castShadow = true; lvBeaconGrp.add(bcBase);
+  const bcSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 2.35, 8), bcBaseMat);
+  bcSpire.position.y = 1.55; bcSpire.castShadow = true; lvBeaconGrp.add(bcSpire);
+  for (const ry of [0.9, 1.45, 2.0]) {
+    const finRing = new THREE.Mesh(new THREE.TorusGeometry(0.24 - (ry - 0.9) * 0.06, 0.03, 6, 12), bcBaseMat);
+    finRing.position.y = ry; finRing.rotation.x = Math.PI / 2; lvBeaconGrp.add(finRing);
+  }
+  lvBeaconOrbMat = new THREE.MeshStandardMaterial({ color: 0xffaa33, emissive: 0xff6a1a, emissiveIntensity: 1.8, roughness: 0.2, metalness: 0.1 });
+  const bcOrb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), lvBeaconOrbMat);
+  bcOrb.position.y = 2.82; lvBeaconGrp.add(bcOrb);
+  const bcCap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.36, 8), bcBaseMat);
+  bcCap.position.y = 3.12; lvBeaconGrp.add(bcCap);
+  lvBeaconRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.24, 0.32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff9238, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+  );
+  lvBeaconRing.position.y = 2.82;
+  lvBeaconRing.rotation.x = -Math.PI / 2;
+  lvBeaconGrp.add(lvBeaconRing);
+  lvBeaconLight = new THREE.PointLight(0xff7722, 2.2, 16, 1.5);
+  lvBeaconLight.position.y = 2.85;
+  lvBeaconGrp.add(lvBeaconLight);
 
   // LV-426 Facehugger (emerges from Hero Egg onto Kane)
   lvFacehugger = new THREE.Group();
@@ -9184,10 +9451,12 @@ function buildLevel4Muthur(y3) {
     const base = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), mazeEggMat.clone());
     base.scale.set(1.0, 1.35, 1.0);
     base.position.y = 0.42;
+    base.userData.isProcEgg = true;
     eg.add(base);
     const coreMat = new THREE.MeshStandardMaterial({ color: 0x4b1d1d, emissive: 0x224428, emissiveIntensity: 0.45, roughness: 0.4 });
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), coreMat);
     core.position.y = 0.52;
+    core.userData.isProcEgg = true;
     eg.add(core);
     const petals = [];
     for (let p = 0; p < 4; p++) {
@@ -9195,6 +9464,7 @@ function buildLevel4Muthur(y3) {
       const piv = new THREE.Group();
       piv.position.set(Math.cos(a) * 0.22, 0.68, Math.sin(a) * 0.22);
       piv.rotation.y = -a;
+      piv.userData.isProcEgg = true;
       const petal = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 6), base.material);
       petal.position.set(-0.08, 0.14, 0);
       petal.rotation.z = 0.42;
@@ -9220,9 +9490,17 @@ function buildLevel4Muthur(y3) {
     fh.position.set(ex, y3 + 0.65, ez);
     fh.visible = false;
     addObj(fh);
-    l4MazeEggs.push({
+    const mazeEntry = {
       x: ex, z: ez, group: eg, baseMat: base.material, coreMat, petals, fh, fhLegs,
-      state: 'dormant', isTrap: false, burned: false, openT: 0, burnHp: 1.0
+      state: 'dormant', isTrap: false, burned: false, openT: 0, burnHp: 1.0, glbEgg: null
+    };
+    l4MazeEggs.push(mazeEntry);
+    attachGlbEgg(eg, {
+      targetHeight: 0.90,
+      cloneMaterial: true,
+      clipName: 'eggOpenSlow',
+      yaw: ((ei * 1.9) % (Math.PI * 2)),
+      onReady: (ctrl) => { mazeEntry.glbEgg = ctrl; }
     });
   }
 
@@ -10325,6 +10603,7 @@ function pickTarget() {
     if (ud.kind === 'lvConsole') return { type: 'lvConsole' };
     if (ud.kind === 'lvOuterDoor') return { type: 'lvOuterDoor' };
     if (ud.kind === 'jonesyCarrier') return { type: 'jonesyCarrier' };
+    if (ud.kind === 'crewPortrait') return { type: 'crewPortrait', who: ud.who, label: ud.label };
     if (ud.kind === 'powerLoader') return { type: 'powerLoader' };
     if (ud.kind === 'bayBench') { if (!inBayCage) continue; return { type: 'bayBench' }; }
     if (ud.kind === 'bayGateKeypad') return { type: 'bayGateKeypad' };
@@ -10781,6 +11060,8 @@ function tryInteract() {
     }
   } else if (target.type === 'jonesyCarrier') {
     inspectJonesyCarrier();
+  } else if (target.type === 'crewPortrait') {
+    showCrewIdCard(target.who);
   } else if (target.type === 'powerLoader') {
     enterPowerLoader();
   } else if (target.type === 'bayBench') {
@@ -11544,6 +11825,8 @@ function updateHud() {
     prompt.textContent = lvState === 'return_walk' ? 'E  —  REQUEST QUARANTINE ENTRY' : '';
   } else if (target.type === 'jonesyCarrier') {
     prompt.textContent = 'E  —  INSPECT JONESY CARRIER';
+  } else if (target.type === 'crewPortrait') {
+    prompt.textContent = 'E  —  INSPECT ' + (target.label || 'CREW ID');
   } else if (target.type === 'powerLoader') {
     prompt.textContent = 'E  —  ENTER P-5000 POWER LOADER';
   } else if (target.type === 'bayGateKeypad') {
@@ -11918,13 +12201,17 @@ function restartLevel() {
     if (bridgeTrackerLight) { bridgeTrackerLight.intensity = 0.6; bridgeTrackerLight.color.setHex(0x39ff88); }
     if (bridgeVentDoor) bridgeVentDoor.rotation.y = 0;
     if (bridgeJonesyGroup) bridgeJonesyGroup.visible = false;
-    if (dallasGroup) { dallasGroup.visible = false; dallasGroup.position.set(12.75, -0.34, 2.5); dallasGroup.rotation.set(0, -Math.PI / 2, 0); }
-    if (bridgeDallasSitGroup) { bridgeDallasSitGroup.visible = true; bridgeDallasSitGroup.position.set(12.75, -0.34, 2.5); bridgeDallasSitGroup.rotation.set(0, -Math.PI / 2, 0); }
+    if (dallasGroup) { dallasGroup.visible = false; dallasGroup.position.set(10.95, -0.34, 5.85); dallasGroup.rotation.set(0, 0, 0); }
+    if (bridgeDallasSitGroup) { bridgeDallasSitGroup.visible = true; bridgeDallasSitGroup.position.set(10.95, -0.34, 5.85); bridgeDallasSitGroup.rotation.set(0, 0, 0); }
     if (bridgeDallasGun) { bridgeDallasGun.visible = false; bridgeDallasGun.rotation.set(0, 0, 0); }
     if (bridgeDallasMuzzleLight) bridgeDallasMuzzleLight.intensity = 0;
     if (bridgeDallasTracer) bridgeDallasTracer.visible = false;
-    if (bridgeDallasChair) bridgeDallasChair.rotation.y = -Math.PI / 2;
-    if (bridgeLambertChair) bridgeLambertChair.rotation.y = Math.PI / 2;
+    if (bridgeDallasChair) bridgeDallasChair.rotation.y = 0;
+    if (bridgeLambertChair) bridgeLambertChair.rotation.y = -0.26;
+    if (bdLegL) bdLegL.rotation.x = -Math.PI / 2;
+    if (bdLegR) bdLegR.rotation.x = -Math.PI / 2;
+    if (bdKneeL) bdKneeL.rotation.x = Math.PI / 2;
+    if (bdKneeR) bdKneeR.rotation.x = Math.PI / 2;
     if (bridgeParkerChair) bridgeParkerChair.rotation.y = 0;
     if (bridgeBrettChair) bridgeBrettChair.rotation.y = 0.22;
     const brResetCrew = [];
@@ -13306,6 +13593,14 @@ function resetLevel4EggMaze() {
     e.coreMat.emissive.setHex(0x224428);
     e.coreMat.emissiveIntensity = 0.45;
     for (const p of e.petals) p.rotation.z = 0;
+    if (e.glbEgg) {
+      e.glbEgg.setOpen(0);
+      for (const m of e.glbEgg.meshes) {
+        if (m.userData.origColor) m.material.color.copy(m.userData.origColor);
+        if (m.userData.origEmissive) m.material.emissive.copy(m.userData.origEmissive);
+        m.material.emissiveIntensity = m.userData.origEmissiveIntensity || 0;
+      }
+    }
     e.fh.visible = false;
     e.fh.scale.set(1, 1, 1);
     e.fh.rotation.set(0, 0, 0);
@@ -13442,17 +13737,21 @@ function buildSurvTrackerViewmodel() {
   const powerLed = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.008, 0.008), ledMat);
   powerLed.position.set(-0.048, -0.068, 0.024);
   const c = document.getElementById('motion-tracker');
+  let liveScrMat = null;
   if (c) {
     survTrackerTex = new THREE.CanvasTexture(c);
     survTrackerTex.minFilter = THREE.LinearFilter;
-    const scrMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: survTrackerTex, emissiveIntensity: 1.35, roughness: 0.25 });
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.114, 0.114), scrMat);
+    liveScrMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: survTrackerTex, emissiveIntensity: 1.35, roughness: 0.25 });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.114, 0.114), liveScrMat);
     screen.position.set(0, 0.012, 0.029);
+    screen.userData.isProcTracker = true;
     survTrackerGroup.add(screen);
   }
   survTrackerLight = new THREE.PointLight(0x39ff88, 0.45, 1.4, 2);
   survTrackerLight.position.set(0, 0.02, 0.08);
+  for (const part of [body, bezel, hood, ant, handle, powerLed]) part.userData.isProcTracker = true;
   survTrackerGroup.add(body, bezel, hood, ant, handle, powerLed, survTrackerLight);
+  attachGlbTracker(survTrackerGroup, { targetHeight: 0.30, screenMat: liveScrMat });
 }
 
 function useStunBaton() {
@@ -13804,6 +14103,12 @@ function updateFlamethrower(dt) {
             e.burnHp -= (e.state === 'dormant' ? 1.15 : 2.1) * dt;
             e.coreMat.emissive.setHex(0xff6622);
             e.coreMat.emissiveIntensity = 1.8;
+            if (e.glbEgg) {
+              for (const m of e.glbEgg.meshes) {
+                m.material.emissive.setHex(0xff6622);
+                m.material.emissiveIntensity = 0.85;
+              }
+            }
             if (e.burnHp <= 0) {
               e.burned = true;
               e.state = 'burned';
@@ -13811,6 +14116,13 @@ function updateFlamethrower(dt) {
               e.baseMat.color.setHex(0x161412);
               e.coreMat.emissive.setHex(0x110804);
               e.coreMat.emissiveIntensity = 0.2;
+              if (e.glbEgg) {
+                for (const m of e.glbEgg.meshes) {
+                  m.material.color.setHex(0x161412);
+                  m.material.emissive.setHex(0x110804);
+                  m.material.emissiveIntensity = 0.2;
+                }
+              }
               e.group.scale.set(0.85, 0.45, 0.85);
               screech();
               toast('FACEHUGGER & EGG INCINERATED!');
@@ -13944,14 +14256,48 @@ function interactL5AirlockLever() {
 function loadShuttleDoorAndHull(y3) {
   l5ExteriorShip = new THREE.Group();
   narcissusGroup.add(l5ExteriorShip);
+  // Bridge-style procedural bulkhead door sized to fully seal the 2.40m x 2.80m shuttle doorway (zero edge gaps)
   const doorRoot = new THREE.Group();
   l5MorrisDoorRoot = doorRoot;
-  // GLB bounds: X is the leaf travel (3.66), Y is height (3.51), Z is depth (1.98).
-  // rotation.y = +π/2 sends local +X to world -Z (across the doorway) and local +Z to world +X.
-  doorRoot.rotation.y = Math.PI / 2;
-  doorRoot.scale.setScalar(2.42 / 3.51);
-  doorRoot.position.set(-3.55, y3, -87.0);
+  doorRoot.position.set(-3.55, y3 + 1.44, -87.0);
+  doorRoot.userData.baseY = y3 + 1.44;
+  const shDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const shFrameMat = new THREE.MeshStandardMaterial({ color: 0x171c22, metalness: 0.72, roughness: 0.34 });
+  const shGlassMat = new THREE.MeshStandardMaterial({ color: 0x163442, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  function addShDoorPart(w, h, d, py, pz, mat) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(0, py, pz);
+    m.castShadow = false;
+    m.receiveShadow = true;
+    doorRoot.add(m);
+    return m;
+  }
+  // Total leaf span: 2.56m wide (z: -1.28..+1.28) x 2.88m tall (y: -1.44..+1.44), overlapping jambs & header
+  addShDoorPart(0.12, 2.88, 0.78, 0, -0.89, shDoorMat);
+  addShDoorPart(0.12, 2.88, 0.78, 0, 0.89, shDoorMat);
+  addShDoorPart(0.12, 1.06, 1.00, -0.91, 0, shDoorMat);
+  addShDoorPart(0.12, 1.04, 1.00, 0.92, 0, shDoorMat);
+  // Viewport window frame (z: -0.50..+0.50, y: -0.38..+0.40 => world eye-level ~1.06..1.84m)
+  addShDoorPart(0.14, 0.06, 1.04, -0.38, 0, shFrameMat);
+  addShDoorPart(0.14, 0.06, 1.04, 0.40, 0, shFrameMat);
+  addShDoorPart(0.14, 0.78, 0.06, 0.01, -0.50, shFrameMat);
+  addShDoorPart(0.14, 0.78, 0.06, 0.01, 0.50, shFrameMat);
+  for (const [cy, cz, rot] of [[-0.29, -0.41, Math.PI / 4], [-0.29, 0.41, -Math.PI / 4], [0.31, -0.41, -Math.PI / 4], [0.31, 0.41, Math.PI / 4]]) {
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.22), shFrameMat);
+    gusset.position.set(0, cy, cz);
+    gusset.rotation.x = rot;
+    doorRoot.add(gusset);
+  }
+  addShDoorPart(0.03, 0.76, 0.98, 0.01, 0, shGlassMat);
+  dressBridgeDoor(doorRoot, { icons: ['airlock', 'pressurized', 'bulkhead'] });
   narcissusGroup.add(doorRoot);
+  l5MorrisMixer = null;
+  l5MorrisAction = null;
+  // Hide the old l4BayDoorMesh visual so only the Bridge-style shuttle door renders (keep hitbox active)
+  if (l4BayDoorMesh) {
+    l4BayDoorMesh.material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    l4BayDoorMesh.traverse((ch) => { if (ch !== l4BayDoorMesh) ch.visible = false; });
+  }
 
   function mount(url, onLoad) {
     fetch(url)
@@ -13959,34 +14305,6 @@ function loadShuttleDoorAndHull(y3) {
       .then((buf) => onLoad(parseGLBToGroup(buf)))
       .catch((err) => console.warn('Could not load ' + url, err));
   }
-
-  mount('assets/models/morris_door_loops.glb', (model) => {
-    model.traverse((ch) => {
-      if (!ch.isMesh) return;
-      ch.castShadow = false;
-      ch.frustumCulled = false;
-      const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
-      for (const m of mats) if (m) m.side = THREE.DoubleSide;
-    });
-    doorRoot.add(model);
-    const clips = model.userData.animations || [];
-    const openClip = clips.find((c) => c.name === 'Default_Open') || clips[0];
-    if (openClip) {
-      l5MorrisMixer = new THREE.AnimationMixer(model);
-      l5MorrisAction = l5MorrisMixer.clipAction(openClip);
-      l5MorrisAction.setLoop(THREE.LoopOnce);
-      l5MorrisAction.clampWhenFinished = true;
-      l5MorrisAction.play();
-      l5MorrisAction.paused = true;
-      l5MorrisAction.time = 0;
-      l5MorrisMixer.update(0);
-    }
-    if (l4BayDoorMesh) {
-      l4BayDoorMesh.material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-      l4BayDoorMesh.traverse((ch) => { if (ch !== l4BayDoorMesh) ch.visible = false; });
-    }
-    syncShuttleShell();
-  });
 
   mount('assets/models/spaceship_colaid1_50k.glb', (model) => {
     model.traverse((ch) => {
@@ -14034,11 +14352,10 @@ function syncShuttleShell() {
   const showCabin = !exteriorCut && (inCab || atOpenDoor);
   if (l5CabinGroup) l5CabinGroup.visible = showCabin;
   if (l5ExteriorShip) l5ExteriorShip.visible = !showCabin;
-  if (l5MorrisDoorRoot) l5MorrisDoorRoot.visible = !exteriorCut;
-  if (l5MorrisAction && l5MorrisMixer) {
-    const dur = l5MorrisAction.getClip().duration || 5.333;
-    l5MorrisAction.time = clamp(doorAmt, 0, 1) * dur;
-    l5MorrisMixer.update(0);
+  if (l5MorrisDoorRoot) {
+    l5MorrisDoorRoot.visible = !exteriorCut;
+    const baseY = l5MorrisDoorRoot.userData.baseY !== undefined ? l5MorrisDoorRoot.userData.baseY : (LEVEL3_Y + 1.18);
+    l5MorrisDoorRoot.position.y = baseY + clamp(doorAmt, 0, 1) * 2.95;
   }
 }
 
@@ -14928,6 +15245,7 @@ function updateLevel3(dt) {
               e.coreMat.emissive.setHex(0x66ff66);
               e.coreMat.emissiveIntensity = 0.8 + u * 1.4;
               for (const p of e.petals) p.rotation.z = -u * 0.95;
+              if (e.glbEgg) e.glbEgg.setOpen(u);
               if (e.openT >= 1.05) {
                 e.state = 'lunging';
                 e.fh.visible = true;
@@ -15135,6 +15453,7 @@ function resetLv426() {
     lvAsh.armR.rotation.set(0, 0, 0);
   }
   for (const p of lvEggPetals) p.rotation.z = 0;
+  if (lvHeroEggGlb) lvHeroEggGlb.setOpen(0);
   if (lvEggGlow) lvEggGlow.intensity = 0.4;
   if (lvFacehugger) {
     if (lvFacehugger.parent !== scene) scene.add(lvFacehugger);
@@ -15161,6 +15480,18 @@ function updateLv426(dt) {
   for (const d of lvDust) {
     d.mesh.position.z = d.z0 + Math.sin(now * d.speed + d.phase) * 0.85;
     d.mesh.position.x = d.x0 + Math.cos(now * 0.6 * d.speed + d.phase) * 0.45;
+  }
+  // Pulsing distress beacon signal near the eggs
+  if (lvBeaconOrbMat && lvBeaconLight) {
+    const bp = (now * 0.48) % 1.0;
+    const flash = bp < 0.22 ? Math.sin((bp / 0.22) * Math.PI) : 0.12;
+    lvBeaconOrbMat.emissiveIntensity = 0.4 + flash * 2.4;
+    lvBeaconLight.intensity = 0.45 + flash * 3.2;
+    if (lvBeaconRing) {
+      const rs = 1.0 + bp * 8.5;
+      lvBeaconRing.scale.set(rs, rs, 1);
+      lvBeaconRing.material.opacity = Math.max(0, (1 - bp) * 0.65);
+    }
   }
 
   // Amber strobe during cycling & quarantine
@@ -15274,6 +15605,7 @@ function updateLv426(dt) {
     } else if (t < 3.3) {
       const openU = smooth(t, 2.0, 3.2);
       for (const p of lvEggPetals) p.rotation.z = -1.18 * openU;
+      if (lvHeroEggGlb) lvHeroEggGlb.setOpen(openU);
       if (lvEggGlow) lvEggGlow.intensity = 0.4 + openU * 2.6;
       if (prevT < 2.0 && t >= 2.0) toast('THE EGG IS OPENING!');
     } else if (t < 4.4) {
@@ -16019,32 +16351,41 @@ function updateBridge(dt) {
     const y0 = 0;
     // Dallas watches the tracker, stands up and draws his sidearm at 6.2s when it closes in on the vent
     if (t < 12.0) {
-      const trackerX = 10.95, trackerZ = 2.5;
+      const trackerX = 10.95, trackerZ = 6.72;
       const ventX = 8.4, ventZ = -2.5;
       const lookVent = t < 9.5 ? smooth(t, 5.2, 9.5) * 0.72 : (t < 10.6 ? 1.0 : 1.0 - smooth(t, 10.6, 11.8));
       const swivelIn = smooth(t, 0.0, 0.85);
       const standU = smooth(t, 6.2, 6.75);
+      const exitU = smooth(t, 6.2, 7.25);
+      const dX = 10.95;
+      const dZ = lerp(5.85, 4.25, exitU);
       if (bridgeDallasSitGroup) {
         bridgeDallasSitGroup.visible = true;
-        bridgeDallasSitGroup.position.set(12.75, lerp(y0 - 0.34, y0, standU), 2.5);
-        const ryTracker = Math.atan2(trackerX - 12.75, trackerZ - 2.5);
-        const ryVent = Math.atan2(ventX - 12.75, ventZ - 2.5);
+        bridgeDallasSitGroup.position.set(dX, lerp(y0 - 0.34, y0, standU), dZ);
+        const legAng = lerp(-Math.PI / 2, 0, standU);
+        const kneeAng = lerp(Math.PI / 2, 0, standU);
+        if (bdLegL) bdLegL.rotation.x = legAng;
+        if (bdLegR) bdLegR.rotation.x = legAng;
+        if (bdKneeL) bdKneeL.rotation.x = kneeAng;
+        if (bdKneeR) bdKneeR.rotation.x = kneeAng;
+        const ryTracker = Math.atan2(trackerX - dX, trackerZ - dZ);
+        const ryVent = Math.atan2(ventX - dX, ventZ - dZ);
         let diff = ryVent - ryTracker;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         const sway = Math.sin(t * 2.0) * 0.08 * (1 - standU * 0.5);
         const aimRy = ryTracker + diff * lookVent + sway;
-        let initDiff = aimRy - (-Math.PI / 2);
+        let initDiff = aimRy;
         while (initDiff > Math.PI) initDiff -= Math.PI * 2;
         while (initDiff < -Math.PI) initDiff += Math.PI * 2;
-        const finalRy = -Math.PI / 2 + initDiff * swivelIn;
+        const finalRy = initDiff * swivelIn;
         bridgeDallasSitGroup.rotation.set(0, finalRy, 0);
         if (bridgeDallasChair && t < 6.4) bridgeDallasChair.rotation.y = finalRy;
         if (bridgeDallasGun) {
           bridgeDallasGun.visible = t >= 6.3;
           const lower = t >= 10.3 ? smooth(t, 10.3, 11.2) : 0;
           const gy = lerp(y0 + 0.85, y0 + 1.24, standU) - lower * 0.16;
-          bridgeDallasGun.position.set(12.75 + Math.sin(finalRy) * 0.42, gy, 2.5 + Math.cos(finalRy) * 0.42);
+          bridgeDallasGun.position.set(dX + Math.sin(finalRy) * 0.42, gy, dZ + Math.cos(finalRy) * 0.42);
           bridgeDallasGun.rotation.set(lower * 0.42, finalRy, 0);
         }
       }
@@ -16103,22 +16444,22 @@ function updateBridge(dt) {
           let jx, jy, jz, dx, dz;
           if (t < 10.25) {
             const u1 = smooth(t, 9.55, 10.25);
-            jx = lerp(8.4, 9.65, u1); jz = lerp(-2.35, 1.35, u1);
+            jx = lerp(8.4, 10.15, u1); jz = lerp(-2.35, 5.15, u1);
             jy = y0 + Math.abs(Math.sin(t * 20)) * 0.04;
-            dx = 9.65 - 8.4; dz = 1.35 - (-2.35);
+            dx = 10.15 - 8.4; dz = 5.15 - (-2.35);
           } else if (t < 10.75) {
             const u2 = smooth(t, 10.25, 10.75);
-            jx = lerp(9.65, 10.95, u2); jz = lerp(1.35, 2.5, u2);
-            jy = lerp(y0, y0 + 1.455, u2) + Math.sin(u2 * Math.PI) * 0.55;
-            dx = 10.95 - 9.65; dz = 2.5 - 1.35;
+            jx = lerp(10.15, 10.95, u2); jz = lerp(5.15, 6.72, u2);
+            jy = lerp(y0, y0 + 1.24, u2) + Math.sin(u2 * Math.PI) * 0.45;
+            dx = 10.95 - 10.15; dz = 6.72 - 5.15;
           } else if (t < 11.45) {
-            jx = 10.95; jz = 2.5; jy = y0 + 1.455;
-            dx = 6.1 - 10.95; dz = -1.5 - 2.5;
+            jx = 10.95; jz = 6.72; jy = y0 + 1.24;
+            dx = 10.95 - 10.95; dz = 4.25 - 6.72;
           } else {
             const u3 = smooth(t, 11.45, 11.98);
-            jx = lerp(10.95, 11.8, u3); jz = lerp(2.5, 4.4, u3);
-            jy = lerp(y0 + 1.455, y0, u3) + Math.sin(u3 * Math.PI) * 0.40;
-            dx = 11.8 - 10.95; dz = 4.4 - 2.5;
+            jx = lerp(10.95, 12.25, u3); jz = lerp(6.72, 4.65, u3);
+            jy = lerp(y0 + 1.24, y0, u3) + Math.sin(u3 * Math.PI) * 0.35;
+            dx = 12.25 - 10.95; dz = 4.65 - 6.72;
           }
           bridgeJonesyGroup.position.set(jx, jy, jz);
           bridgeJonesyGroup.rotation.y = yawForForward(new THREE.Vector3(dx, 0, dz));
@@ -16140,15 +16481,15 @@ function updateBridge(dt) {
       if (t >= 12.25 && t - dt < 12.25) playMotionBlip(true, 1.0);
       for (const bl of bridgeLights) bl.light.intensity = bl.base * 0.35;
       const su = smooth(t, 12.0, 12.45);
-      const aimVentYaw = Math.atan2(14.85 - 12.75, -1.85 - 2.5);
-      const ryTracker = Math.atan2(10.95 - 12.75, 2.5 - 2.5);
+      const aimVentYaw = Math.atan2(14.85 - 10.95, -1.85 - 4.25);
+      const ryTracker = Math.atan2(10.95 - 10.95, 6.72 - 4.25);
       if (bridgeDallasSitGroup) {
-        bridgeDallasSitGroup.position.set(12.75, y0, 2.5);
+        bridgeDallasSitGroup.position.set(10.95, y0, 4.25);
         bridgeDallasSitGroup.rotation.set(0, lerpAngle(ryTracker, aimVentYaw, su), 0);
       }
       if (bridgeDallasGun) {
         bridgeDallasGun.visible = true;
-        bridgeDallasGun.position.set(12.75 + Math.sin(aimVentYaw) * 0.42, y0 + 1.24, 2.5 + Math.cos(aimVentYaw) * 0.42);
+        bridgeDallasGun.position.set(10.95 + Math.sin(aimVentYaw) * 0.42, y0 + 1.24, 4.25 + Math.cos(aimVentYaw) * 0.42);
         bridgeDallasGun.rotation.set(0, aimVentYaw, 0);
       }
     } else {
@@ -16158,8 +16499,8 @@ function updateBridge(dt) {
       } else if (t - dt < 17.55) {
         document.getElementById('redflash').style.opacity = '0';
       }
-      const ventYaw = yawForForward(new THREE.Vector3(12.35 - 14.85, 0, 2.25 - (-1.85)));
-      const retYaw = yawForForward(new THREE.Vector3(14.85 - 12.6, 0, (-1.85) - 2.42));
+      const ventYaw = yawForForward(new THREE.Vector3(11.85 - 14.85, 0, 3.65 - (-1.85)));
+      const retYaw = yawForForward(new THREE.Vector3(14.85 - 11.65, 0, (-1.85) - 3.85));
 
       let ax = 14.85, ay = y0, az = -1.85, ary = ventYaw, arx = 0, aAnim = 'attack3';
       if (t < 13.2) {
@@ -16180,7 +16521,7 @@ function updateBridge(dt) {
         const rx = smooth(t, 13.35, 14.35);
         ax = lerp(14.85, 15.1, Math.sin(rx * Math.PI));
         az = lerp(-1.85, -1.45, rx);
-        ary = yawForForward(new THREE.Vector3(12.75 - ax, 0, 2.5 - az));
+        ary = yawForForward(new THREE.Vector3(10.95 - ax, 0, 4.25 - az));
         aAnim = t >= 13.35 ? 'fear1' : 'idle';
       } else if (t < 16.15) {
         if (t >= 14.35 && t - dt < 14.35) {
@@ -16188,14 +16529,14 @@ function updateBridge(dt) {
           playAlienHiss();
         }
         const cu = smooth(t, 14.35, 16.15);
-        const bx = 14.3, bz = 0.85;
+        const bx = 14.0, bz = 1.45;
         const m = 1 - cu;
-        ax = m * m * 14.85 + 2 * m * cu * bx + cu * cu * 12.35;
-        az = m * m * (-1.45) + 2 * m * cu * bz + cu * cu * 2.25;
-        const dx = 2 * m * (bx - 14.85) + 2 * cu * (12.35 - bx);
-        const dz = 2 * m * (bz - (-1.45)) + 2 * cu * (2.25 - bz);
+        ax = m * m * 14.85 + 2 * m * cu * bx + cu * cu * 11.85;
+        az = m * m * (-1.45) + 2 * m * cu * bz + cu * cu * 3.65;
+        const dx = 2 * m * (bx - 14.85) + 2 * cu * (11.85 - bx);
+        const dz = 2 * m * (bz - (-1.45)) + 2 * cu * (3.65 - bz);
         ary = yawForForward(new THREE.Vector3(dx, 0, dz));
-        aAnim = 'crawling';
+        aAnim = 'run';
       } else if (t < 17.65) {
         if (t >= 16.15 && t - dt < 16.15) {
           if (bridgeXenoRig) bridgeXenoRig._animCooldown = 0;
@@ -16205,9 +16546,9 @@ function updateBridge(dt) {
           toast('XENOMORPH AMBUSHED DALLAS!');
         }
         const au = smooth(t, 16.15, 17.65);
-        ax = lerp(12.35, 12.6, au);
-        az = lerp(2.25, 2.42, au);
-        ary = lerpAngle(ventYaw, Math.PI / 2, au);
+        ax = lerp(11.85, 11.65, au);
+        az = lerp(3.65, 3.85, au);
+        ary = lerpAngle(ventYaw, yawForForward(new THREE.Vector3(10.95 - ax, 0, 4.25 - az)), au);
         aAnim = 'attack1';
       } else if (t < 18.75) {
         if (t >= 17.65 && t - dt < 17.65) {
@@ -16215,10 +16556,10 @@ function updateBridge(dt) {
           playAlienHiss();
         }
         const wu = smooth(t, 17.65, 18.75);
-        ax = lerp(12.6, 14.85, wu);
-        az = lerp(2.42, -1.85, wu);
+        ax = lerp(11.65, 14.85, wu);
+        az = lerp(3.85, -1.85, wu);
         ary = lerpAngle(Math.PI / 2, retYaw, Math.min(1, wu * 4));
-        aAnim = 'walk';
+        aAnim = 'run';
       } else if (t < 19.45) {
         if (t >= 18.75 && t - dt < 18.75) {
           if (bridgeXenoRig) bridgeXenoRig._animCooldown = 0;
@@ -16234,7 +16575,27 @@ function updateBridge(dt) {
 
       if (t < 19.45 && bridgeXenoRig && bridgeXenoRig.root) {
         bridgeXenoRig.root.visible = true;
-        bridgeXenoRig._customAnim = aAnim;
+        if (useGlbXenomorph && (!bridgeXenoRig.glbGroup || !bridgeXenoRig.glbGroup.visible)) {
+          syncRigGlbDemo(bridgeXenoRig);
+        }
+        if (bridgeXenoRig.glbActions && bridgeXenoRig.glbMixer) {
+          const nextAct = bridgeXenoRig.glbActions[aAnim] || bridgeXenoRig.glbActions.walk || bridgeXenoRig.glbActions.idle;
+          if (nextAct && bridgeXenoRig.glbCurAction !== nextAct) {
+            bridgeXenoRig.glbMixer.stopAllAction();
+            nextAct.reset();
+            nextAct.enabled = true;
+            nextAct.paused = false;
+            nextAct.setLoop(THREE.LoopRepeat, Infinity);
+            nextAct.setEffectiveWeight(1.0);
+            nextAct.setEffectiveTimeScale(aAnim === 'run' ? 1.45 : (aAnim === 'walk' ? 1.85 : 1.0));
+            nextAct.play();
+            bridgeXenoRig.glbCurAction = nextAct;
+            bridgeXenoRig._animName = aAnim;
+            bridgeXenoRig._customAnim = aAnim;
+            bridgeXenoRig._animCooldown = 0;
+            bridgeXenoRig._fearT = 0;
+          }
+        }
         bridgeXenoRig.root.position.set(ax, ay, az);
         bridgeXenoRig.root.rotation.set(arx, ary, 0);
         if (bridgeXenoRig.jaw) bridgeXenoRig.jaw.rotation.x = aAnim === 'attack1' ? 0.38 : 0;
@@ -16243,7 +16604,7 @@ function updateBridge(dt) {
       }
 
       // Dallas aiming + 3 sidearm shots + muzzle flash + tracer beam + gun drop
-      const aimYaw = Math.atan2(ax - 12.75, az - 2.5);
+      const aimYaw = Math.atan2(ax - 10.95, az - 4.25);
       const shotTimes = [13.35, 13.85, 15.05];
       let shotFlash = 0;
       for (const st of shotTimes) {
@@ -16258,11 +16619,11 @@ function updateBridge(dt) {
       if (t < 16.15) {
         const recoil = shotFlash * 0.14;
         if (bridgeDallasSitGroup) {
-          bridgeDallasSitGroup.position.set(12.75 - Math.sin(aimYaw) * recoil * 0.4, y0, 2.5 - Math.cos(aimYaw) * recoil * 0.4);
+          bridgeDallasSitGroup.position.set(10.95 - Math.sin(aimYaw) * recoil * 0.4, y0, 4.25 - Math.cos(aimYaw) * recoil * 0.4);
           bridgeDallasSitGroup.rotation.set(-recoil * 0.45, aimYaw, 0);
         }
-        const gx = 12.75 + Math.sin(aimYaw) * (0.42 - recoil * 0.5);
-        const gz = 2.5 + Math.cos(aimYaw) * (0.42 - recoil * 0.5);
+        const gx = 10.95 + Math.sin(aimYaw) * (0.42 - recoil * 0.5);
+        const gz = 4.25 + Math.cos(aimYaw) * (0.42 - recoil * 0.5);
         const gy = y0 + 1.24 + recoil * 0.15;
         if (bridgeDallasGun) {
           bridgeDallasGun.visible = true;
@@ -16292,40 +16653,40 @@ function updateBridge(dt) {
         if (t < 17.65) {
           const au = smooth(t, 16.15, 17.65);
           const thrash = Math.sin(t * 28) * 0.14 * (1 - au);
-          const fallYaw = Math.atan2(12.35 - 12.75, 2.25 - 2.5);
+          const fallYaw = Math.atan2(11.85 - 10.95, 3.65 - 4.25);
           if (bridgeDallasSitGroup) {
             bridgeDallasSitGroup.position.set(
-              lerp(12.75, 12.48, au) + Math.sin(t * 32) * 0.03 * (1 - au),
+              lerp(10.95, 11.35, au) + Math.sin(t * 32) * 0.03 * (1 - au),
               lerp(y0, y0 + 0.16, au * au),
-              lerp(2.5, 2.22, au) + Math.cos(t * 26) * 0.02 * (1 - au)
+              lerp(4.25, 3.95, au) + Math.cos(t * 26) * 0.02 * (1 - au)
             );
-            bridgeDallasSitGroup.rotation.set(lerp(0, Math.PI * 0.46, au), lerpAngle(aimYaw, fallYaw, au), thrash);
+            bridgeDallasSitGroup.rotation.set(lerp(0, -Math.PI * 0.44, au), lerpAngle(aimYaw, fallYaw, au), lerp(thrash, 0.25, au));
           }
           if (bridgeDallasGun) {
             const du = smooth(t, 16.15, 16.75);
             bridgeDallasGun.visible = true;
             bridgeDallasGun.position.set(
-              lerp(12.95, 12.35, du),
+              lerp(11.2, 10.45, du),
               lerp(y0 + 1.15, y0 + 0.04, du * du) + Math.sin(du * Math.PI) * 0.18,
-              lerp(2.3, 2.95, du)
+              lerp(4.05, 3.65, du)
             );
             bridgeDallasGun.rotation.set(lerp(0, Math.PI * 0.45, du), lerp(aimYaw, 0.7, du), lerp(0, 1.4, du));
           }
         }
       }
       if (t >= 19.45 && t - dt < 19.45) {
-        const fallYaw = Math.atan2(12.35 - 12.75, 2.25 - 2.5);
+        const fallYaw = Math.atan2(11.85 - 10.95, 3.65 - 4.25);
         if (bridgeDallasSitGroup) bridgeDallasSitGroup.visible = false;
         if (bridgeXenoRig && bridgeXenoRig.root) { bridgeXenoRig._customAnim = null; bridgeXenoRig.root.visible = false; }
         if (dallasGroup) {
           dallasGroup.visible = true;
-          dallasGroup.position.set(12.48, y0 + 0.16, 2.22);
+          dallasGroup.position.set(11.35, y0 + 0.16, 3.95);
           dallasGroup.rotation.set(-Math.PI * 0.44, fallYaw, 0.25);
         }
         playAlienHiss();
       }
       if (t >= 19.6) {
-        for (const g of [bridgeLambertGroup, bridgeParkerGroup, bridgeBrettGroup]) {
+        for (const g of [bridgeParkerGroup, bridgeBrettGroup]) {
           if (g) g.visible = false;
         }
         for (const bl of bridgeLights) bl.light.intensity = bl.base;
@@ -17942,6 +18303,7 @@ function update(dt) {
     const rock = Math.sin(birdT * 1.4 + b.phase) * 0.14;
     const dip = Math.pow(Math.max(0, Math.sin(birdT * 0.7 + b.phase)), 6) * 0.92;
     b.pivot.rotation.x = rock + dip;
+    if (b.glbPivot) b.glbPivot.rotation.z = rock + dip;
   }
   if (!upperActive && !level3Active && !survivorActive && !bayActive) {
     for (const r of tapeReels) r.rotation.y += 1.6 * dt;
@@ -20482,6 +20844,8 @@ const playL3Btn = document.getElementById('play-l3');
 if (playL3Btn) playL3Btn.addEventListener('click', startLevel3);
 const playL4Btn = document.getElementById('play-l4');
 if (playL4Btn) playL4Btn.addEventListener('click', startLevel4);
+const playL5Btn = document.getElementById('play-l5');
+if (playL5Btn) playL5Btn.addEventListener('click', startLevel5);
 document.getElementById('end-btn').addEventListener('click', () => location.reload());
 const reportAgainBtn = document.getElementById('report-again');
 if (reportAgainBtn) reportAgainBtn.addEventListener('click', () => location.reload());
@@ -20724,8 +21088,14 @@ function buildSurvivorBasement() {
   smtRing.position.set(0, -0.06, 0);
   const smtLight = new THREE.PointLight(0x39ff88, 1.5, 4.5, 1.8);
   smtLight.position.set(0, 0.28, 0);
+  for (const part of [mtBody, mtBezel, mtScr, mtGrip, mtAnt]) part.userData.isProcTracker = true;
   survTrackerPickup.userData.halo = { ring: smtRing, beacon: smtBeacon, light: smtLight, baseY: y1 + 0.85, phase: 2.1 };
   survTrackerPickup.add(mtBody, mtBezel, mtScr, mtGrip, mtAnt, smtBeacon, smtRing, smtLight);
+  attachGlbTracker(survTrackerPickup, {
+    targetHeight: 0.44,
+    yaw: Math.PI,
+    screenMat: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveIntensity: 1.35, roughness: 0.25, side: THREE.DoubleSide })
+  });
   const smtHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   smtHit.layers.set(1);
   smtHit.userData.kind = 'survTracker';
@@ -23637,6 +24007,7 @@ function updateWorkingJoe(dt) {
       if (isPlayerHiddenInSurvLocker() && survTrackerOut) {
         ripOpenPlayerSurvLocker();
         state = 'joeDying';
+        survJoeKiller = 1; survJoeDeathLinePlayed = false; survJoeDeathBaseY = player.pos.y;
         survJoeDeathT = 0;
         survJoeScreamPlayed = false;
         closeSecurityTuner();
@@ -23685,6 +24056,7 @@ function updateWorkingJoe(dt) {
   }
   if (!hidden && sameFloor && distP < 0.95) {
     state = 'joeDying';
+    survJoeKiller = 1; survJoeDeathLinePlayed = false; survJoeDeathBaseY = player.pos.y;
     survJoeDeathT = 0;
     survJoeScreamPlayed = false;
     closeSecurityTuner();
@@ -23821,6 +24193,7 @@ function updateWorkingJoe2(dt) {
       if (isPlayerHiddenInSurvLocker() && survTrackerOut) {
         ripOpenPlayerSurvLocker();
         state = 'joeDying';
+        survJoeKiller = 2; survJoeDeathLinePlayed = false; survJoeDeathBaseY = player.pos.y;
         survJoeDeathT = 0;
         survJoeScreamPlayed = false;
         closeSecurityTuner();
@@ -23869,6 +24242,7 @@ function updateWorkingJoe2(dt) {
   }
   if (!hidden && sameFloor && distP < 0.95) {
     state = 'joeDying';
+    survJoeKiller = 2; survJoeDeathLinePlayed = false; survJoeDeathBaseY = player.pos.y;
     survJoeDeathT = 0;
     survJoeScreamPlayed = false;
     closeSecurityTuner();
@@ -24104,31 +24478,80 @@ function updateJoeDeath(dt) {
   for (const e of survGlbLockers) {
     if (e.ripped && e.xenoAction && e.mixer) { e.ripT += dt; e.mixer.update(dt); }
   }
-  if (survJoeGroup) {
-    const dx = survJoeGroup.position.x - player.pos.x;
-    const dz = survJoeGroup.position.z - player.pos.z;
+  const jGrp = survJoeKiller === 2 ? survJoe2Group : survJoeGroup;
+  const jLA = survJoeKiller === 2 ? survJoe2LeftArm : survJoeLeftArm;
+  const jRA = survJoeKiller === 2 ? survJoe2RightArm : survJoeRightArm;
+  const jLL = survJoeKiller === 2 ? survJoe2LeftLeg : survJoeLeftLeg;
+  const jRL = survJoeKiller === 2 ? survJoe2RightLeg : survJoeRightLeg;
+  const floorY = survJoeDeathBaseY - EYE;
+  if (jGrp) {
+    const dx = jGrp.position.x - player.pos.x;
+    const dz = jGrp.position.z - player.pos.z;
     const len = Math.max(0.01, Math.hypot(dx, dz));
-    const tx = player.pos.x + (dx / len) * 0.56 + Math.sin(t * 24) * 0.025;
-    const tz = player.pos.z + (dz / len) * 0.56;
-    survJoeGroup.position.x = lerp(survJoeGroup.position.x, tx, 1 - Math.exp(-dt * 12));
-    survJoeGroup.position.z = lerp(survJoeGroup.position.z, tz, 1 - Math.exp(-dt * 12));
-    survJoeGroup.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - survJoeGroup.position.x, 0, player.pos.z - survJoeGroup.position.z));
-    if (survJoeLeftArm) survJoeLeftArm.rotation.set(1.62 + Math.sin(t * 22) * 0.14, 0, 0.26);
-    if (survJoeRightArm) survJoeRightArm.rotation.set(1.62 - Math.sin(t * 22) * 0.14, 0, -0.26);
-    if (survJoeLeftLeg) survJoeLeftLeg.rotation.x = 0;
-    if (survJoeRightLeg) survJoeRightLeg.rotation.x = 0;
-    yaw = yawForForward(new THREE.Vector3(survJoeGroup.position.x - player.pos.x, 0, survJoeGroup.position.z - player.pos.z));
+    if (t < 2.0) {
+      // Phase 1: Choking hold at eye level
+      survJoeDeathAwayX = dx / len;
+      survJoeDeathAwayZ = dz / len;
+      const tx = player.pos.x + survJoeDeathAwayX * 0.56 + Math.sin(t * 24) * 0.025;
+      const tz = player.pos.z + survJoeDeathAwayZ * 0.56;
+      jGrp.position.x = lerp(jGrp.position.x, tx, 1 - Math.exp(-dt * 12));
+      jGrp.position.z = lerp(jGrp.position.z, tz, 1 - Math.exp(-dt * 12));
+      jGrp.rotation.y = yawForForward(new THREE.Vector3(-survJoeDeathAwayX, 0, -survJoeDeathAwayZ));
+      if (jLA) jLA.rotation.set(1.62 + Math.sin(t * 22) * 0.14, 0, 0.26);
+      if (jRA) jRA.rotation.set(1.62 - Math.sin(t * 22) * 0.14, 0, -0.26);
+      if (jLL) jLL.rotation.x = 0;
+      if (jRL) jRL.rotation.x = 0;
+      yaw = yawForForward(new THREE.Vector3(survJoeDeathAwayX, 0, survJoeDeathAwayZ));
+      pitch = 0.02 + Math.sin(t * 16) * 0.03;
+      roll = Math.sin(t * 28) * 0.065;
+      document.getElementById('redflash').style.opacity = String(0.24 + 0.22 * Math.sin(t * 18));
+    } else {
+      // Phase 2: Dropped onto the floor sideways; Joe calmly speaks, turns, and walks away
+      if (t - dt < 2.0) {
+        noiseBurst(0.28, 0.42, 85);
+        survJoeStepT = 0.35;
+      }
+      const dropU = smooth(t, 2.0, 2.85);
+      player.pos.y = lerp(survJoeDeathBaseY, floorY + 0.24, dropU * dropU);
+      const lookYaw = yawForForward(new THREE.Vector3(jGrp.position.x - player.pos.x, 0, jGrp.position.z - player.pos.z));
+      yaw = lerpAngle(yaw, lookYaw, 1 - Math.exp(-dt * 6));
+      pitch = lerp(0.02, 0.22, dropU);
+      roll = lerp(0, 0.56, dropU);
+      document.getElementById('redflash').style.opacity = String(Math.max(0, 0.32 * (1 - dropU)));
+
+      const armRelax = smooth(t, 2.0, 2.65);
+      if (t >= 2.65 && !survJoeDeathLinePlayed) {
+        survJoeDeathLinePlayed = true;
+        playWorkingJoeLine();
+      }
+      if (t < 3.1) {
+        if (jLA) jLA.rotation.set(lerp(1.62, 0.06, armRelax), 0, lerp(0.26, 0, armRelax));
+        if (jRA) jRA.rotation.set(lerp(1.62, 0.06, armRelax), 0, lerp(-0.26, 0, armRelax));
+        if (jLL) jLL.rotation.x = 0;
+        if (jRL) jRL.rotation.x = 0;
+      } else {
+        const turnYaw = yawForForward(new THREE.Vector3(survJoeDeathAwayX, 0, survJoeDeathAwayZ));
+        jGrp.rotation.y = lerpAngle(jGrp.rotation.y, turnYaw, 1 - Math.exp(-dt * 5.0));
+        const walkSpeed = 1.05;
+        jGrp.position.x += survJoeDeathAwayX * walkSpeed * dt;
+        jGrp.position.z += survJoeDeathAwayZ * walkSpeed * dt;
+        const sw = Math.sin((t - 3.1) * 5.4) * 0.42;
+        if (jLL) jLL.rotation.x = sw;
+        if (jRL) jRL.rotation.x = -sw;
+        if (jLA) jLA.rotation.set(-sw * 0.45, 0, 0);
+        if (jRA) jRA.rotation.set(sw * 0.45, 0, 0);
+        survJoeStepT -= dt;
+        if (survJoeStepT <= 0) {
+          survJoeStepT = 0.58;
+          noiseBurst(0.08, Math.max(0.03, 0.16 * (1 - (t - 3.1) / 4.2)), 115);
+        }
+      }
+    }
   }
-  pitch = 0.02 + Math.sin(t * 16) * 0.03;
-  roll = Math.sin(t * 28) * 0.065;
-  if (t >= 0.45 && !survJoeScreamPlayed) {
-    survJoeScreamPlayed = true;
-    // Player scream removed
-  }
-  document.getElementById('redflash').style.opacity = String(0.24 + 0.22 * Math.sin(t * 18));
-  if (t > 2.2) document.getElementById('blackout').style.opacity = String(clamp((t - 2.2) / 1.3, 0, 1));
-  if (t >= 3.6) {
+  if (t > 4.6) document.getElementById('blackout').style.opacity = String(clamp((t - 4.6) / 2.2, 0, 1));
+  if (t >= 6.9) {
     roll = 0;
+    pitch = 0;
     document.getElementById('redflash').style.opacity = '0';
     document.getElementById('blackout').style.opacity = '0';
     finishSurvivorDeath('joe');
@@ -24365,6 +24788,43 @@ function drawCrewPortrait(who) {
     return;
   }
   const w = c.width, h = c.height;
+  if (who === 'ripley') {
+    g.fillStyle = '#182026'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8a8f86'; g.fillRect(0, h - 46, w, 46);
+    g.fillStyle = '#9aa396';
+    g.beginPath(); g.moveTo(w / 2 - 42, h); g.lineTo(w / 2 - 22, h - 48); g.lineTo(w / 2 + 22, h - 48); g.lineTo(w / 2 + 42, h); g.fill();
+    g.fillStyle = '#2a211c';
+    g.beginPath(); g.roundRect(w / 2 - 33, 32, 66, 78, 22); g.fill();
+    g.fillStyle = '#d2b29b'; g.fillRect(w / 2 - 11, h - 62, 22, 22);
+    g.beginPath(); g.ellipse(w / 2, 74, 26, 33, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2a211c';
+    g.beginPath(); g.ellipse(w / 2, 48, 28, 17, 0, Math.PI, Math.PI * 2); g.fill();
+    g.fillStyle = '#1c1816';
+    g.fillRect(w / 2 - 12, 68, 6, 4); g.fillRect(w / 2 + 6, 68, 6, 4);
+    g.fillStyle = '#9a5a54'; g.fillRect(w / 2 - 7, 92, 14, 3);
+    g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1;
+    for (let y = 0; y < h; y += 3) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    return;
+  }
+  if (who === 'brett') {
+    g.fillStyle = '#141e28'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#4d6072'; g.fillRect(0, h - 46, w, 46);
+    g.fillStyle = '#265c8a';
+    g.beginPath(); g.moveTo(w / 2 - 42, h); g.lineTo(w / 2 - 22, h - 48); g.lineTo(w / 2 + 22, h - 48); g.lineTo(w / 2 + 42, h); g.fill();
+    g.fillStyle = '#c9a88e'; g.fillRect(w / 2 - 12, h - 62, 24, 22);
+    g.beginPath(); g.ellipse(w / 2, 74, 27, 34, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2b221c';
+    g.beginPath(); g.ellipse(w / 2, 86, 23, 18, 0, 0, Math.PI); g.fill();
+    g.fillStyle = '#2c3d4f';
+    g.beginPath(); g.ellipse(w / 2, 48, 30, 18, 0, Math.PI, Math.PI * 2); g.fill();
+    g.fillRect(w / 2 - 30, 46, 60, 7);
+    g.fillStyle = '#181412';
+    g.fillRect(w / 2 - 12, 68, 6, 4); g.fillRect(w / 2 + 6, 68, 6, 4);
+    g.fillStyle = '#6e4e42'; g.fillRect(w / 2 - 8, 92, 16, 3);
+    g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1;
+    for (let y = 0; y < h; y += 3) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    return;
+  }
   if (who === 'kane') {
     g.fillStyle = '#18222a'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#2e4454'; g.fillRect(0, h - 46, w, 46);
@@ -24498,6 +24958,18 @@ function showCrewIdCard(who) {
     if (rEl) rEl.innerHTML = '<b>RANK:</b> NAVIGATOR';
     if (iEl) iEl.innerHTML = '<b>ID NO:</b> WY-180924611';
     if (dEl) dEl.innerHTML = '<b>DECK:</b> NARCISSUS // ESCAPE POD';
+    if (sEl) sEl.textContent = 'STATUS: DECEASED (XENOMORPH ATTACK)';
+  } else if (who === 'ripley') {
+    if (nEl) nEl.innerHTML = '<b>NAME:</b> RIPLEY, ELLEN L.';
+    if (rEl) rEl.innerHTML = '<b>RANK:</b> WARRANT OFFICER';
+    if (iEl) iEl.innerHTML = '<b>ID NO:</b> WY-180924609-R';
+    if (dEl) dEl.innerHTML = '<b>DECK:</b> DECK C // FLIGHT OPS';
+    if (sEl) { sEl.style.color = '#7dffa8'; sEl.textContent = 'STATUS: ACTIVE // ONBOARD'; }
+  } else if (who === 'brett') {
+    if (nEl) nEl.innerHTML = '<b>NAME:</b> BRETT, SAMUEL E.';
+    if (rEl) rEl.innerHTML = '<b>RANK:</b> ENGINEERING TECHNICIAN';
+    if (iEl) iEl.innerHTML = '<b>ID NO:</b> WY-180924613';
+    if (dEl) dEl.innerHTML = '<b>DECK:</b> ENGINEERING // C-DECK';
     if (sEl) sEl.textContent = 'STATUS: DECEASED (XENOMORPH ATTACK)';
   } else {
     if (nEl) nEl.innerHTML = '<b>NAME:</b> DALLAS, ARTHUR';
