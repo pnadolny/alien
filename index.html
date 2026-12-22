@@ -567,8 +567,6 @@
       <p class="jump-label">BONUS // SURVIVOR MODE</p>
       <div class="jump-grid">
         <button id="play-basement" class="jump-btn accent-red" type="button"><b>THE BASEMENT</b> EVADE ALIEN VS CLOCK</button>
-        <button id="play-l4" class="jump-btn accent-cyan" type="button"><b>EGG MAZE</b> MU-TH-UR &amp; SHUTTLE</button>
-        <button id="play-l5" class="jump-btn accent-ok" type="button"><b>SHUTTLE BAY</b> NARCISSUS DOOR</button>
       </div>
     </div>
     <div class="menu-meta">
@@ -682,7 +680,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_183"></script>
+<script src="game.js?v=alien_glb_184"></script>
 <script src="mp.js?v=1"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">
@@ -714,6 +712,25 @@
   closeBtn.addEventListener('click', close);
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
+<script data-goatcounter="https://pnadolny.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+<script>
+(() => {
+  function trackPlay(path, title) {
+    if (window.goatcounter && typeof window.goatcounter.count === 'function') {
+      window.goatcounter.count({ path, title, event: true });
+    }
+  }
+  const hooks = [
+    ['play', 'play/main', 'Play — Wake Up'],
+    ['play-basement', 'play/basement', 'Play — The Basement'],
+  ];
+  for (const [id, path, title] of hooks) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', () => trackPlay(path, title));
+  }
 })();
 </script>
 </body>

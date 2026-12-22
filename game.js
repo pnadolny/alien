@@ -20844,8 +20844,6 @@ const playL3Btn = document.getElementById('play-l3');
 if (playL3Btn) playL3Btn.addEventListener('click', startLevel3);
 const playL4Btn = document.getElementById('play-l4');
 if (playL4Btn) playL4Btn.addEventListener('click', startLevel4);
-const playL5Btn = document.getElementById('play-l5');
-if (playL5Btn) playL5Btn.addEventListener('click', startLevel5);
 document.getElementById('end-btn').addEventListener('click', () => location.reload());
 const reportAgainBtn = document.getElementById('report-again');
 if (reportAgainBtn) reportAgainBtn.addEventListener('click', () => location.reload());
