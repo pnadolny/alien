@@ -3395,12 +3395,22 @@ function buildCryoBay() {
       g.fillStyle = '#7dffa8'; g.font = '600 20px ui-monospace, monospace';
       g.fillText(name, w / 2, 74);
     });
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.54, 0.20),
-      new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: podLabelTex, emissiveIntensity: 1.05 })
-    );
-    plate.position.set(0, 0.26, 0.935);
-    pg.add(plate);
+    // Mount the pod nameplate on both the +Z (over the pod) and -Z (outer) faces of the metallic tower
+    const towerZ = -1.133;
+    const towerR = 0.362;
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: podLabelTex, emissiveIntensity: 1.05 });
+    const plateFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a2228, roughness: 0.45, metalness: 0.7 });
+    for (const dir of [1, -1]) {
+      const holder = new THREE.Group();
+      holder.position.set(0, 1.68, towerZ + dir * towerR);
+      if (dir < 0) holder.rotation.y = Math.PI;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.20, 0.03), plateFrameMat);
+      frame.position.z = -0.016;
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.17), plateMat);
+      plate.position.z = 0.002;
+      holder.add(frame, plate);
+      pg.add(holder);
+    }
 
     for (const part of [base, pad, pillow, glowStrip, lid]) part.userData.isProcPod = true;
     const sleeper = makeCryoSleeper(pg, name);
