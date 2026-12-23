@@ -527,6 +527,24 @@
     padding: 5px 10px; cursor: pointer;
   }
   #credits-close:hover { background: rgba(255, 255, 255, 0.14); }
+.mobile-notice {
+  display: none;
+  margin: 12px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 168, 42, 0.55);
+  background: rgba(42, 24, 4, 0.72);
+  color: #ffd27a;
+  font: 600 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+.mobile-notice b {
+  color: #ffe8b0;
+  letter-spacing: 0.08em;
+}
+@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+  .mobile-notice { display: block; }
+}
 </style>
 </head>
 <body>
@@ -562,6 +580,7 @@
     </div>
     <p class="rules">You wake early from hypersleep aboard the USCSS Nostromo, ten months out from Earth.</p>
     <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK INTERACTS · SHIFT RUNS</p>
+    <p class="mobile-notice"><b>DESKTOP REQUIRED</b><br>This game uses keyboard &amp; mouse controls (WASD + Mouse Look). Please open on a computer to play.</p>
     <button id="play" class="play-primary" type="button">WAKE UP</button>
     <div class="level-jump">
       <p class="jump-label">BONUS // SURVIVOR MODE</p>
