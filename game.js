@@ -130,6 +130,7 @@ let bayFlameBuilt = false;
 let bayCraftT = 0;
 let bayCraftSparkT = 0;
 let bayTorchGroup = null;
+let bayFlamePickup = null;
 let bayFuelGroup = null;
 let bayBenchLight = null;
 let bayBenchBeaconMat = null;
@@ -197,6 +198,10 @@ let trainHornPlayed = false;
 let l3Alien = null;
 let l3SmushSplat = null;
 let l3FrontCrackMesh = null;
+let l3FrontGlassMesh = null;
+let l3FrontBrokenEdgeGroup = null;
+let l3GlassShattered = false;
+const l3GlassShards = [];
 let l3TrainThreatTriggered = false;
 let l3AlienState = 'ledge';
 let l3AlienFallT = 0;
@@ -400,6 +405,15 @@ let survDataDeleted = false;
 let survDataScreen = null;
 let survDataReadyTex = null;
 let survDataDoneTex = null;
+let survRadioOn = false;
+let survRadioT = 0;
+let survRadioBeepT = 0;
+let survRadioLedMat = null;
+let survRadioLight = null;
+let survRadioSnd = null;
+let survAdSnd = null;
+let survAdCooldown = 22;
+let l3AdPlayed = false;
 let survStairLocked = false;
 let survStairCountdown = 0;
 let survStairDoorMesh = null;
@@ -645,9 +659,9 @@ function attachGlbPod(podGroup, rec) {
     const glb = parseGLBToGroup(buf, glbPodShared);
     glb.traverse((o) => {
       if (o.isMesh || o.isSkinnedMesh) {
-        o.castShadow = true;
+        o.castShadow = false;
         o.receiveShadow = true;
-        o.frustumCulled = false;
+        o.frustumCulled = true;
         if (o.isSkinnedMesh && o.skeleton) {
           o.bindMode = THREE.AttachedBindMode || 'attached';
           o.bind(o.skeleton, new THREE.Matrix4().identity());
@@ -801,7 +815,7 @@ let glbFlamethrowerPromise = null;
 function loadGlbFlamethrowerBuffer() {
   if (glbFlamethrowerBuffer) return Promise.resolve(glbFlamethrowerBuffer);
   if (!glbFlamethrowerPromise) {
-    glbFlamethrowerPromise = fetch('assets/models/flamethrower_final.glb')
+    glbFlamethrowerPromise = fetch('assets/models/flamethrower_final.glb?v=2')
       .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then((buf) => { glbFlamethrowerBuffer = buf; return buf; })
       .catch((err) => { glbFlamethrowerPromise = null; throw err; });
@@ -2570,10 +2584,10 @@ function buildCargoBay() {
     g.fillStyle = '#041218'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#4ef0ff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#4ef0ff'; g.font = '700 32px ui-monospace, monospace';
-    g.fillText('WORKBENCH // CRAFT', 22, 54);
+    g.fillText('WEAPON STORAGE', 22, 54);
     g.fillStyle = '#ffd27a'; g.font = '600 24px ui-monospace, monospace';
-    g.fillText('FLAMETHROWER: TORCH + FUEL', 22, 108);
-    g.fillStyle = '#7dffa8'; g.fillText('[E] ASSEMBLE', 22, 156);
+    g.fillText('INCINERATOR UNIT // M240', 22, 108);
+    g.fillStyle = '#7dffa8'; g.fillText('[E] TAKE FLAMETHROWER', 22, 156);
   });
   const craftBoard = new THREE.Mesh(
     new THREE.PlaneGeometry(1.36, 0.52),
@@ -2611,41 +2625,29 @@ function buildCargoBay() {
     bayBenchSparks.push({ mesh: sp, phase: i * 1.05 });
   }
 
+  // Flamethrower pickup behind the bars (matches Basement safe-room halo, no crafting)
   bayTorchGroup = new THREE.Group();
-  bayTorchGroup.position.set(-2.88, 0.90, -6.48);
-  bayTorchGroup.rotation.y = 0.35;
-  addObj(bayTorchGroup);
-  const torchHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.26, 8), maintSteelMat);
-  torchHandle.rotation.x = Math.PI / 2;
-  const torchNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.18, 8), maintYellowMat);
-  torchNozzle.rotation.x = Math.PI / 2;
-  torchNozzle.position.set(0, 0.01, -0.20);
-  const torchTip = new THREE.Mesh(
-    new THREE.SphereGeometry(0.018, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0x052028, emissive: 0x4ef0ff, emissiveIntensity: 1.5 })
-  );
-  torchTip.position.set(0, 0.01, -0.29);
-  bayTorchGroup.add(torchHandle, torchNozzle, torchTip);
-  const torchHit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.62), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
-  torchHit.position.set(0, 0.14, -0.06);
-  torchHit.layers.set(1);
-  torchHit.userData.kind = 'bayTorch';
-  bayTorchGroup.add(torchHit);
-  interactables.push(torchHit);
-
+  bayTorchGroup.visible = false;
   bayFuelGroup = new THREE.Group();
-  bayFuelGroup.position.set(-2.88, 0.98, -5.82);
-  addObj(bayFuelGroup);
-  const fuelCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.24, 12), maintYellowMat);
-  const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.05, 8), maintSteelMat);
-  fuelCap.position.set(0, 0.14, 0);
-  bayFuelGroup.add(fuelCyl, fuelCap);
-  const fuelHit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.62), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
-  fuelHit.position.set(0, 0.10, 0);
-  fuelHit.layers.set(1);
-  fuelHit.userData.kind = 'bayFuel';
-  bayFuelGroup.add(fuelHit);
-  interactables.push(fuelHit);
+  bayFuelGroup.visible = false;
+
+  bayFlamePickup = new THREE.Group();
+  bayFlamePickup.position.set(-2.88, 1.12, -6.15);
+  bayFlamePickup.rotation.y = 0;
+  addObj(bayFlamePickup);
+  const bftBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 }));
+  const bftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xd99220, emissive: 0xff9a20, emissiveIntensity: 0.45, metalness: 0.45, roughness: 0.35 }));
+  bftTank.rotation.x = Math.PI / 2;
+  bftTank.position.set(0, -0.1, -0.05);
+  const bftBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xffa020, emissiveIntensity: 1.5 }));
+  bftBeacon.position.set(0, 0.24, 0);
+  const bftRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ color: 0xffa82a, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  bftRing.rotation.x = -Math.PI / 2;
+  bftRing.position.set(0, -0.04, 0);
+  for (const part of [bftBody, bftTank]) part.userData.isProcFlame = true;
+  bayFlamePickup.userData.halo = { ring: bftRing, beacon: bftBeacon, light: null, baseY: 1.12, phase: 0 };
+  bayFlamePickup.add(bftBody, bftTank, bftBeacon, bftRing);
+  attachGlbFlamethrower(bayFlamePickup, { targetLength: 1.05 });
 
   const bayBenchHit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.35, 1.85), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   bayBenchHit.position.set(-2.95, 0.72, -6.15);
@@ -3950,7 +3952,7 @@ function createDrinkingBird(x, y, z, rotY) {
   attachGlbDrinkingBird(root, entry);
 }
 
-function createTapeDeck(x, y, z, rotY) {
+function createTapeDeck(x, y, z, rotY, useGlb = true) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rotY || 0;
@@ -3977,7 +3979,7 @@ function createTapeDeck(x, y, z, rotY) {
   g.add(led);
   recLeds.push(ledMat);
   for (const c of g.children) c.userData.isProcTape = true;
-  attachGlbBoombox(g, 0.48);
+  if (useGlb) attachGlbBoombox(g, 0.48);
 }
 
 function createNewtonsCradle(x, y, z, rotY) {
@@ -6954,7 +6956,7 @@ function buildMessHall(y0) {
     const bNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.024, 0.07, 10), bMat);
     bNeck.position.set(bx, y0 + 0.975, bz); addObj(bNeck);
   }
-  createTapeDeck(4.25, y0 + 1.00, 7.65, -Math.PI / 2);
+  createTapeDeck(4.25, y0 + 1.00, 7.65, -Math.PI / 2, false);
   createLavaLamp(4.25, y0 + 1.00, 9.75);
   addFramedPoster(-4.72, y0 + 2.2, 8.65, Math.PI / 2, 'WEYLAND-YUTANI CORP', 'BUILDING BETTER WORLDS', '#e6b15a');
 
@@ -7399,7 +7401,7 @@ function buildScienceLab(y0) {
     tube.position.set(-12.1 + tv * 0.075, y0 + 1.08, -9.12);
     addObj(tube);
   }
-  createTapeDeck(-10.35, y0 + 0.97, -9.15, 0);
+  createTapeDeck(-10.35, y0 + 0.97, -9.15, 0, false);
 
   // Dual Bio-Telemetry CRTs on North Bench
   const bioTex = makeCanvas(256, 160, (g, w, h) => {
@@ -9090,7 +9092,55 @@ function buildLevel3Station(y3) {
   // Car front & rear bulkheads with cab windshield
   box(carW, 1.05, 0.14, carMidX, y3 + 0.525, carZ0 + 0.07, carHullMat, false);
   box(carW, 0.45, 0.14, carMidX, y3 + carH - 0.225, carZ0 + 0.07, carHullMat, false);
-  box(carW - 0.4, 1.35, 0.04, carMidX, y3 + 1.72, carZ0 + 0.07, spaceGlassMat, false);
+  l3FrontGlassMesh = box(carW - 0.4, 1.35, 0.04, carMidX, y3 + 1.72, carZ0 + 0.07, spaceGlassMat, false);
+  // Pre-build 85 bright flying glass shards that burst inward when the alien shatters the windshield
+  const shardMatCyan = new THREE.MeshBasicMaterial({
+    color: 0xd8f8ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide
+  });
+  const shardMatBright = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+  });
+  for (let si = 0; si < 85; si++) {
+    const sw = 0.18 + Math.random() * 0.30;
+    const sh = 0.16 + Math.random() * 0.28;
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -sw * 0.5, -sh * 0.45, 0,
+       sw * 0.5, -sh * 0.2, 0,
+       sw * (Math.random() - 0.5) * 0.65, sh * 0.62, 0
+    ]), 3));
+    const sm = new THREE.Mesh(sg, si % 3 === 0 ? shardMatBright : shardMatCyan);
+    sm.visible = false;
+    addObj(sm);
+    l3GlassShards.push({ mesh: sm, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0 });
+  }
+  // Jagged broken glass teeth left around the front windshield frame after shatter
+  l3FrontBrokenEdgeGroup = new THREE.Group();
+  l3FrontBrokenEdgeGroup.visible = false;
+  const edgeW = carW - 0.4;
+  const edgeH = 1.35;
+  for (let ti = 0; ti < 14; ti++) {
+    const tx = -edgeW * 0.46 + (ti / 13) * edgeW * 0.92;
+    const tw = 0.18 + Math.random() * 0.16;
+    const th = 0.16 + Math.random() * 0.24;
+    // Bottom edge tooth
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -tw * 0.5, 0, 0,  tw * 0.5, 0, 0,  (Math.random() - 0.5) * tw * 0.6, th, 0
+    ]), 3));
+    const bm = new THREE.Mesh(bg, ti % 2 === 0 ? shardMatCyan : shardMatBright);
+    bm.position.set(carMidX + tx, y3 + 1.72 - edgeH * 0.5, carZ0 + 0.08);
+    l3FrontBrokenEdgeGroup.add(bm);
+    // Top edge tooth
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -tw * 0.5, 0, 0,  tw * 0.5, 0, 0,  (Math.random() - 0.5) * tw * 0.6, -th * 0.9, 0
+    ]), 3));
+    const tm = new THREE.Mesh(tg, ti % 2 === 1 ? shardMatCyan : shardMatBright);
+    tm.position.set(carMidX + tx, y3 + 1.72 + edgeH * 0.5, carZ0 + 0.08);
+    l3FrontBrokenEdgeGroup.add(tm);
+  }
+  addObj(l3FrontBrokenEdgeGroup);
   const crackTex = makeCanvas(512, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const cx = w * 0.5, cy = h * 0.48;
@@ -9721,7 +9771,7 @@ function buildLevel4Muthur(y3) {
   muthurHit.userData.kind = 'l4Muthur';
   addObj(muthurHit);
   interactables.push(muthurHit);
-  createTapeDeck(-18.5, y3 + 0.92, -87.48, -Math.PI / 2);
+  createDrinkingBird(-18.5, y3 + 0.92, -87.48, -Math.PI / 2);
 
   // M240-style Flamethrower pickup floating near the EVA Spacewalk door
   l4FlamethrowerPickup = new THREE.Group();
@@ -10726,6 +10776,7 @@ function pickTarget() {
     if (ud.kind === 'survCard1') return { type: 'survCard1' };
     if (ud.kind === 'survCard2') return { type: 'survCard2' };
     if (ud.kind === 'survData') return { type: 'survData' };
+    if (ud.kind === 'survRadio') return { type: 'survRadio' };
     if (ud.kind === 'survLockdown') return { type: 'survLockdown' };
     if (ud.kind === 'survGen') return { type: 'survGen' };
     if (ud.kind === 'survElev') return { type: 'survElev' };
@@ -11134,6 +11185,8 @@ function tryInteract() {
     pickupSurvCard(target.type === 'survCard1' ? 1 : 2);
   } else if (target.type === 'survData') {
     interactSurvData();
+  } else if (target.type === 'survRadio') {
+    interactSurvRadio();
   } else if (target.type === 'survLockdown') {
     interactSurvLockdown();
   } else if (target.type === 'survGen') {
@@ -11928,6 +11981,8 @@ function updateHud() {
     prompt.textContent = 'E  —  PICK UP CREW ID CARD';
   } else if (target.type === 'survData') {
     prompt.textContent = survDataDeleted ? 'SYSTEM DATA WIPED (+7000)' : 'E  —  DELETE SYSTEM DATA';
+  } else if (target.type === 'survRadio') {
+    prompt.textContent = survRadioOn ? 'E  —  TURN OFF RADIO' : 'E  —  TURN ON RADIO (DISTRACTION)';
   } else if (target.type === 'survLockdown') {
     prompt.textContent = survStairLocked ? 'STAIRWELL LOCKED DOWN' : (survStairCountdown > 0 ? 'LOCKING IN ' + Math.ceil(survStairCountdown) + 'S...' : 'E  —  LOCK DOWN STAIRWELL');
   } else if (target.type === 'survGen') {
@@ -11985,9 +12040,8 @@ function updateHud() {
     prompt.textContent = bayCraftGateOpen ? 'GATE OPEN' : (!parkerInspected ? 'INSPECT PARKER FIRST' : 'E  —  UNLOCK WORKBENCH GATE');
   } else if (target.type === 'bayBench') {
     if (!parkerInspected) prompt.textContent = 'INSPECT PARKER FIRST';
-    else if (bayCraftT > 0) prompt.textContent = 'WELDING FLAMETHROWER...';
-    else if (bayFlameBuilt) prompt.textContent = 'FLAMETHROWER BUILT';
-    else prompt.textContent = 'E  —  CRAFT FLAMETHROWER (' + ((bayTorchGot ? 1 : 0) + (bayFuelGot ? 1 : 0)) + '/2 PARTS)';
+    else if (bayFlameBuilt) prompt.textContent = 'FLAMETHROWER TAKEN';
+    else prompt.textContent = 'E  —  TAKE FLAMETHROWER';
   } else if (target.type === 'exit') {
     if (exitLift > 0.9) prompt.textContent = 'WALK THROUGH';
     else if (ready) prompt.textContent = 'E  —  OPEN AIRLOCK';
@@ -12839,6 +12893,7 @@ function updateCargoBay(dt) {
       bayBenchLight.intensity = 1.0;
     }
   }
+  pulsePickupHalo(bayFlamePickup, performance.now() * 0.001);
   if (bayCraftT > 0 && !bayFlameBuilt) {
     bayCraftT += dt;
     bayCraftSparkT -= dt;
@@ -13035,8 +13090,9 @@ function enterUpperDeck() {
   loaderObstacle = { x0: -0.72, x1: 0.72, z0: -11.92, z1: -10.48 };
   if (loaderGroup) { loaderGroup.position.set(0.0, 0, -11.2); loaderGroup.rotation.y = Math.PI; }
   bayAlienStunT = 0;
-  if (bayTorchGroup) bayTorchGroup.visible = true;
-  if (bayFuelGroup) bayFuelGroup.visible = true;
+  if (bayTorchGroup) bayTorchGroup.visible = false;
+  if (bayFuelGroup) bayFuelGroup.visible = false;
+  if (bayFlamePickup) bayFlamePickup.visible = true;
   bayAlienDropped = false;
   state = 'play';
   player.pos.y = ELEV_RISE + EYE;
@@ -13167,6 +13223,13 @@ function resetLevel3Train() {
   l3AlienTalked = false;
   l3TrainThreatTriggered = false;
   if (l3FrontCrackMesh) l3FrontCrackMesh.visible = false;
+  if (l3FrontGlassMesh) l3FrontGlassMesh.visible = true;
+  if (l3FrontBrokenEdgeGroup) l3FrontBrokenEdgeGroup.visible = false;
+  l3GlassShattered = false;
+  for (const sh of l3GlassShards) {
+    sh.life = 0;
+    if (sh.mesh) sh.mesh.visible = false;
+  }
   l3ImpactT = 0;
   for (const list of [l3ImpactParts, l3BloodDrops, l3SmokePuffs]) {
     for (const item of list) {
@@ -14978,6 +15041,17 @@ function spawnL3SmushFX(y3) {
   }
 }
 
+function playL3IntercomAdOnce() {
+  if (l3AdPlayed || shot || params.has('selftest')) return;
+  l3AdPlayed = true;
+  if (!survAdSnd) {
+    survAdSnd = new Audio('assets/audio/intercom%20seegson%20advertisement.mp3');
+    survAdSnd.volume = 0.45;
+  }
+  survAdSnd.currentTime = 0;
+  survAdSnd.play().catch(() => {});
+}
+
 function enterLevel3() {
   if (level3Active) return;
   if (level2Group) level2Group.visible = false;
@@ -14995,6 +15069,8 @@ function enterLevel3() {
   stopClip(facehuggerThrillSnd);
   if (alertLoop) alertLoop.volume = 0.45;
   resetLevel3Train();
+  l3AdPlayed = false;
+  playL3IntercomAdOnce();
   hydraulic();
   toast('LEVEL 3 — POWER OUT! FIND THE EMERGENCY-LIT GENERATOR');
 }
@@ -15257,41 +15333,90 @@ function updateLevel3(dt) {
             playAlienHiss();
           }
         }
+        // Advance flying windshield glass shards inward into the train cab
+        for (const sh of l3GlassShards) {
+          if (sh.life > 0) {
+            sh.life -= dt;
+            sh.vy -= 9.8 * dt;
+            sh.mesh.position.x += sh.vx * dt;
+            sh.mesh.position.y += sh.vy * dt;
+            sh.mesh.position.z += sh.vz * dt;
+            sh.mesh.rotation.x += sh.rx * dt;
+            sh.mesh.rotation.y += sh.ry * dt;
+            sh.mesh.rotation.z += sh.rz * dt;
+            if (sh.mesh.position.y < LEVEL3_Y + 0.08) {
+              sh.mesh.position.y = LEVEL3_Y + 0.08;
+              sh.vy = -sh.vy * 0.25;
+              sh.vx *= 0.6;
+              sh.vz *= 0.6;
+            }
+            if (sh.life <= 0) sh.mesh.visible = false;
+          }
+        }
         if (l3AlienState === 'train_threat' && l3Alien && l3Alien.root) {
-          const tu = clamp((moveU - 0.16) / 0.56, 0, 1);
-          if (tu < 0.22) {
-            const p = tu / 0.22;
+          const tu = clamp((moveU - 0.16) / 0.58, 0, 1);
+          if (tu < 0.20) {
+            const p = tu / 0.20;
             l3Alien.root.position.set(lerp(-36.4, -34.0, p), lerp(LEVEL3_Y + 2.8, LEVEL3_Y + 0.35, p * p), trainOffsetZ + lerp(14.5, 16.78, p));
             l3Alien.root.rotation.set(lerp(0.3, 0.08, p), yawForForward(new THREE.Vector3(0, 0, 1)), 0);
-          } else if (tu < 0.72) {
-            if (l3FrontCrackMesh && !l3FrontCrackMesh.visible) {
-              l3FrontCrackMesh.visible = true;
+          } else if (tu < 0.76) {
+            if (!l3GlassShattered) {
+              l3GlassShattered = true;
+              if (l3FrontGlassMesh) l3FrontGlassMesh.visible = false;
+              if (l3FrontCrackMesh) l3FrontCrackMesh.visible = false;
+              if (l3FrontBrokenEdgeGroup) l3FrontBrokenEdgeGroup.visible = true;
+              for (const sh of l3GlassShards) {
+                sh.mesh.position.set(
+                  -34.0 + (Math.random() - 0.5) * 2.4,
+                  LEVEL3_Y + 1.05 + Math.random() * 1.35,
+                  trainOffsetZ + 17.32
+                );
+                sh.vx = (Math.random() - 0.5) * 5.2;
+                sh.vy = 0.2 + Math.random() * 3.4;
+                sh.vz = 1.8 + Math.random() * 6.8;
+                sh.rx = (Math.random() - 0.5) * 18;
+                sh.ry = (Math.random() - 0.5) * 18;
+                sh.rz = (Math.random() - 0.5) * 18;
+                sh.life = 2.4 + Math.random() * 1.4;
+                sh.mesh.visible = true;
+              }
               playGlassBreak();
-              noiseBurst(0.28, 0.55, 1600);
+              noiseBurst(0.45, 0.85, 1900);
+              screech();
+              playAlienMix(true);
               playAlienHiss();
-              toast('THE XENOMORPH CRACKED THE WINDSHIELD!');
+              if (useGlbXenomorph && (!l3Alien.glbGroup || !l3Alien.glbGroup.visible)) syncRigGlbDemo(l3Alien);
+              playGlbRigAnim(l3Alien, 'attack1', 0.08, false);
+              toast('IT SHATTERED THE WINDSHIELD!');
             }
-            const rf = tu < 0.34 ? 0.24 * (1 - (tu - 0.22) / 0.12) : 0;
+            const ap = (tu - 0.20) / 0.56;
+            // Dramatic lunge halfway through the broken window frame (non-lethal scare!)
+            const lunge = ap < 0.28 ? ap / 0.28 : (ap < 0.72 ? 1.0 - 0.25 * Math.sin((ap - 0.28) * Math.PI * 3.5) : 1.0 - (ap - 0.72) / 0.28);
+            const rf = ap < 0.25 ? 0.42 * (1 - ap / 0.25) : Math.max(0, 0.16 * Math.sin(l3DepartT * 18));
             document.getElementById('redflash').style.opacity = String(rf);
+            const shake = (1 - ap * 0.5) * 0.055;
+            roll += (Math.sin(l3DepartT * 52) * shake * 0.65 - roll) * 0.4;
             l3Alien.root.position.set(
-              -34.0 + Math.sin(l3DepartT * 10) * 0.28,
-              LEVEL3_Y + 0.35 + Math.abs(Math.sin(l3DepartT * 14)) * 0.08,
-              trainOffsetZ + 16.72
+              -34.0 + Math.sin(l3DepartT * 12) * 0.22,
+              LEVEL3_Y + 0.35 + lunge * 0.18 + Math.abs(Math.sin(l3DepartT * 16)) * 0.08,
+              trainOffsetZ + lerp(16.78, 18.08, lunge)
             );
-            l3Alien.root.rotation.set(0.12, yawForForward(new THREE.Vector3(0, 0, 1)) + Math.sin(l3DepartT * 7) * 0.18, Math.sin(l3DepartT * 12) * 0.08);
-            if (l3Alien.jaw) l3Alien.jaw.rotation.x = -0.25 - Math.abs(Math.sin(l3DepartT * 20)) * 0.38;
-            if (l3Alien.inner) l3Alien.inner.visible = !useGlbXenomorph && Math.sin(l3DepartT * 16) > 0.2;
-            if (l3Alien.mawLight) l3Alien.mawLight.intensity = 2.4;
+            l3Alien.root.rotation.set(0.14 + lunge * 0.12, yawForForward(new THREE.Vector3(0, 0, 1)) + Math.sin(l3DepartT * 9) * 0.2, Math.sin(l3DepartT * 14) * 0.1);
+            if (l3Alien.jaw) l3Alien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(l3DepartT * 24)) * 0.42;
+            if (l3Alien.inner) l3Alien.inner.visible = !useGlbXenomorph && Math.sin(l3DepartT * 18) > 0.1;
+            if (l3Alien.mawLight) l3Alien.mawLight.intensity = 3.2;
           } else {
             if (l3Alien.mawLight && l3Alien.mawLight.intensity > 0.5) {
               l3Alien.mawLight.intensity = 0.25;
               if (l3Alien.inner) l3Alien.inner.visible = false;
               if (l3Alien.jaw) l3Alien.jaw.rotation.x = 0;
               document.getElementById('redflash').style.opacity = '0';
+              roll = 0;
+              playGlbRigAnim(l3Alien, 'run', 0.15, false);
               toast('IT BROKE OFF INTO THE DARK!');
             }
-            const rp = clamp((tu - 0.72) / 0.28, 0, 1);
-            l3Alien.root.position.set(lerp(-34.0, -37.2, rp), LEVEL3_Y + Math.abs(Math.sin(l3DepartT * 18)) * 0.06, trainOffsetZ + lerp(16.72, 9.5, rp));
+            const rp = clamp((tu - 0.76) / 0.24, 0, 1);
+            l3Alien.root.position.set(lerp(-34.0, -37.2, rp), LEVEL3_Y + Math.abs(Math.sin(l3DepartT * 18)) * 0.06, trainOffsetZ + lerp(16.78, 9.5, rp));
             l3Alien.root.rotation.set(-0.15, yawForForward(new THREE.Vector3(-0.45, 0, -1)), Math.sin(l3DepartT * 16) * 0.08);
             if (rp >= 1) { l3Alien.root.visible = false; l3AlienState = 'done'; }
           }
@@ -20923,6 +21048,8 @@ function startLevel3() {
   roll = 0;
   if (alertLoop) alertLoop.volume = 0.45;
   resetLevel3Train();
+  l3AdPlayed = false;
+  playL3IntercomAdOnce();
   hydraulic();
   toast('LEVEL 3 — SPACE SUBWAY STATION');
 }
@@ -21927,6 +22054,17 @@ function buildSurvivorBasement() {
   dataHit.userData.kind = 'survData';
   addObj(dataHit);
   interactables.push(dataHit);
+  // Distraction Radio on a side stand inside the Delete System Data room
+  box(0.86, 0.84, 0.56, sx + 14.9, y2 + 0.42, -8.35, trimMat, true);
+  createTapeDeck(sx + 14.9, y2 + 0.84, -8.35, 0, false);
+  survRadioLedMat = null;
+  survRadioLight = null;
+  const radioHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 0.75), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  radioHit.position.set(sx + 14.9, y2 + 1.02, -8.35);
+  radioHit.layers.set(1);
+  radioHit.userData.kind = 'survRadio';
+  addObj(radioHit);
+  interactables.push(radioHit);
   // Hiding Locker #2 (Data Room)
   survLocker2Door = makeSurvGlbLocker(sx + 15.88, y2, -3.7, -Math.PI / 2, 'survLocker2', 2);
   const lk2Btn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveIntensity: 1.3 }));
@@ -22394,6 +22532,14 @@ function resetSurvivor() {
   if (survCard1Group) survCard1Group.visible = true;
   if (survCard2Group) survCard2Group.visible = true;
   survDataDeleted = false;
+  survRadioOn = false;
+  survRadioT = 0;
+  survRadioBeepT = 0;
+  stopClip(survRadioSnd);
+  stopClip(survAdSnd);
+  survAdCooldown = 22 + Math.random() * 14;
+  if (survRadioLedMat) { survRadioLedMat.emissive.setHex(0xff3020); survRadioLedMat.emissiveIntensity = 0.7; }
+  if (survRadioLight) survRadioLight.intensity = 0;
   if (survDataScreen && survDataReadyTex) {
     survDataScreen.material.emissiveMap = survDataReadyTex;
     survDataScreen.material.needsUpdate = true;
@@ -22784,6 +22930,57 @@ function interactSurvData() {
   toast('SYSTEM DATA DELETED (+7000 PTS)');
 }
 
+function lureThreatsToSurvRadio() {
+  const rx = SURV_X + 14.9, ry = SURV_Y2, rz = -8.35;
+  if (survAlien && survAlien.root.visible && survAlienStunT <= 0 && survAlienState !== 'fleeing' && survAlienState !== 'chase') {
+    survAlienState = 'search';
+    survAlienSearchT = 7.5;
+    survAlienSearchX = rx;
+    survAlienSearchY = ry;
+    survAlienSearchZ = rz;
+    survAlienSearchHissed = false;
+  }
+  if (survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && survJoeState !== 'chase') {
+    survJoeState = 'search';
+    survJoeSearchT = 7.0;
+    survJoeSearchX = rx;
+    survJoeSearchZ = rz;
+    survJoeSearchLooked = false;
+  }
+  if (survJoe2Group && survJoe2Group.visible && survJoe2State !== 'stunned' && survJoe2State !== 'chase') {
+    survJoe2State = 'search';
+    survJoe2SearchT = 7.0;
+    survJoe2SearchX = rx;
+    survJoe2SearchZ = rz;
+    survJoe2SearchLooked = false;
+  }
+}
+
+function interactSurvRadio() {
+  if (!survivorActive) return;
+  survRadioOn = !survRadioOn;
+  playSharpButton();
+  if (survRadioOn) {
+    survRadioT = 12.0;
+    survRadioBeepT = 0.05;
+    if (!survRadioSnd) {
+      survRadioSnd = new Audio('assets/audio/badly%20distorted%20voice%20transmission.mp3');
+      survRadioSnd.loop = true;
+      survRadioSnd.volume = 0.72;
+    }
+    survRadioSnd.currentTime = 0;
+    survRadioSnd.play().catch(() => {});
+    lureThreatsToSurvRadio();
+    toast('RADIO ON — LURING NEARBY THREATS!');
+  } else {
+    survRadioT = 0;
+    stopClip(survRadioSnd);
+    if (survRadioLedMat) { survRadioLedMat.emissive.setHex(0xff3020); survRadioLedMat.emissiveIntensity = 0.7; }
+    if (survRadioLight) survRadioLight.intensity = 0;
+    toast('RADIO OFF');
+  }
+}
+
 function renderSecurityTuner() {
   const codeEl = document.getElementById('tuner-code');
   const gridEl = document.getElementById('tuner-grid');
@@ -23037,6 +23234,64 @@ function updateSurvivor(dt) {
   if (!survivorActive || state !== 'play') return;
   const nowSec = performance.now() * 0.001;
   pulsePickupHalo(survFlamePickup, nowSec);
+  if (survRadioOn) {
+    survRadioT -= dt;
+    survRadioBeepT -= dt;
+    const rp = 0.5 + 0.5 * Math.sin(nowSec * 12.0);
+    if (survRadioLedMat) {
+      survRadioLedMat.emissive.setHex(0x39ff88);
+      survRadioLedMat.emissiveIntensity = 0.9 + rp * 1.8;
+    }
+    if (survRadioLight) survRadioLight.intensity = 0.6 + rp * 1.1;
+    if (survRadioBeepT <= 0) {
+      survRadioBeepT = 1.3;
+      lureThreatsToSurvRadio();
+    }
+    if (survRadioT <= 0) {
+      survRadioOn = false;
+      stopClip(survRadioSnd);
+      if (survRadioLedMat) { survRadioLedMat.emissive.setHex(0xff3020); survRadioLedMat.emissiveIntensity = 0.7; }
+      if (survRadioLight) survRadioLight.intensity = 0;
+    }
+  }
+  // Ambient Seegson PA intercom advertisement during calm moments in The Basement
+  if (survivorActive && survStarted && state === 'play') {
+    const inDanger =
+      survAlienState === 'chase' ||
+      survJoeState === 'chase' ||
+      survJoe2State === 'chase' ||
+      isPlayerHiddenInSurvLocker() ||
+      isPlayerHiddenInSurvVent();
+    const sprinting = !!(keys.ShiftLeft || keys.ShiftRight);
+    const adPlaying = survAdSnd && !survAdSnd.paused;
+    if (inDanger && adPlaying) {
+      stopClip(survAdSnd);
+    } else if (!inDanger && !sprinting && !survRadioOn && !adPlaying) {
+      survAdCooldown -= dt;
+      if (survAdCooldown <= 0) {
+        const aDist = (survAlien && survAlien.root.visible)
+          ? Math.hypot(survAlien.root.position.x - player.pos.x, survAlien.root.position.z - player.pos.z)
+          : 999;
+        const j1Dist = (survJoeGroup && survJoeGroup.visible)
+          ? Math.hypot(survJoeGroup.position.x - player.pos.x, survJoeGroup.position.z - player.pos.z)
+          : 999;
+        const j2Dist = (survJoe2Group && survJoe2Group.visible)
+          ? Math.hypot(survJoe2Group.position.x - player.pos.x, survJoe2Group.position.z - player.pos.z)
+          : 999;
+        if (aDist > 8 && j1Dist > 8 && j2Dist > 8) {
+          if (!survAdSnd) {
+            survAdSnd = new Audio('assets/audio/intercom%20seegson%20advertisement.mp3');
+            survAdSnd.volume = 0.42;
+          }
+          survAdSnd.currentTime = 0;
+          survAdSnd.play().catch(() => {});
+          survAdCooldown = 48 + Math.random() * 32;
+        } else {
+          survAdCooldown = 6;
+        }
+      }
+    }
+  }
   pulsePickupHalo(survStunPickup, nowSec);
   pulsePickupHalo(survTrackerPickup, nowSec);
   survFlashGateOpen += ((survFlashGateDone ? 1 : 0) - survFlashGateOpen) * (1 - Math.exp(-dt * 4));
@@ -24174,7 +24429,8 @@ function updateWorkingJoe(dt) {
         survJoeSearchLooked = true;
         playWorkingJoeLine();
         noiseBurst(0.14, 0.16, 160);
-        toast('WORKING JOE IS CHECKING THE LOCKER...');
+        const radioNear = survRadioOn && Math.hypot(tx - (SURV_X + 14.9), tz + 8.35) < 1.2;
+        toast(isPlayerHiddenInSurvLocker() ? 'WORKING JOE IS CHECKING THE LOCKER...' : (radioNear ? 'WORKING JOE IS CHECKING THE RADIO...' : 'WORKING JOE IS SEARCHING THE AREA...'));
       }
       if (isPlayerHiddenInSurvLocker() && survTrackerOut) {
         ripOpenPlayerSurvLocker();
@@ -24360,7 +24616,8 @@ function updateWorkingJoe2(dt) {
         survJoe2SearchLooked = true;
         playWorkingJoeLine();
         noiseBurst(0.14, 0.16, 160);
-        toast('WORKING JOE IS CHECKING THE LOCKER...');
+        const radioNear = survRadioOn && Math.hypot(tx - (SURV_X + 14.9), tz + 8.35) < 1.2;
+        toast(isPlayerHiddenInSurvLocker() ? 'WORKING JOE IS CHECKING THE LOCKER...' : (radioNear ? 'WORKING JOE IS CHECKING THE RADIO...' : 'WORKING JOE IS SEARCHING THE AREA...'));
       }
       if (isPlayerHiddenInSurvLocker() && survTrackerOut) {
         ripOpenPlayerSurvLocker();
@@ -25208,19 +25465,19 @@ function interactBayGateKeypad() {
 
 function buildBayFlamethrower() {
   if (!parkerInspected) { deny(); toast('INSPECT PARKER FIRST'); return; }
-  if (bayFlameBuilt || bayCraftT > 0) return;
-  if (!bayTorchGot) {
-    bayTorchGot = true;
-    if (bayTorchGroup) bayTorchGroup.visible = false;
-  }
-  if (!bayFuelGot) {
-    bayFuelGot = true;
-    if (bayFuelGroup) bayFuelGroup.visible = false;
-  }
-  bayCraftT = 0.001;
-  bayCraftSparkT = 0;
-  blip(640, 0.08, 'sine', 0.08);
-  toast('2/2 PARTS READY — WELDING FLAMETHROWER...');
+  if (bayFlameBuilt) return;
+  bayTorchGot = true;
+  bayFuelGot = true;
+  bayCraftT = 0;
+  bayFlameBuilt = true;
+  hasFlamethrower = true;
+  flameFuel = 100;
+  if (bayFlamePickup) bayFlamePickup.visible = false;
+  if (bayBenchArcLight) bayBenchArcLight.intensity = 0;
+  for (const sp of bayBenchSparks) sp.mesh.visible = false;
+  playWeaponPickup();
+  scoreBlip();
+  toast('GOT FLAMETHROWER! [F / R-CLICK]');
 }
 
 function enterPowerLoader() {
