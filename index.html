@@ -545,12 +545,124 @@
 @media (hover: none) and (pointer: coarse), (max-width: 720px) {
   .mobile-notice { display: block; }
 }
+#kane-cam-hud {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color: #a8ffbe;
+  text-shadow: 0 0 8px rgba(80, 255, 130, 0.55);
+  background:
+    radial-gradient(ellipse at center, rgba(20, 60, 32, 0.03) 50%, rgba(0, 8, 4, 0.52) 100%),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 14, 6, 0.22) 3px,
+      rgba(0, 14, 6, 0.22) 4px
+    );
+}
+#kane-cam-hud.active { display: block; }
+#kane-cam-hud .kc-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 2px solid rgba(130, 255, 165, 0.65);
+}
+#kane-cam-hud .kc-tl { top: 26px; left: 26px; border-right: 0; border-bottom: 0; }
+#kane-cam-hud .kc-tr { top: 26px; right: 26px; border-left: 0; border-bottom: 0; }
+#kane-cam-hud .kc-bl { bottom: 26px; left: 26px; border-right: 0; border-top: 0; }
+#kane-cam-hud .kc-br { bottom: 26px; right: 26px; border-left: 0; border-top: 0; }
+#kane-cam-hud .kc-top {
+  position: absolute;
+  top: 40px;
+  left: 44px;
+  right: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+#kane-cam-hud .kc-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ff6b57;
+  text-shadow: 0 0 8px rgba(255, 80, 60, 0.7);
+}
+#kane-cam-hud .kc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff4b3a;
+  box-shadow: 0 0 10px #ff4b3a;
+  animation: kcBlink 1s steps(2, start) infinite;
+}
+@keyframes kcBlink { to { opacity: 0.15; } }
+#kane-cam-hud .kc-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(130, 255, 165, 0.35);
+  border-radius: 50%;
+}
+#kane-cam-hud .kc-bottom {
+  position: absolute;
+  bottom: 40px;
+  left: 44px;
+  right: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#kane-cam-hud .kc-status {
+  color: #ffd58a;
+  text-shadow: 0 0 8px rgba(255, 180, 70, 0.55);
+}
+#kane-cam-hud.alert .kc-status {
+  color: #ff6852;
+  text-shadow: 0 0 12px rgba(255, 65, 45, 0.85);
+}
+#kane-cam-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(255, 42, 24, 0.55);
+  opacity: 0;
+  z-index: 43;
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="vignette"></div>
 <div id="grain"></div>
+<div id="kane-cam-hud" aria-hidden="true">
+  <div class="kc-corner kc-tl"></div>
+  <div class="kc-corner kc-tr"></div>
+  <div class="kc-corner kc-bl"></div>
+  <div class="kc-corner kc-br"></div>
+  <div class="kc-top">
+    <div><span class="kc-rec"><span class="kc-dot"></span>REC</span> &nbsp;CAM 02 // KANE — EVA HELMET</div>
+    <div>LV-426 SURFACE UPLINK</div>
+  </div>
+  <div class="kc-cross"></div>
+  <div class="kc-bottom">
+    <div id="kane-cam-status" class="kc-status">SIGNAL: ACTIVE</div>
+    <div>[E] RETURN TO AIRLOCK &nbsp;•&nbsp; [ESC] EXIT FEED</div>
+  </div>
+</div>
+<div id="kane-cam-flash" aria-hidden="true"></div>
 <div id="hud">
   <div class="hud-title">USCSS NOSTROMO // DECK C</div>
   <div style="display:none">POWER CELLS <b id="score">0</b> / 3</div>
@@ -699,7 +811,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_193"></script>
+<script src="game.js?v=alien_glb_212"></script>
 <script src="mp.js?v=1"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">

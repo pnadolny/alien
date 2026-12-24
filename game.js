@@ -831,9 +831,9 @@ function attachGlbFlamethrower(targetGroup, opts = {}) {
     const glb = parseGLBToGroup(buf, glbFlamethrowerShared);
     glb.traverse((o) => {
       if (o.isMesh) {
-        o.castShadow = !opts.isViewmodel;
+        o.castShadow = false;
         o.receiveShadow = true;
-        o.frustumCulled = false;
+        o.frustumCulled = !opts.isViewmodel;
       }
     });
     const wrap = new THREE.Group();
@@ -993,6 +993,9 @@ let lvState = 'locked'; // 'locked' | 'unlocked' | 'in_airlock' | 'suited' | 'cy
 let lvT = 0;
 let lvSuited = false;
 let lvEvaDone = false;
+let lvKaneCamActive = false;
+let lvKaneCamSavedPos = null, lvKaneCamSavedYaw = 0, lvKaneCamSavedPitch = 0;
+let lvKaneCamTex = null, lvKaneCamCtx = null, lvKaneCamAccum = 0;
 let l1InfirmaryDoorOpen = false, l1InfirmaryDoorLift = 0, l1InfirmaryDoorMesh = null;
 let l1InfirmaryStage = 'ready', l1InfirmaryDone = false, l1InfirmaryT = 0;
 let l1InfirmaryCrtScreen = null, l1InfirmaryCrtTex = null, l1InfirmaryCrtCtx = null, l1InfirmaryCrtAccum = 0;
@@ -1007,6 +1010,7 @@ let l1MedBoxLid = null, l1MedClamp = null, l1MedClampJawL = null, l1MedClampJawR
 let lvInnerDoorOpen = false, lvInnerDoorLift = 0, lvInnerDoorMesh = null;
 let lvOuterDoorOpen = false, lvOuterDoorLift = 0, lvOuterDoorMesh = null;
 let lvRampOpen = 0, lvRampGroup = null;
+let lvSurfaceGroup = null;
 let lvStrobeLight = null;
 let lvDallas = null, lvKane = null, lvLambert = null, lvAsh = null;
 let lvHeroEgg = null, lvHeroEggGlb = null, lvEggPetals = [], lvEggGlow = null;
@@ -1014,9 +1018,7 @@ let lvBeaconLight = null, lvBeaconOrbMat = null, lvBeaconRing = null;
 let lvFacehugger = null, lvFhLegs = [];
 const lvDust = [];
 function lvGroundY(x, z) {
-  if (x <= 12.2) return 0;
-  if (x < 16.5) return -1.2 * ((x - 12.2) / 4.3);
-  return -1.2;
+  return 0;
 }
 let kaneGroup = null;
 let messTableBlood = null;
@@ -1096,6 +1098,25 @@ let ashCrtScreen = null;
 let ashCrtStandbyTex = null;
 let ashCrtWarnTex = null;
 let ashRigLight = null;
+let ashRetinaUnlocked = false;
+let ashOrder937Read = false;
+let ashRetinaLedMat = null;
+let ashRetinaLight = null;
+let ashRetinaPadMat = null;
+let ashMuthurScreen = null;
+let ashMuthurLockTex = null;
+let ashMuthurOpenTex = null;
+let muthurContext = 'l4';
+let retinaContext = 'l4';
+let ashMuthurStep = 0;
+let ashMuthurLogLines = [];
+let ashSneakStartX = -9.4, ashSneakStartZ = -6.3;
+let ashHeadStep = 0;
+let ashHeadLogLines = [];
+let ashHeadDone = false;
+let ashUnplugged = false;
+let ashEyeGlow = 1.0;
+const ashHeadEyeMats = [];
 const ashFluidDrops = [];
 const drinkingBirds = [];
 const tapeReels = [];
@@ -1715,7 +1736,7 @@ function inside(x, z) {
   if (x > 6.2 - R && z >= 15.5 && z <= 32.5) {
     if (x <= 6.36 + R) return lvInnerDoorLift > 0.85 && z >= 22.9 + R && z <= 24.7 - R;
     if (x <= 12.2 - R) return z >= 21.2 + R && z <= 26.4 - R;
-    if (x <= 16.5) return lvOuterDoorLift > 0.85 && lvRampOpen > 0.85 && z >= 22.8 + R && z <= 24.8 - R;
+    if (x <= 16.5) return lvOuterDoorLift > 0.85 && z >= 22.8 + R && z <= 24.8 - R;
     if (x > 40.0 - R || z < 15.5 + R || z > 32.5 - R) return false;
     if (Math.hypot(x - 18.0, z - 17.5) < 1.35 + R) return false;
     if (Math.hypot(x - 34.5, z - 23.8) < 0.75 + R) return false;
@@ -2161,7 +2182,7 @@ function buildExit() {
     g.strokeStyle = '#39ff88'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#7dffa8'; g.font = '700 38px ui-monospace, monospace';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('<- SCIENCE LAB', w / 2, h / 2);
+    g.fillText('<- MU-TH-UR 6000', w / 2, h / 2);
   });
   const sciCorrSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.24, 0.28),
@@ -2201,7 +2222,7 @@ function buildExit() {
     g.strokeStyle = '#4ef0ff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#8ef5ff'; g.font = '700 44px ui-monospace, monospace';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('SCIENCE LAB', w / 2, h / 2);
+    g.fillText('MU-TH-UR 6000', w / 2, h / 2);
   });
   const sciSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.42, 0.30),
@@ -6020,7 +6041,24 @@ function buildLv426() {
   const ashWinLight = new THREE.PointLight(0xddeeff, 1.15, 4.5, 1.5);
   ashWinLight.position.set(11.7, 2.12, 22.1);
   addObj(ashWinLight);
-  box(0.18, aH, 1.6, 12.28, aH / 2, 25.6, airWall, false);
+  // Ripley's reinforced window (North side, mirroring Ash's window: z in [25.0, 26.0], y in [1.1, 2.25])
+  box(0.18, 1.1, 1.6, 12.28, 0.55, 25.6, airWall, false);
+  box(0.18, aH - 2.25, 1.6, 12.28, 2.25 + (aH - 2.25) / 2, 25.6, airWall, false);
+  box(0.18, 1.15, 0.2, 12.28, 1.675, 24.9, airWall, false);
+  box(0.18, 1.15, 0.4, 12.28, 1.675, 26.2, airWall, false);
+  box(0.22, 0.06, 1.04, 12.28, 1.11, 25.5, airDark, false);
+  box(0.22, 0.06, 1.04, 12.28, 2.24, 25.5, airDark, false);
+  box(0.22, 1.15, 0.06, 12.28, 1.675, 25.01, airDark, false);
+  box(0.22, 1.15, 0.06, 12.28, 1.675, 25.99, airDark, false);
+  const ripleyWinGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 1.10, 0.96),
+    new THREE.MeshStandardMaterial({ color: 0x88ccee, transparent: true, opacity: 0.26, roughness: 0.1, metalness: 0.45 })
+  );
+  ripleyWinGlass.position.set(12.28, 1.675, 25.5);
+  addObj(ripleyWinGlass);
+  const ripleyWinLight = new THREE.PointLight(0xddeeff, 1.15, 4.5, 1.5);
+  ripleyWinLight.position.set(11.7, 2.12, 25.5);
+  addObj(ripleyWinLight);
   box(0.18, aH - 2.4, 2.0, 12.28, 2.4 + (aH - 2.4) / 2, 23.8, airWall, false);
   // Hazard floor trim
   box(0.14, 0.02, 1.8, 6.45, 0.01, 23.8, hazardMat, false);
@@ -6033,70 +6071,42 @@ function buildLv426() {
   lvStrobeLight.position.set(11.8, 2.85, 23.8);
   addObj(lvStrobeLight);
 
-  // Suit Racks along North Wall (interactive spare Weyland-Yutani pressure suit at x=7.8, z=25.95)
-  const suitRackMat = new THREE.MeshStandardMaterial({ color: 0x525a62, metalness: 0.6, roughness: 0.4 });
-  const spareSuitMat = new THREE.MeshStandardMaterial({ color: 0x9aa298, roughness: 0.72, metalness: 0.12 });
   const visorMat = new THREE.MeshStandardMaterial({ color: 0x88d4ff, roughness: 0.15, metalness: 0.55, transparent: true, opacity: 0.72 });
-  for (const sx of [7.8, 9.0, 10.2]) {
-    box(0.88, 2.25, 0.45, sx, 1.125, 26.18, airDark, false);
-    box(0.76, 0.05, 0.36, sx, 1.95, 26.12, suitRackMat, false);
-  }
-  const spareSuitGrp = new THREE.Group();
-  spareSuitGrp.position.set(7.8, 0, 26.05);
-  spareSuitGrp.add(capsuleMesh(v3(-0.1, 0.88, 0), v3(-0.1, 0.12, 0), 0.09, spareSuitMat));
-  spareSuitGrp.add(capsuleMesh(v3(0.1, 0.88, 0), v3(0.1, 0.12, 0), 0.09, spareSuitMat));
-  const sTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.24), spareSuitMat);
-  sTorso.position.set(0, 1.25, 0);
-  spareSuitGrp.add(sTorso);
-  const sHelm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), spareSuitMat);
-  sHelm.position.set(0, 1.72, 0);
-  spareSuitGrp.add(sHelm);
-  const sVisor = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI, 0, Math.PI), visorMat);
-  sVisor.position.set(0, 1.72, -0.04);
-  sVisor.rotation.y = Math.PI;
-  spareSuitGrp.add(sVisor);
-  addObj(spareSuitGrp);
 
-  const suitHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.65), new THREE.MeshBasicMaterial({ visible: false }));
-  suitHit.position.set(7.8, 1.1, 26.05);
-  suitHit.layers.set(1);
-  suitHit.userData.kind = 'lvSuitRack';
-  addObj(suitHit);
-  interactables.push(suitHit);
-
-  // Airlock Control Console (near inner entry door, South wall x=7.45, z=21.65)
-  box(0.75, 1.05, 0.55, 7.45, 0.525, 21.65, airDark, false);
-  const conTex = makeCanvas(192, 128, (g, w, h) => {
-    g.fillStyle = '#07141a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 3;
-    g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#4ef0ff';
-    g.font = '700 18px ui-monospace, monospace';
-    g.fillText('AIRLOCK CTRL', 16, 36);
-    g.fillStyle = '#ff9a3a';
-    g.font = '600 14px ui-monospace, monospace';
-    g.fillText('LV-426 EXT', 16, 66);
-    g.fillText('[E] CYCLE', 16, 94);
-  });
-  const conScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.55, 0.36),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: conTex, emissiveIntensity: 1.15 })
+  // Ripley's Airlock Control & Kane Helmet-Cam CRT Console (in front of her window at x=11.35, z=25.5, facing West)
+  box(0.56, 1.05, 0.86, 11.35, 0.525, 25.5, airDark, false);
+  const kcCanvas = document.createElement('canvas');
+  kcCanvas.width = 192;
+  kcCanvas.height = 128;
+  lvKaneCamCtx = kcCanvas.getContext('2d');
+  drawKaneCamConsole(lvKaneCamCtx, 192, 128);
+  lvKaneCamTex = new THREE.CanvasTexture(kcCanvas);
+  const kcScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.56, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: lvKaneCamTex, emissiveIntensity: 1.25 })
   );
-  conScreen.position.set(7.45, 1.24, 21.75);
-  conScreen.rotation.x = -0.35;
-  conScreen.rotation.y = 0;
-  addObj(conScreen);
-  const conHit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.8), new THREE.MeshBasicMaterial({ visible: false }));
-  conHit.position.set(7.45, 0.9, 21.7);
-  conHit.layers.set(1);
-  conHit.userData.kind = 'lvConsole';
-  addObj(conHit);
-  interactables.push(conHit);
+  kcScreen.position.set(11.25, 1.24, 25.5);
+  kcScreen.rotation.y = -Math.PI / 2;
+  kcScreen.rotation.x = -0.35;
+  kcScreen.rotation.order = 'YXZ';
+  addObj(kcScreen);
+  // Small comms headset resting beside the CRT screen
+  const hsBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.09, 0.012, 6, 12, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x202428, roughness: 0.45, metalness: 0.5 })
+  );
+  hsBand.position.set(11.28, 1.08, 25.18);
+  hsBand.rotation.x = Math.PI / 2;
+  addObj(hsBand);
+  const kcHit = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.65, 1.05), new THREE.MeshBasicMaterial({ visible: false }));
+  kcHit.position.set(11.32, 0.95, 25.5);
+  kcHit.layers.set(1);
+  kcHit.userData.kind = 'lvKaneCam';
+  addObj(kcHit);
+  interactables.push(kcHit);
 
-  // Ash's Quarantine Override Console (x=11.35, z=22.1)
-  box(0.75, 1.05, 0.55, 11.35, 0.525, 22.1, airDark, false);
+  // Ash's Quarantine Override Console (mirroring Ripley's station at x=11.35, z=22.1, facing West)
+  box(0.56, 1.05, 0.86, 11.35, 0.525, 22.1, airDark, false);
   const ashConTex = makeCanvas(192, 128, (g, w, h) => {
     g.fillStyle = '#180908';
     g.fillRect(0, 0, w, h);
@@ -6109,11 +6119,13 @@ function buildLv426() {
     g.fillText('OVERRIDE', 16, 68);
   });
   const ashScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.55, 0.36),
+    new THREE.PlaneGeometry(0.56, 0.36),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: ashConTex, emissiveIntensity: 1.05 })
   );
-  ashScreen.position.set(11.35, 1.24, 22.2);
+  ashScreen.position.set(11.25, 1.24, 22.1);
+  ashScreen.rotation.y = -Math.PI / 2;
   ashScreen.rotation.x = -0.35;
+  ashScreen.rotation.order = 'YXZ';
   addObj(ashScreen);
 
   // Outer Airlock Hatch (x=12.28, z=23.8)
@@ -6122,27 +6134,8 @@ function buildLv426() {
   interactables.push(lvOuterDoorMesh);
   dressNostromoDoor(lvOuterDoorMesh, 2.0, 2.4, 0.16, { axis: 'x', icons: ['hazard', 'airlock'], led: 'amber' });
 
-  // Lowering Gangway Ramp pivoted at (12.28, 0.0, 23.8)
-  lvRampGroup = new THREE.Group();
-  lvRampGroup.position.set(12.28, 0.0, 23.8);
-  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.12, 2.0), airFloor);
-  rampDeck.position.set(2.22, -0.06, 0);
-  lvRampGroup.add(rampDeck);
-  const railL = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.06), hazardMat);
-  railL.position.set(2.2, 0.85, -0.95);
-  lvRampGroup.add(railL);
-  const railR = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.06), hazardMat);
-  railR.position.set(2.2, 0.85, 0.95);
-  lvRampGroup.add(railR);
-  for (const px of [0.3, 2.2, 4.1]) {
-    for (const pz of [-0.95, 0.95]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.06), airDark);
-      post.position.set(px, 0.425, pz);
-      lvRampGroup.add(post);
-    }
-  }
-  lvRampGroup.rotation.z = 1.42; // stowed upright until airlock cycles
-  addObj(lvRampGroup);
+  // Flat doorway straight out onto LV-426 (ramp removed)
+  lvRampGroup = null;
 
   // Suited Crew Builder
   function makeSuitedCrew(x, y, z, rotY, suitHex, trimHex) {
@@ -6217,36 +6210,40 @@ function buildLv426() {
   const aHair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), ashHair);
   aHair.position.set(0, 1.58, 0.01);
   ashGrp.add(aHair);
-  ashGrp.position.set(10.6, 0, 22.1);
-  ashGrp.rotation.y = Math.PI;
+  ashGrp.position.set(10.80, 0, 22.1);
+  ashGrp.rotation.y = -Math.PI / 2;
   ashGrp.visible = false;
   addObj(ashGrp);
   lvAsh = { grp: ashGrp, legL: aLegL, legR: aLegR, armL: aArmL, armR: aArmR };
 
-  // LV-426 Exterior Rocky Surface (x in [16.5, 42.0], z in [14.0, 34.0], y = -1.2)
+  // LV-426 Exterior Rocky Surface (wrapped in lvSurfaceGroup so it hides after quarantine lockdown)
+  const prevLvTarget = buildTarget;
+  lvSurfaceGroup = new THREE.Group();
+  addObj(lvSurfaceGroup);
+  buildTarget = lvSurfaceGroup;
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.95, metalness: 0.05 });
   const rockDark = new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.96, metalness: 0.04 });
   const skyMat = new THREE.MeshBasicMaterial({ color: 0x0b121c, side: THREE.BackSide });
-  box(28.0, 0.4, 22.0, 29.0, -1.4, 24.0, rockMat, false);
+  box(31.0, 0.4, 22.0, 27.5, -0.2, 24.0, rockMat, false);
   const skyDome = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 26), skyMat);
-  skyDome.position.set(27.5, 6.5, 24.0);
+  skyDome.position.set(27.5, 7.7, 24.0);
   addObj(skyDome);
 
   // Nostromo Landing Strut near ramp
   const strutMat = new THREE.MeshStandardMaterial({ color: 0x3e444a, roughness: 0.55, metalness: 0.65 });
   const padFoot = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 0.45, 8), strutMat);
-  padFoot.position.set(18.0, -0.98, 17.5);
+  padFoot.position.set(18.0, 0.22, 17.5);
   addObj(padFoot);
-  addObj(capsuleMesh(v3(18.0, -0.8, 17.5), v3(15.2, 5.2, 18.2), 0.38, strutMat));
-  addObj(capsuleMesh(v3(18.0, -0.8, 17.5), v3(18.6, 4.8, 15.8), 0.22, airDark));
+  addObj(capsuleMesh(v3(18.0, 0.4, 17.5), v3(15.2, 6.4, 18.2), 0.38, strutMat));
+  addObj(capsuleMesh(v3(18.0, 0.4, 17.5), v3(18.6, 6.0, 15.8), 0.22, airDark));
   const hullBelly = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.2, 16.0), strutMat);
-  hullBelly.position.set(14.5, 6.2, 23.8);
+  hullBelly.position.set(14.5, 7.4, 23.8);
   addObj(hullBelly);
   const strutFlood = new THREE.PointLight(0x9ab8d8, 2.2, 24, 1.3);
-  strutFlood.position.set(15.5, 2.6, 23.8);
+  strutFlood.position.set(15.5, 3.8, 23.8);
   addObj(strutFlood);
   const surfaceLight = new THREE.PointLight(0x46688a, 1.8, 28, 1.2);
-  surfaceLight.position.set(27.0, 5.0, 23.8);
+  surfaceLight.position.set(27.0, 6.2, 23.8);
   addObj(surfaceLight);
 
   // Craggy LV-426 Boulders
@@ -6256,7 +6253,7 @@ function buildLv426() {
     [39.5, 23.8, 2.8, 3.4, 5.2]
   ]) {
     const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), rockDark);
-    b.position.set(bx, -1.2 + sy * 0.35, bz);
+    b.position.set(bx, sy * 0.35, bz);
     b.scale.set(sx, sy, sz);
     b.rotation.set(bx * 0.3, bz * 0.5, 0.2);
     addObj(b);
@@ -6268,7 +6265,7 @@ function buildLv426() {
   });
   const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 9.0), mistMat);
   mistPlane.rotation.x = -Math.PI / 2;
-  mistPlane.position.set(34.5, -0.42, 23.8);
+  mistPlane.position.set(34.5, 0.78, 23.8);
   addObj(mistPlane);
 
   // Surrounding Ovomorph Eggs
@@ -6281,7 +6278,7 @@ function buildLv426() {
     body.position.y = 0.42;
     body.userData.isProcEgg = true;
     eg.add(body);
-    eg.position.set(ex, -1.2, ez);
+    eg.position.set(ex, 0, ez);
     eg.scale.setScalar(sc);
     addObj(eg);
     attachGlbEgg(eg, { targetHeight: 0.90, clipName: 'eggOpenSlow', yaw: ((ex * 1.7 + ez * 2.3) % (Math.PI * 2)) });
@@ -6292,7 +6289,7 @@ function buildLv426() {
 
   // Hero Egg (34.5, -1.2, 23.8) with 4 articulated petals
   lvHeroEgg = new THREE.Group();
-  lvHeroEgg.position.set(34.5, -1.2, 23.8);
+  lvHeroEgg.position.set(34.5, 0, 23.8);
   const heroBase = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), eggMat);
   heroBase.scale.set(1.0, 1.35, 1.0);
   heroBase.position.y = 0.42;
@@ -6330,7 +6327,7 @@ function buildLv426() {
 
   // Derelict warning / distress beacon near the LV-426 egg cluster (signal that drew the Nostromo)
   const lvBeaconGrp = new THREE.Group();
-  lvBeaconGrp.position.set(32.6, -1.2, 22.0);
+  lvBeaconGrp.position.set(32.6, 0, 22.0);
   addObj(lvBeaconGrp);
   const bcBaseMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.65 });
   const bcBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 0.42, 8), bcBaseMat);
@@ -6390,6 +6387,7 @@ function buildLv426() {
     addObj(m);
     lvDust.push({ mesh: m, x0, y0, z0, speed: 0.8 + Math.random() * 1.4, phase: Math.random() * 6.28 });
   }
+  buildTarget = prevLvTarget;
 }
 
 function buildMessHall(y0) {
@@ -7088,76 +7086,161 @@ function buildScienceLab(y0) {
   labLamp.position.set(-12.2, y0 + slH - 0.02, -6.3);
   addObj(labLamp);
   createNewtonsCradle(-14.55, y0 + 0.99, -4.45, Math.PI / 2);
-  addFramedPoster(-12.0, y0 + 2.2, -9.55, 0, 'CAUTION: OXYGEN AREA', 'NO SMOKING OR OPEN FLAME', '#ff4d3a');
+  addFramedPoster(-12.0, y0 + 2.2, -9.55, 0, 'MU-TH-UR 6000 // INTERFACE 2037', 'AUTHORIZED PERSONNEL ONLY', '#ff9a3a');
+
+  // --- 2nd MU/TH/ER 6000 Computer Room Station on West wall ---
+  const ashMuthurSignTex = makeCanvas(512, 128, (g, w, h) => {
+    g.fillStyle = '#06120c';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a';
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#ffd27a';
+    g.font = '700 42px ui-monospace, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('MU-TH-UR 6000', w / 2, h / 2);
+  });
+  const ashMuthurSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: ashMuthurSignTex, emissiveIntensity: 1.3 })
+  );
+  ashMuthurSign.position.set(-15.16, y0 + 3.05, -6.3);
+  ashMuthurSign.rotation.y = Math.PI / 2;
+  addObj(ashMuthurSign);
+
+  const ashBankTex = makeCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#d4d6cf';
+    g.fillRect(0, 0, w, h);
+    for (let row = 0; row < 10; row++) {
+      for (let col = 0; col < 24; col++) {
+        const on = (row * 7 + col * 13) % 3 === 0;
+        g.fillStyle = on ? ((row + col) % 2 === 0 ? '#fff6d6' : '#ffaa38') : '#3a342a';
+        g.fillRect(10 + col * 20.5, 12 + row * 23, 14, 15);
+      }
+    }
+  });
+  const ashBankMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e4dc,
+    emissive: 0xffb84d,
+    emissiveMap: ashBankTex,
+    emissiveIntensity: 0.72,
+    roughness: 0.32,
+    metalness: 0.14
+  });
+  const ashBankMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.45, 3.8), ashBankMat);
+  ashBankMesh.position.set(-15.12, y0 + 2.02, -6.3);
+  addObj(ashBankMesh);
+
+  ashMuthurLockTex = makeCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#120506';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff5248';
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#ffd27a';
+    g.font = '700 28px ui-monospace, monospace';
+    g.fillText('MU-TH-UR 6000 // SUB-TERMINAL', 20, 48);
+    g.fillStyle = '#ff6a56';
+    g.font = '700 26px ui-monospace, monospace';
+    g.fillText('BIOMETRIC LOCK ENGAGED', 20, 118);
+    g.fillStyle = '#4ef0ff';
+    g.font = '600 22px ui-monospace, monospace';
+    g.fillText('USE EYE RETINA SCANNER RIGHT ->', 20, 178);
+  });
+  ashMuthurOpenTex = makeCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#04120c';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#39ff88';
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#7dffa8';
+    g.font = '700 26px ui-monospace, monospace';
+    g.fillText('MU-TH-UR 6000 // ACCESS GRANTED', 20, 48);
+    g.fillStyle = '#ffd26a';
+    g.font = '700 24px ui-monospace, monospace';
+    g.fillText('SPECIAL ORDER 937 — RESTRICTED', 20, 118);
+    g.fillStyle = '#4ef0ff';
+    g.font = '600 24px ui-monospace, monospace';
+    g.fillText('[E] OVERRIDE & READ DIRECTIVE', 20, 178);
+  });
+  const ashMuthurHousing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.94), trimMat);
+  ashMuthurHousing.position.set(-14.98, y0 + 1.66, -6.3);
+  addObj(ashMuthurHousing);
+  ashMuthurScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.84, 0.46),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: ashMuthurLockTex, emissiveIntensity: 1.25 })
+  );
+  ashMuthurScreen.position.set(-14.88, y0 + 1.66, -6.3);
+  ashMuthurScreen.rotation.y = Math.PI / 2;
+  ashMuthurScreen.userData.kind = 'ashMuthur';
+  addObj(ashMuthurScreen);
+  interactables.push(ashMuthurScreen);
+  const ashMuthurHit = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 1.05), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  ashMuthurHit.position.set(-14.70, y0 + 1.66, -6.3);
+  ashMuthurHit.layers.set(1);
+  ashMuthurHit.userData.kind = 'ashMuthur';
+  addObj(ashMuthurHit);
+  interactables.push(ashMuthurHit);
+
+  // Eye Retina Scanner right beside the MU-TH-UR sub-terminal in Ash's room
+  const ashRetGroup = new THREE.Group();
+  ashRetGroup.position.set(-14.96, y0 + 1.66, -5.45);
+  addObj(ashRetGroup);
+  const ashRetBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.30), trimMat);
+  ashRetBody.userData.kind = 'ashRetinaScanner';
+  interactables.push(ashRetBody);
+  ashRetGroup.add(ashRetBody);
+  const ashRetChrome = new THREE.MeshStandardMaterial({ color: 0xd8e0e6, metalness: 0.9, roughness: 0.16 });
+  const ashRetHood = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.088, 0.08, 16), ashRetChrome);
+  ashRetHood.rotation.z = Math.PI / 2;
+  ashRetHood.position.set(0.08, 0.07, 0);
+  ashRetHood.userData.kind = 'ashRetinaScanner';
+  interactables.push(ashRetHood);
+  ashRetGroup.add(ashRetHood);
+  const ashRetPadTex = makeCanvas(128, 128, (g, w, h) => {
+    g.fillStyle = '#041218';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4ef0ff';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.ellipse(w / 2, h / 2, 42, 24, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#ff4d3a';
+    g.beginPath();
+    g.arc(w / 2, h / 2, 13, 0, Math.PI * 2);
+    g.fill();
+  });
+  ashRetinaPadMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: ashRetPadTex, emissiveIntensity: 1.3 });
+  const ashRetScr = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14), ashRetinaPadMat);
+  ashRetScr.position.set(0.074, 0.07, 0);
+  ashRetScr.rotation.y = Math.PI / 2;
+  ashRetScr.userData.kind = 'ashRetinaScanner';
+  interactables.push(ashRetScr);
+  ashRetGroup.add(ashRetScr);
+  ashRetinaLedMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xff3828, emissiveIntensity: 2.0 });
+  const ashRetLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.16), ashRetinaLedMat);
+  ashRetLed.position.set(0.075, -0.14, 0);
+  ashRetLed.userData.kind = 'ashRetinaScanner';
+  interactables.push(ashRetLed);
+  ashRetGroup.add(ashRetLed);
+  ashRetinaLight = new THREE.PointLight(0xff3828, 1.0, 3.4, 1.8);
+  ashRetinaLight.position.set(-14.62, y0 + 1.66, -5.45);
+  addObj(ashRetinaLight);
+  const ashRetHit = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 0.62), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  ashRetHit.position.set(-14.70, y0 + 1.66, -5.45);
+  ashRetHit.layers.set(1);
+  ashRetHit.userData.kind = 'ashRetinaScanner';
+  addObj(ashRetHit);
+  interactables.push(ashRetHit);
+  const ashMuthurGlow = new THREE.PointLight(0xffb84d, 0.95, 6.5, 1.6);
+  ashMuthurGlow.position.set(-14.2, y0 + 2.3, -6.3);
+  addObj(ashMuthurGlow);
 
   // Steel laboratory counter against back wall (x in [-15.2, -14.1], z in [-8.4, -4.2])
   box(1.1, 0.94, 4.2, -14.65, y0 + 0.47, -6.3, trimMat, true);
   box(1.14, 0.05, 4.24, -14.65, y0 + 0.96, -6.3, steelMat, true);
 
-  // Baby xenomorph builder for specimen jars and floor
-  const babySkin = new THREE.MeshStandardMaterial({ color: 0xc8b496, roughness: 0.38, metalness: 0.12, emissive: 0x261a10, emissiveIntensity: 0.25 });
-  const babyDeadSkin = new THREE.MeshStandardMaterial({ color: 0x7a7060, roughness: 0.55, metalness: 0.08 });
-  const babyTeeth = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.25, metalness: 0.3 });
-  function makeBabyXeno(sc, dead) {
-    const g = new THREE.Group();
-    const sk = dead ? babyDeadSkin : babySkin;
-    g.add(capsuleMesh(v3(0, 0.05, 0.38), v3(0.04, 0.14, 0.18), 0.04, sk));
-    g.add(capsuleMesh(v3(0.04, 0.14, 0.18), v3(0, 0.38, 0.02), 0.055, sk));
-    g.add(capsuleMesh(v3(0, 0.38, 0.02), v3(0, 0.64, -0.05), 0.065, sk));
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), sk);
-    head.scale.set(0.68, 0.78, 1.72);
-    head.position.set(0, 0.69, -0.12);
-    head.rotation.x = 0.22;
-    g.add(head);
-    for (let i = 0; i < 3; i++) {
-      const sy = 0.56 - i * 0.055;
-      for (const sd of [-1, 1]) {
-        g.add(capsuleMesh(v3(sd * 0.06, sy, 0), v3(sd * 0.12, sy - 0.04, -0.09), 0.015, sk));
-        g.add(capsuleMesh(v3(sd * 0.12, sy - 0.04, -0.09), v3(sd * 0.08, sy - 0.12, -0.17), 0.012, sk));
-      }
-    }
-    for (let i = 0; i < 4; i++) {
-      const t = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.028, 4), babyTeeth);
-      t.position.set((i - 1.5) * 0.018, 0.64, -0.23);
-      t.rotation.x = Math.PI * 0.85;
-      g.add(t);
-    }
-    g.scale.setScalar(sc);
-    return g;
-  }
-
-  // Specimen jars on counter with baby xenomorphs inside
-  const jarFluidMat = new THREE.MeshStandardMaterial({ color: 0x39d89a, emissive: 0x14523a, emissiveIntensity: 0.55, transparent: true, opacity: 0.26, depthWrite: false });
-  const jarPositions = [-7.9, -7.45, -4.75];
-  for (let ji = 0; ji < jarPositions.length; ji++) {
-    const jz = jarPositions[ji];
-    const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 14), jarGlassMat);
-    jar.position.set(-14.6, y0 + 1.17, jz);
-    addObj(jar);
-    const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), jarFluidMat);
-    fl.position.set(-14.6, y0 + 1.14, jz);
-    addObj(fl);
-    const babyInJar = makeBabyXeno(0.28, false);
-    babyInJar.position.set(-14.6, y0 + 1.03, jz);
-    babyInJar.rotation.y = -Math.PI / 2 + (ji - 1) * 0.55;
-    addObj(babyInJar);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.04, 14), trimMat);
-    lid.position.set(-14.6, y0 + 1.36, jz);
-    addObj(lid);
-  }
-
-  // Dead baby xenomorph on the Science Lab floor
-  const deadBaby = makeBabyXeno(0.58, true);
-  deadBaby.position.set(-13.15, y0 + 0.05, -7.55);
-  deadBaby.rotation.set(0, 0.65, Math.PI / 2);
-  addObj(deadBaby);
-  const deadBabyBlood = new THREE.Mesh(
-    new THREE.CircleGeometry(0.28, 14),
-    new THREE.MeshStandardMaterial({ color: 0x39ff4a, emissive: 0x1ea82a, emissiveIntensity: 0.85, roughness: 0.2, transparent: true, opacity: 0.82 })
-  );
-  deadBabyBlood.rotation.x = -Math.PI / 2;
-  deadBabyBlood.position.set(-13.18, y0 + 0.014, -7.52);
-  addObj(deadBabyBlood);
 
   // CRT Diagnostic Monitor on counter
   box(0.42, 0.44, 0.56, -14.85, y0 + 1.21, -5.4, trimMat, true);
@@ -7240,9 +7323,11 @@ function buildScienceLab(y0) {
     brow.position.set(sx * 0.042, 0.232, 0.118);
     brow.rotation.z = sx * -0.08;
     ashHeadGroup.add(brow);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x38d8ff, emissiveIntensity: 1.25 });
+    ashHeadEyeMats.push(eyeMat);
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.016, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x38d8ff, emissiveIntensity: 1.25 })
+      eyeMat
     );
     eye.position.set(sx * 0.042, 0.205, 0.116);
     ashHeadGroup.add(eye);
@@ -7354,109 +7439,39 @@ function buildScienceLab(y0) {
   // North Wall Med-Sci Bench (z in [-9.55, -8.75], x in [-14.0, -9.6]): Microscope, Centrifuge, Bio-CRTs & X-Ray Lightbox
   box(4.4, 0.92, 0.80, -11.8, y0 + 0.46, -9.15, trimMat, true);
   box(4.44, 0.05, 0.84, -11.8, y0 + 0.945, -9.15, steelMat, true);
-  const xrayTex = makeCanvas(512, 320, (g, w, h) => {
-    g.fillStyle = '#06161c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff'; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20);
-    g.strokeStyle = '#9ee8ff'; g.lineWidth = 6;
-    for (let r = 0; r < 6; r++) {
-      g.beginPath(); g.ellipse(w / 2, 115 + r * 26, 95 - r * 6, 16, 0, 0, Math.PI * 2); g.stroke();
-    }
-    g.fillStyle = '#ff5248'; g.beginPath(); g.arc(w / 2 + 12, 168, 28, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#7dffa8'; g.font = '700 22px ui-monospace, monospace';
-    g.fillText('HOST SCAN // KANE, G.W.', 24, 42);
-    g.fillStyle = '#ffd26a'; g.fillText('PARASITE ATTACHED TO TRACHEA', 24, h - 24);
-  });
-  const xrayBox = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.75, 1.08),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: xrayTex, emissiveIntensity: 1.15 })
-  );
-  xrayBox.position.set(-12.0, y0 + 2.15, -9.48);
-  addObj(xrayBox);
+  // North wall MU-TH-UR blinking mainframe bank above console bench
+  const northBank = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.35, 0.16), ashBankMat);
+  northBank.position.set(-11.8, y0 + 1.72, -9.48);
+  addObj(northBank);
 
-  // Binocular Microscope
-  const micGroup = new THREE.Group();
-  micGroup.position.set(-13.35, y0 + 0.97, -9.12);
-  addObj(micGroup);
-  const micBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.30), steelMat);
-  const micArm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.08), trimMat);
-  micArm.position.set(0, 0.16, -0.08);
-  const micStage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.18), trimMat);
-  micStage.position.set(0, 0.14, 0.02);
-  const micTube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.22, 10), steelMat);
-  micTube.position.set(0, 0.30, -0.02);
-  micTube.rotation.x = 0.35;
-  const micSlide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.04), new THREE.MeshBasicMaterial({ color: 0x4ef0ff }));
-  micSlide.position.set(0, 0.155, 0.02);
-  micGroup.add(micBase, micArm, micStage, micTube, micSlide);
-
-  // Centrifuge & Glowing Test Tube Rack
-  const cent = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.22, 16), steelMat);
-  cent.position.set(-12.55, y0 + 1.08, -9.15);
-  addObj(cent);
-  box(0.42, 0.04, 0.16, -11.95, y0 + 0.99, -9.12, trimMat, false);
-  const vialGreen = new THREE.MeshStandardMaterial({ color: 0x39ff4a, emissive: 0x24d634, emissiveIntensity: 1.2, transparent: true, opacity: 0.85 });
-  const vialCyan = new THREE.MeshStandardMaterial({ color: 0x4ef0ff, emissive: 0x1ea8cc, emissiveIntensity: 1.1, transparent: true, opacity: 0.85 });
-  for (let tv = 0; tv < 5; tv++) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), tv % 2 === 0 ? vialGreen : vialCyan);
-    tube.position.set(-12.1 + tv * 0.075, y0 + 1.08, -9.12);
-    addObj(tube);
-  }
+  // Mainframe status CRT on North Console Bench + tape deck
   createTapeDeck(-10.35, y0 + 0.97, -9.15, 0, false);
-
-  // Dual Bio-Telemetry CRTs on North Bench
-  const bioTex = makeCanvas(256, 160, (g, w, h) => {
-    g.fillStyle = '#04140a'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#7dffa8'; g.font = '700 20px ui-monospace, monospace'; g.fillText('MOLECULAR ACID', 16, 38);
-    g.fillStyle = '#ff5248'; g.fillText('SILICON EXOSKELETON', 16, 82);
-    g.fillStyle = '#4ef0ff'; g.fillText('ORGANISM: PERFECT', 16, 126);
+  const sysTex = makeCanvas(256, 160, (g, w, h) => {
+    g.fillStyle = '#0e0a04'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = '#ffd27a'; g.font = '700 20px ui-monospace, monospace'; g.fillText('MU-TH-UR 6000', 16, 38);
+    g.fillStyle = '#7dffa8'; g.fillText('CORE: ONLINE', 16, 82);
+    g.fillStyle = '#ff6a56'; g.fillText('ORDER 937: LOCKED', 16, 126);
   });
-  box(0.54, 0.42, 0.36, -11.25, y0 + 1.18, -9.22, trimMat, true);
-  const bioScr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.30), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: bioTex, emissiveIntensity: 1.1 }));
-  bioScr.position.set(-11.25, y0 + 1.18, -9.035);
-  addObj(bioScr);
+  box(0.54, 0.42, 0.36, -11.45, y0 + 1.18, -9.22, trimMat, true);
+  const sysScr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.30), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: sysTex, emissiveIntensity: 1.15 }));
+  sysScr.position.set(-11.45, y0 + 1.18, -9.035);
+  addObj(sysScr);
+  box(0.54, 0.42, 0.36, -12.85, y0 + 1.18, -9.22, trimMat, true);
+  const sysScr2 = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.30), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: sysTex, emissiveIntensity: 0.95 }));
+  sysScr2.position.set(-12.85, y0 + 1.18, -9.035);
+  addObj(sysScr2);
 
-  // South Wall Bio-Containment Incubator Cabinet, Gas Cylinders & Rolling Lab Cart
-  box(1.9, 0.72, 0.85, -10.55, y0 + 0.36, -3.45, trimMat, true);
-  box(1.9, 0.25, 0.85, -10.55, y0 + 2.55, -3.45, trimMat, true);
-  const incGlass = new THREE.Mesh(new THREE.BoxGeometry(1.78, 1.72, 0.75), jarGlassMat);
-  incGlass.position.set(-10.55, y0 + 1.58, -3.45);
-  addObj(incGlass);
-  const incLight = new THREE.PointLight(0x4ef0ff, 1.35, 5, 2);
-  incLight.position.set(-10.55, y0 + 1.9, -3.45);
-  addObj(incLight);
-  for (const ix of [-11.0, -10.1]) {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.35, 16), jarGlassMat);
-    pod.position.set(ix, y0 + 1.52, -3.45);
-    addObj(pod);
-    const emb = makeBabyXeno(0.42, false);
-    emb.position.set(ix, y0 + 0.98, -3.45);
-    emb.rotation.y = Math.PI;
-    addObj(emb);
-  }
-  const tankMat = new THREE.MeshStandardMaterial({ color: 0x24483a, metalness: 0.48, roughness: 0.36 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a44a, metalness: 0.85, roughness: 0.25 });
-  for (const tx of [-12.1, -12.5, -12.9]) {
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.45, 14), tankMat);
-    tank.position.set(tx, y0 + 0.725, -3.45);
-    addObj(tank);
-    const domeT = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), tankMat);
-    domeT.position.set(tx, y0 + 1.45, -3.45);
-    addObj(domeT);
-    const vlv = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), brassMat);
-    vlv.position.set(tx, y0 + 1.60, -3.45);
-    addObj(vlv);
-  }
-  // Rolling Stainless Steel Lab Cart
-  box(0.85, 0.04, 0.55, -13.7, y0 + 0.82, -3.5, steelMat, true);
-  box(0.85, 0.04, 0.55, -13.7, y0 + 0.18, -3.5, steelMat, false);
-  for (const cx of [-14.08, -13.32]) {
-    for (const cz of [-3.72, -3.28]) box(0.04, 0.82, 0.04, cx, y0 + 0.41, cz, steelMat, false);
-  }
-  for (let v = 0; v < 3; v++) {
-    const flask = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.15, 10), v === 1 ? vialGreen : vialCyan);
-    flask.position.set(-13.9 + v * 0.2, y0 + 0.91, -3.5);
-    addObj(flask);
+  // South Wall MU-TH-UR 6000 Mainframe Data-Core Racks
+  const southRackLight = new THREE.PointLight(0xffb84d, 1.0, 6.0, 1.8);
+  southRackLight.position.set(-12.0, y0 + 2.2, -3.85);
+  addObj(southRackLight);
+  for (const rx of [-10.45, -11.95, -13.45]) {
+    box(1.18, 2.55, 0.62, rx, y0 + 1.275, -3.35, trimMat, true);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 1.85), ashBankMat);
+    panel.position.set(rx, y0 + 1.38, -3.665);
+    panel.rotation.y = Math.PI;
+    addObj(panel);
   }
 
   // Overhead Lab Gantry & Conduit Pipes above Ash's counter
@@ -7511,10 +7526,11 @@ function buildScienceLab(y0) {
   addObj(ashHit);
   interactables.push(ashHit);
 
-  // Living articulated Ash (standing still in the lab until inspected with E)
+  // Living articulated Ash (hidden until Ripley reads Special Order 937, then sneaks up from behind)
   ashAliveGroup = new THREE.Group();
-  ashAliveGroup.position.set(-12.0, y0, -6.3);
-  ashAliveGroup.rotation.y = yawForForward(new THREE.Vector3(1, 0, 0));
+  ashAliveGroup.position.set(-9.4, y0, -6.3);
+  ashAliveGroup.rotation.y = yawForForward(new THREE.Vector3(-1, 0, 0));
+  ashAliveGroup.visible = false;
   addObj(ashAliveGroup);
   const ashAliveHit = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 1.8, 0.9),
@@ -9718,10 +9734,10 @@ function buildLevel4Muthur(y3) {
     g.fillText('MU-TH-UR 6000 // INTERFACE 2037', 22, 46);
     g.fillStyle = '#ff5248';
     g.font = '700 28px ui-monospace, monospace';
-    g.fillText('SPECIAL ORDER 937 — PRIORITY ONE', 22, 108);
+    g.fillText('DESTRUCT SEQUENCE — OFFLINE', 22, 108);
     g.fillStyle = '#ffd26a';
     g.font = '600 24px ui-monospace, monospace';
-    g.fillText('CREW EXPENDABLE. [E] OVERRIDE', 22, 166);
+    g.fillText('AUTHORIZATION REQUIRED. [E]', 22, 166);
   });
   l4MuthurOverrideTex = makeCanvas(512, 256, (g, w, h) => {
     g.fillStyle = '#041218';
@@ -9731,7 +9747,7 @@ function buildLevel4Muthur(y3) {
     g.strokeRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#7dffa8';
     g.font = '700 26px ui-monospace, monospace';
-    g.fillText('SPECIAL ORDER 937 OVERRIDDEN', 22, 56);
+    g.fillText('DESTRUCT PREP AUTHORIZED', 22, 56);
     g.fillStyle = '#4ef0ff';
     g.font = '700 28px ui-monospace, monospace';
     g.fillText('EVA SPACEWALK UNLOCKED', 22, 122);
@@ -10697,6 +10713,7 @@ function movePlayer(dt) {
 }
 
 function pickTarget() {
+  if (lvKaneCamActive) return null;
   if (level5Active && !params.has('selftest') && (
     (l5Step === 'flight' && l5FlightT < 4.5) ||
     (l5Step === 'postboom' && l5PostBoomT < 2.8)
@@ -10736,11 +10753,22 @@ function pickTarget() {
     }
     if (ud.kind === 'messKeycard') return { type: 'messKeycard' };
     if (ud.kind === 'ashDoor') return { type: 'ashDoor' };
+    if (ud.kind === 'ashRetinaScanner') {
+      if (!ashRetinaUnlocked && ashSceneState === 'idle') return { type: 'ashRetinaScanner' };
+      continue;
+    }
+    if (ud.kind === 'ashMuthur') {
+      if (ashSceneState === 'idle') return { type: 'ashMuthur' };
+      continue;
+    }
     if (ud.kind === 'ashAlive') {
       if (ashSceneState === 'idle' && ashAliveGroup && ashAliveGroup.visible) return { type: 'ashAlive' };
       continue;
     }
-    if (ud.kind === 'ashHead') return { type: 'ashHead' };
+    if (ud.kind === 'ashHead') {
+      if (ashHeadGroup && ashHeadGroup.visible) return { type: 'ashHead' };
+      continue;
+    }
     if (ud.kind === 'upperExit') return { type: 'upperExit' };
     if (ud.kind === 'engDoor') return { type: 'engDoor' };
     if (ud.kind === 'brettNpc') return { type: 'brettNpc' };
@@ -10804,6 +10832,7 @@ function pickTarget() {
     if (ud.kind === 'lvInnerDoor') return { type: 'lvInnerDoor' };
     if (ud.kind === 'lvSuitRack') return { type: 'lvSuitRack' };
     if (ud.kind === 'lvConsole') return { type: 'lvConsole' };
+    if (ud.kind === 'lvKaneCam') return { type: 'lvKaneCam' };
     if (ud.kind === 'lvOuterDoor') return { type: 'lvOuterDoor' };
     if (ud.kind === 'jonesyCarrier') return { type: 'jonesyCarrier' };
     if (ud.kind === 'crewPortrait') return { type: 'crewPortrait', who: ud.who, label: ud.label };
@@ -11021,7 +11050,7 @@ function tryInteract() {
       toast('CARGO BAY LOCKED — VISIT NOSTROMO BRIDGE FIRST');
     } else if (!ashVisited || !ashInterrogated) {
       deny();
-      toast(!ashVisited ? 'CARGO BAY LOCKED — VISIT SCIENCE LAB FIRST' : 'CARGO BAY LOCKED — ACTIVATE ASH\'S HEAD IN SCIENCE LAB FIRST');
+      toast(!ashVisited ? 'CARGO BAY LOCKED — ACCESS MU-TH-UR 6000 FIRST' : 'CARGO BAY LOCKED — ACTIVATE ASH\'S HEAD IN MU-TH-UR FIRST');
     } else if (!cargoDoorOpen) {
       cargoDoorOpen = true;
       hydraulic();
@@ -11055,12 +11084,22 @@ function tryInteract() {
   } else if (target.type === 'ashDoor') {
     if (!bridgeVisited) {
       deny();
-      toast('SCIENCE LAB LOCKED — VISIT NOSTROMO BRIDGE FIRST');
+      toast('MU-TH-UR 6000 LOCKED — VISIT NOSTROMO BRIDGE FIRST');
     } else if (!ashDoorOpen) {
       ashDoorOpen = true;
       hydraulic();
       playDoorSound();
-      toast('SCIENCE LAB — STEP INSIDE');
+      toast('MU-TH-UR 6000 — SCAN EYE AT TERMINAL');
+    }
+  } else if (target.type === 'ashRetinaScanner') {
+    if (ashRetinaUnlocked) toast('BIOMETRIC LOCK ALREADY CLEARED');
+    else openRetinaScanner('ash');
+  } else if (target.type === 'ashMuthur') {
+    if (!ashRetinaUnlocked) {
+      deny();
+      toast('BIOMETRIC LOCK — USE EYE RETINA SCANNER RIGHT OF TERMINAL');
+    } else {
+      openMuthurTerminal('ash');
     }
   } else if (target.type === 'ashAlive') {
     if (ashSceneState === 'idle') {
@@ -11222,35 +11261,31 @@ function tryInteract() {
     if (!cryoComputerInspected) {
       deny();
       toast('INSPECT THE CENTRAL HYPERSLEEP COMPUTER FIRST');
+    } else if (lvEvaDone) {
+      deny();
+      toast('AIRLOCK SEALED — QUARANTINE LOCKDOWN');
     } else if (!lvInnerDoorOpen) {
       lvInnerDoorOpen = true;
       if (lvState === 'locked' || lvState === 'unlocked') lvState = 'in_airlock';
       hydraulic();
       playDoorSound();
-      toast('MAIN AIRLOCK — PUT ON YOUR PRESSURE SUIT');
+      toast('MAIN AIRLOCK — CYCLE HATCH AT THE LEFT CONSOLE (E)');
     }
-  } else if (target.type === 'lvSuitRack') {
-    if (!lvSuited) {
-      lvSuited = true;
-      if (lvState === 'in_airlock' || lvState === 'unlocked') lvState = 'suited';
-      playSharpButton();
-      toast('PRESSURE SUIT SEALED — CYCLE AIRLOCK CONSOLE');
-    } else {
-      toast('WEYLAND-YUTANI PRESSURE SUIT SEALED');
-    }
-  } else if (target.type === 'lvConsole') {
-    if (!lvSuited) {
-      deny();
-      toast('PUT ON YOUR PRESSURE SUIT AT THE SUIT RACK FIRST');
-    } else if (lvState === 'suited') {
+  } else if (target.type === 'lvKaneCam') {
+    if (lvKaneCamActive) {
+      exitKaneCam();
+    } else if (lvState === 'unlocked' || lvState === 'in_airlock' || lvState === 'suited') {
       lvState = 'cycling';
       lvT = 0;
       lvInnerDoorOpen = false;
       hydraulic();
       noiseBurst(0.18, 0.32, 95);
-      toast('INNER BULKHEAD SEALED — DEPRESSURIZING CHAMBER...');
+      toast('INNER BULKHEAD SEALED — DEPRESSURIZING (PRESS E AGAIN FOR KANE CAM)');
+    } else if (lvState === 'cycling' || lvState === 'eva_walk' || lvState === 'egg_scene' || lvState === 'return_walk' || lvState === 'quarantine') {
+      enterKaneCam();
     } else {
-      toast('AIRLOCK CYCLING COMPLETE');
+      deny();
+      toast('AIRLOCK CONSOLE STANDBY — INSPECT MU-TH-UR FIRST');
     }
   } else if (target.type === 'lvOuterDoor') {
     if (lvState === 'return_walk') {
@@ -11749,7 +11784,7 @@ function updateHud() {
   const inSubwayCar = level3Active && !level4Active && player.pos.x < -32.1;
   const inEvaSpacewalk = level4Active && !level5Active && player.pos.z > -79.0 && player.pos.x < -14.0;
   const inShuttle = level5Active && (player.pos.x - l5ShuttleOffsetX) > -3.6;
-  exitEl.textContent = survivorActive ? ('THE BASEMENT // ' + formatSurvTime(survTime)) : (inShuttle ? 'NARCISSUS SHUTTLE' : (level5Active ? 'SHUTTLE BAY' : (inEvaSpacewalk ? 'EVA SPACEWALK' : (inSubwayCar ? 'SUBWAY CAR' : (level4Active ? 'MU-TH-UR 6000' : (level3Active ? 'SUBWAY STATION' : (state === 'elevator2' ? 'ELEVATOR' : (inTunnel ? 'ESCAPE TUNNEL' : (inEngineRoom ? 'ENGINE ROOM' : (inBridge ? 'BRIDGE' : (inMessHall ? 'MESS HALL' : (inScienceLab ? 'SCIENCE LAB' : (upperActive ? 'UPPER DECK' : (state === 'elevator' ? 'ELEVATOR' : (bayActive ? 'CARGO BAY' : (inLvSurface ? 'LV-426 SURFACE' : (inMainAirlock ? 'MAIN AIRLOCK' : (inCryoBay ? 'HYPERSLEEP BAY' : (exitLift > 0.9 ? 'AIRLOCK OPEN' : (ready ? 'AIRLOCK READY' : 'AIRLOCK SEALED'))))))))))))))))))));
+  exitEl.textContent = survivorActive ? ('THE BASEMENT // ' + formatSurvTime(survTime)) : (inShuttle ? 'NARCISSUS SHUTTLE' : (level5Active ? 'SHUTTLE BAY' : (inEvaSpacewalk ? 'EVA SPACEWALK' : (inSubwayCar ? 'SUBWAY CAR' : (level4Active ? 'MU-TH-UR 6000' : (level3Active ? 'SUBWAY STATION' : (state === 'elevator2' ? 'ELEVATOR' : (inTunnel ? 'ESCAPE TUNNEL' : (inEngineRoom ? 'ENGINE ROOM' : (inBridge ? 'BRIDGE' : (inMessHall ? 'MESS HALL' : (inScienceLab ? 'MU-TH-UR 6000' : (upperActive ? 'UPPER DECK' : (state === 'elevator' ? 'ELEVATOR' : (bayActive ? 'CARGO BAY' : (inLvSurface ? 'LV-426 SURFACE' : (inMainAirlock ? 'MAIN AIRLOCK' : (inCryoBay ? 'HYPERSLEEP BAY' : (exitLift > 0.9 ? 'AIRLOCK OPEN' : (ready ? 'AIRLOCK READY' : 'AIRLOCK SEALED'))))))))))))))))))));
   exitEl.classList.toggle('ready', survivorActive ? survGenDone : (level5Active || level4Active || level3Active || upperActive || state === 'elevator' || state === 'elevator2' || (!bayActive && (ready || exitLift > 0.9))));
   const need = document.getElementById('need');
   if (survivorActive) {
@@ -11766,7 +11801,7 @@ function updateHud() {
   else if (level5Active && l5Step === 'postboom') need.textContent = 'Drifting through deep space...';
   else if (level5Active && l5Step === 'hypersleep') need.textContent = 'Alien destroyed — Enter Hypersleep Pod (E)';
   else if (level4Active && !l4MuthurDoorUnlocked) need.textContent = 'Use the Eye Retina Scanner to unlock MU-TH-UR 6000';
-  else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to override Special Order 937';
+  else if (level4Active && !l4MuthurOverridden) need.textContent = 'Access MU-TH-UR 6000 to authorize ship self-destruct';
   else if (level4Active && !l4SelfDestructArmed && l4CanistersPulled < 4) need.textContent = 'EVA Spacewalk: Pull coolant canisters (' + l4CanistersPulled + '/4)';
   else if (level4Active && !l4SelfDestructArmed) need.textContent = 'Pull the Self-Destruct Lever on the reactor platform';
   else if (level4Active && l4SelfDestructArmed) need.textContent = 'SELF-DESTRUCT T-MINUS ' + Math.ceil(l4SelfDestructTimer) + 's — ' + (level5Active ? 'LAUNCH THE NARCISSUS!' : 'Race to the Shuttle Bay!');
@@ -11784,7 +11819,7 @@ function updateHud() {
   else if (state === 'elevator2') need.textContent = 'Ascending to Level 3...';
   else if (inTunnel) need.textContent = steamActive ? 'Turn right to Level 3 Elevator' : 'Run to STEAM EMERGENCY at end of tunnel';
   else if (inMessHall) need.textContent = messSceneState === 'done' ? 'Mess Hall — Follow the crew through the EXIT door' : 'Mess Hall — Join the crew at the table';
-  else if (inScienceLab) need.textContent = !ashVisited ? 'Science Lab — Confront Ash at the counter (E)' : (!ashInterrogated ? 'Science Lab — Interrogate Ash\'s head on the counter (E)' : 'Ash: "You can\'t beat it" — Get to MU-TH-UR 6000 (Cargo Bay)');
+  else if (inScienceLab) need.textContent = !ashRetinaUnlocked ? 'MU-TH-UR 6000 — Scan your eye at the Retina Scanner (E)' : (!ashOrder937Read ? 'MU-TH-UR 6000 — Access terminal & read Special Order 937 (E)' : (!ashVisited ? 'MU-TH-UR 6000 — Something is moving behind you!' : (!ashInterrogated ? 'MU-TH-UR 6000 — Interrogate Ash\'s head on the console (E)' : 'Ash: "You can\'t beat it" — Get to Cargo Bay')));
   else if (upperActive) need.textContent = brettSceneState === 'idle' ? 'Enter Engine Room & inspect Brett to unlock the Exit' : 'Exit unlocked — head to the EXIT hatch!';
   else if (state === 'elevator') need.textContent = 'Ascending to Upper Deck...';
   else if (parkerChaseState === 'working') need.textContent = parkerAmbushTriggered ? 'Cargo Bay — Something just moved in the ceiling...' : 'Cargo Bay — Step inside or talk to Parker (E)';
@@ -11794,20 +11829,19 @@ function updateHud() {
   else if (exitLift > 0.9) {
     if (!bridgeVisited) need.textContent = inBridge ? 'Nostromo Bridge — Watch the ambush' : 'Proceed East to the Nostromo Bridge (E)';
     else if (inBridge && !dallasInspected) need.textContent = 'Inspect Captain Dallas in his chair (E)';
-    else if (!ashVisited) need.textContent = 'Science Lab unlocked — Head West to Ash\'s Lab (E)';
-    else if (!ashInterrogated) need.textContent = 'Science Lab — Interrogate Ash\'s head on the counter (E)';
+    else if (!ashVisited) need.textContent = 'MU-TH-UR 6000 unlocked — Head West to override access (E)';
+    else if (!ashInterrogated) need.textContent = 'MU-TH-UR 6000 — Interrogate Ash\'s head on the console (E)';
     else if (!cargoDoorOpen) need.textContent = 'Get to MU-TH-UR 6000 — Open Cargo Bay Airlock (E)';
     else need.textContent = 'Get to MU-TH-UR 6000 — Enter Cargo Bay Airlock';
   }
   else if (ready) need.textContent = 'Open the airlock at the end of the hall';
   else if (inLvSurface || inMainAirlock || (inCryoBay && cryoComputerInspected && !lvEvaDone)) {
     if (!lvInnerDoorOpen && !lvEvaDone) need.textContent = 'Proceed East to the Main Airlock (E)';
-    else if (!lvSuited) need.textContent = 'Main Airlock — Put on Pressure Suit at the Suit Rack (E)';
-    else if (lvState === 'suited') need.textContent = 'Main Airlock — Cycle the Airlock Console (E)';
-    else if (lvState === 'cycling') need.textContent = lvT < 1.1 ? 'Main Airlock — Inner bulkhead sealed, depressurizing...' : (lvT < 3.0 ? 'Main Airlock — Venting atmosphere & unlocking outer hatch...' : 'Main Airlock — Outer hatch opening, lowering ramp to LV-426...');
-    else if (lvState === 'eva_walk') need.textContent = 'LV-426 — Follow Dallas, Kane & Lambert to the Egg Pit';
-    else if (lvState === 'egg_scene') need.textContent = 'LV-426 — Kane is inspecting an Ovomorph egg...';
-    else if (lvState === 'return_walk') need.textContent = 'Kane is down! Return to the Nostromo Main Airlock';
+    else if (lvState === 'in_airlock' || lvState === 'unlocked' || lvState === 'suited') need.textContent = 'Main Airlock — Cycle the Airlock Console (E)';
+    else if (lvState === 'cycling') need.textContent = lvT < 1.1 ? 'Main Airlock — Depressurizing... (E on console for Kane Cam)' : (lvT < 3.0 ? 'Main Airlock — Venting atmosphere & unlocking outer hatch...' : 'Main Airlock — Outer hatch opening... (E for Kane Cam)');
+    else if (lvState === 'eva_walk') need.textContent = lvKaneCamActive ? 'CAM 02 (Kane) — Approaching the Egg Pit  ([E] Airlock)' : 'Airlock Console (E) — Switch to Kane\'s Helmet Cam';
+    else if (lvState === 'egg_scene') need.textContent = lvKaneCamActive ? 'CAM 02 (Kane) — Inspecting an Ovomorph egg...  ([E] Airlock)' : 'Airlock Console (E) — Kane is inspecting an Ovomorph egg...';
+    else if (lvState === 'return_walk') need.textContent = lvKaneCamActive ? 'CAM 02 (Kane) — Crew carrying Kane back to Airlock...' : 'Kane is down! Crew returning to the Airlock...';
     else if (lvState === 'quarantine') need.textContent = 'Quarantine standoff — Ash is at the override console...';
     else need.textContent = !l1InfirmaryDone ? 'Examine Kane in the Infirmary (West Cryo Door)' : 'Kane recovered — Head to the Mess Hall';
   }
@@ -11876,19 +11910,23 @@ function updateHud() {
   } else if (target.type === 'cargoDoor') {
     if (cargoDoorOpen) prompt.textContent = '';
     else if (!bridgeVisited) prompt.textContent = 'LOCKED  —  VISIT NOSTROMO BRIDGE FIRST';
-    else if (!ashVisited) prompt.textContent = 'LOCKED  —  VISIT SCIENCE LAB FIRST';
-    else if (!ashInterrogated) prompt.textContent = 'LOCKED  —  ACTIVATE ASH\'S HEAD IN SCIENCE LAB FIRST';
+    else if (!ashVisited) prompt.textContent = 'LOCKED  —  ACCESS MU-TH-UR 6000 FIRST';
+    else if (!ashInterrogated) prompt.textContent = 'LOCKED  —  ACTIVATE ASH\'S HEAD IN MU-TH-UR FIRST';
     else prompt.textContent = 'E  —  OPEN CARGO BAY';
   } else if (target.type === 'parkerAlive') {
     prompt.textContent = (parkerChaseState === 'working' && !parkerTalked) ? 'E  —  TALK TO PARKER' : '';
   } else if (target.type === 'bridgeDoor') {
     prompt.textContent = bridgeDoorOpen ? '' : 'E  —  OPEN BRIDGE';
   } else if (target.type === 'ashDoor') {
-    prompt.textContent = ashDoorOpen ? '' : (bridgeVisited ? 'E  —  OPEN SCIENCE LAB' : 'LOCKED  —  VISIT NOSTROMO BRIDGE FIRST');
+    prompt.textContent = ashDoorOpen ? '' : (bridgeVisited ? 'E  —  OPEN MU-TH-UR 6000' : 'LOCKED  —  VISIT NOSTROMO BRIDGE FIRST');
+  } else if (target.type === 'ashRetinaScanner') {
+    prompt.textContent = ashRetinaUnlocked ? 'BIOMETRIC MATCH: E. RIPLEY' : 'E  —  SCAN EYE (RETINA SCANNER)';
+  } else if (target.type === 'ashMuthur') {
+    prompt.textContent = ashRetinaUnlocked ? 'E  —  ACCESS MU-TH-UR 6000 (SPECIAL ORDER 937)' : 'LOCKED  —  USE EYE RETINA SCANNER FIRST';
   } else if (target.type === 'ashAlive') {
     prompt.textContent = ashSceneState === 'idle' ? 'E  —  INSPECT ASH' : '';
   } else if (target.type === 'ashHead') {
-    prompt.textContent = ashInterrogated ? 'ASH: "YOU HAVE MY SYMPATHIES."' : 'E  —  INTERROGATE ASH';
+    prompt.textContent = ashUnplugged ? 'ASH — POWER DISCONNECTED' : 'E  —  INTERROGATE ASH';
   } else if (target.type === 'messKeycard') {
     prompt.textContent = hasMessKeycard ? '' : 'E  —  PICK UP CREW KEYCARD';
   } else if (target.type === 'engDoor') {
@@ -12026,10 +12064,20 @@ function updateHud() {
     prompt.textContent = lvSuited ? 'PRESSURE SUIT SEALED' : 'E  —  PUT ON PRESSURE SUIT';
   } else if (target.type === 'lvConsole') {
     if (!lvSuited) prompt.textContent = 'PUT ON PRESSURE SUIT FIRST';
-    else if (lvState === 'suited') prompt.textContent = 'E  —  CYCLE AIRLOCK & LOWER RAMP';
+    else if (lvState === 'suited') prompt.textContent = 'E  —  CYCLE AIRLOCK DOOR';
     else prompt.textContent = 'AIRLOCK CYCLED';
+  } else if (target.type === 'lvKaneCam') {
+    if (lvKaneCamActive) {
+      prompt.textContent = 'E  —  RETURN TO AIRLOCK';
+    } else if (lvState === 'unlocked' || lvState === 'in_airlock' || lvState === 'suited') {
+      prompt.textContent = 'E  —  CYCLE AIRLOCK & LOWER RAMP';
+    } else if (lvState === 'cycling' || lvState === 'eva_walk' || lvState === 'egg_scene' || lvState === 'return_walk' || lvState === 'quarantine') {
+      prompt.textContent = 'E  —  SWITCH TO KANE HELMET CAM';
+    } else {
+      prompt.textContent = 'AIRLOCK STANDBY';
+    }
   } else if (target.type === 'lvOuterDoor') {
-    prompt.textContent = lvState === 'return_walk' ? 'E  —  REQUEST QUARANTINE ENTRY' : '';
+    prompt.textContent = '';
   } else if (target.type === 'jonesyCarrier') {
     prompt.textContent = 'E  —  INSPECT JONESY CARRIER';
   } else if (target.type === 'crewPortrait') {
@@ -12452,7 +12500,20 @@ function restartLevel() {
     ashSceneT = 0;
     ashHitCount = 0;
     if (ashDoorMesh) ashDoorMesh.position.y = 1.17;
-    if (ashAliveGroup) { ashAliveGroup.visible = true; ashAliveGroup.position.set(-12.0, 0, -6.3); ashAliveGroup.rotation.set(0, yawForForward(new THREE.Vector3(1, 0, 0)), 0); }
+    ashRetinaUnlocked = false;
+    ashOrder937Read = false;
+    ashMuthurStep = 0;
+    ashMuthurLogLines = [];
+    ashHeadStep = 0;
+    ashHeadLogLines = [];
+    ashHeadDone = false;
+    ashUnplugged = false;
+    ashEyeGlow = 1.0;
+    for (const em of ashHeadEyeMats) { em.color.setHex(0x4ef0ff); em.emissive.setHex(0x38d8ff); em.emissiveIntensity = 1.25; }
+    if (ashRetinaLedMat) ashRetinaLedMat.emissive.setHex(0xff3828);
+    if (ashRetinaLight) { ashRetinaLight.color.setHex(0xff3828); ashRetinaLight.intensity = 1.0; }
+    if (ashMuthurScreen && ashMuthurLockTex) { ashMuthurScreen.material.emissiveMap = ashMuthurLockTex; ashMuthurScreen.material.needsUpdate = true; }
+    if (ashAliveGroup) { ashAliveGroup.visible = false; ashAliveGroup.position.set(-9.4, 0, -6.3); ashAliveGroup.rotation.set(0, yawForForward(new THREE.Vector3(-1, 0, 0)), 0); }
     if (ashAliveLegL) ashAliveLegL.rotation.x = 0;
     if (ashAliveLegR) ashAliveLegR.rotation.x = 0;
     if (ashAliveArmL) ashAliveArmL.rotation.x = 0;
@@ -13119,21 +13180,27 @@ function pickupMessKeycard() {
 }
 
 function interrogateAsh() {
-  if (ashInterrogated) {
-    playAshCanYouHearMe();
-    toast('ASH: "YOU HAVE MY SYMPATHIES."');
+  if (ashUnplugged || ashInterrogated) {
+    toast('ASH — POWER DISCONNECTED.');
     return;
   }
+  openMuthurTerminal('ash_head');
+}
+
+function disconnectAshPower() {
+  if (ashUnplugged) return;
+  ashUnplugged = true;
   ashInterrogated = true;
   if (ashCrtScreen && ashCrtWarnTex) {
     ashCrtScreen.material.emissiveMap = ashCrtWarnTex;
     ashCrtScreen.material.needsUpdate = true;
   }
   playSharpButton();
-  playAshCanYouHearMe();
-  noiseBurst(0.45, 0.2, 850);
-  blip(240, 0.25, 'sawtooth', 0.06);
-  toast('ASH: "STEAM THE TUNNEL... EXIT OVERRIDE LOGGED."');
+  noiseBurst(0.5, 0.28, 620);
+  blip(320, 0.14, 'sawtooth', 0.08);
+  setTimeout(() => blip(140, 0.26, 'sawtooth', 0.06), 110);
+  setTimeout(() => blip(62, 0.34, 'sine', 0.05), 240);
+  toast('POWER DISCONNECTED — CARGO BAY OVERRIDE LOGGED.');
 }
 
 function releaseUpperAlien() {
@@ -13405,35 +13472,76 @@ function resetLevel3Train() {
 }
 
 const MUTHUR_PROMPTS = [
-  'REQUEST CLARIFICATION ON SCIENCE INABILITY TO NEUTRALIZE ALIEN',
-  'QUERY RESTRICTED SCIENCE DIRECTIVE',
-  'EMERGENCY COMMAND OVERRIDE 100375. WHAT IS SPECIAL ORDER 937?',
-  'CONFIRM OVERRIDE AUTHORIZATION'
+  'INITIATE EMERGENCY DESTRUCT SEQUENCE',
+  'OVERRIDE DIRECTIVE 937 — PREPARE SHIP FOR DESTRUCTION',
+  'UNLOCK EVA SPACEWALK & REACTOR COOLANT ACCESS',
+  'CONFIRM AUTHORIZATION — BLOW THE SHIP'
+];
+
+const ASH_MUTHUR_PROMPTS = [
+  'EMERGENCY COMMAND OVERRIDE 100375. ACCESS SPECIAL ORDER 937',
+  'CONFIRM SCIENCE OFFICER OVERRIDE — DISPLAY DIRECTIVE'
+];
+
+const ASH_HEAD_PROMPTS = [
+  'RIPLEY: "What were your orders, Ash? What was Special Order 937?"',
+  'RIPLEY: "How do we kill it, Ash? There has to be a way to destroy it."',
+  'RIPLEY: "You know what it is. Tell me what we\'re dealing with."',
+  'RIPLEY: "You admire it."',
+  'RIPLEY: "I\'ve heard enough."'
 ];
 
 function renderMuthurTerminal() {
   const logEl = document.getElementById('muthur-log');
   const textEl = document.getElementById('muthur-cmd-text');
   const badgeEl = document.getElementById('muthur-cmd-badge');
+  const isAsh = muthurContext === 'ash';
+  const isHead = muthurContext === 'ash_head';
+  const lines = isHead ? ashHeadLogLines : (isAsh ? ashMuthurLogLines : l4MuthurLogLines);
+  const done = isHead ? ashHeadDone : (isAsh ? ashOrder937Read : l4MuthurOverridden);
+  const prompts = isHead ? ASH_HEAD_PROMPTS : (isAsh ? ASH_MUTHUR_PROMPTS : MUTHUR_PROMPTS);
+  const step = isHead ? ashHeadStep : (isAsh ? ashMuthurStep : l4MuthurStep);
   if (logEl) {
-    logEl.innerHTML = l4MuthurLogLines.map((l) => `<div class="muthur-line ${l.cls || 'sys'}">${l.text}</div>`).join('');
+    logEl.innerHTML = lines.map((l) => `<div class="muthur-line ${l.cls || 'sys'}">${l.text}</div>`).join('');
     logEl.scrollTop = logEl.scrollHeight;
   }
   if (textEl && badgeEl) {
-    if (l4MuthurOverridden) {
-      textEl.textContent = 'CLOSE TERMINAL & PROCEED TO EVA AIRLOCK';
-      badgeEl.textContent = 'EXIT [E / ESC]';
+    if (done) {
+      if (isHead) {
+        textEl.textContent = 'PULL PLUG — DISCONNECT ASH\'S POWER';
+        badgeEl.textContent = 'E — PULL PLUG';
+      } else {
+        textEl.textContent = isAsh ? 'CLOSE TERMINAL' : 'CLOSE TERMINAL & PROCEED TO EVA AIRLOCK';
+        badgeEl.textContent = 'EXIT [E / ESC]';
+      }
     } else {
-      textEl.textContent = '> ' + MUTHUR_PROMPTS[Math.min(l4MuthurStep, MUTHUR_PROMPTS.length - 1)];
-      badgeEl.textContent = 'TRANSMIT [ENTER]';
+      textEl.textContent = isHead ? prompts[Math.min(step, prompts.length - 1)] : ('> ' + prompts[Math.min(step, prompts.length - 1)]);
+      badgeEl.textContent = isHead ? 'SPEAK [E / ENTER]' : 'TRANSMIT [ENTER]';
     }
   }
 }
 
-function openMuthurTerminal() {
+function openMuthurTerminal(ctx = 'l4') {
   if (l4MuthurOpen) return;
+  muthurContext = ctx;
   l4MuthurOpen = true;
-  if (l4MuthurLogLines.length === 0) {
+  if (ctx === 'ash_head') {
+    if (ashHeadLogLines.length === 0) {
+      ashHeadLogLines = [
+        { cls: 'sys', text: 'HYPERDYNE SYSTEMS 120-A/2 // NEURAL LINK ACTIVE' },
+        { cls: 'sys', text: 'POWER RELAY: CONNECTED (UNSTABLE)' }
+      ];
+    }
+    playAshCanYouHearMe();
+  } else if (ctx === 'ash') {
+    if (ashMuthurLogLines.length === 0) {
+      ashMuthurLogLines = [
+        { cls: 'sys', text: 'MU-TH-UR 6000 // INTERFACE 2037 — SCIENCE SUB-TERMINAL' },
+        { cls: 'sys', text: 'BIOMETRIC MATCH: WARRANT OFFICER E. RIPLEY' },
+        { cls: 'warn', text: 'WARNING: SPECIAL ORDER 937 — SCIENCE OFFICER EYES ONLY.' }
+      ];
+    }
+  } else if (l4MuthurLogLines.length === 0) {
     l4MuthurLogLines = [
       { cls: 'sys', text: 'MU-TH-UR 6000 // INTERFACE 2037 READY.' },
       { cls: 'sys', text: 'COMMAND AUTHORITY: WARRANT OFFICER E. RIPLEY' }
@@ -13448,14 +13556,34 @@ function openMuthurTerminal() {
 
 function closeMuthurTerminal() {
   if (!l4MuthurOpen) return;
+  const wasAsh = muthurContext === 'ash';
   l4MuthurOpen = false;
   const el = document.getElementById('muthur-terminal');
   if (el) { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true'); }
   if (state === 'play' && canvas.requestPointerLock) canvas.requestPointerLock();
+  if (wasAsh && ashOrder937Read && ashSceneState === 'idle') {
+    const SCI_OX = 2.79, SCI_OZ = 4.1;
+    const pLocalX = player.pos.x - SCI_OX;
+    const pLocalZ = player.pos.z - SCI_OZ;
+    ashPlayerStartX = player.pos.x;
+    ashPlayerStartZ = player.pos.z;
+    ashSneakStartX = Math.min(-9.35, Math.max(pLocalX + 2.1, -11.6));
+    ashSneakStartZ = Math.max(-8.1, Math.min(-4.5, pLocalZ));
+    ashSceneState = 'sneaking';
+    ashSceneT = 0;
+    if (ashAliveGroup) {
+      ashAliveGroup.visible = true;
+      ashAliveGroup.position.set(ashSneakStartX, 0, ashSneakStartZ);
+      ashAliveGroup.rotation.set(0, yawForForward(new THREE.Vector3(-1, 0, 0)), 0);
+    }
+    toast('SPECIAL ORDER 937: "CREW EXPENDABLE."');
+  }
 }
 
-function openRetinaScanner() {
-  if (l4RetinaOpen || l4MuthurDoorUnlocked) return;
+function openRetinaScanner(ctx = 'l4') {
+  if (l4RetinaOpen) return;
+  if (ctx === 'ash' ? ashRetinaUnlocked : l4MuthurDoorUnlocked) return;
+  retinaContext = ctx;
   l4RetinaOpen = true;
   l4RetinaHolding = false;
   l4RetinaProgress = 0;
@@ -13630,7 +13758,8 @@ function updateRetinaScan(dt) {
     drawRetinaCanvas(now);
     if (now - l4RetinaGrantedAt >= 0.9) {
       closeRetinaScanner();
-      toast('BIOMETRIC MATCH: E. RIPLEY — MU-TH-UR UNLOCKED');
+      if (retinaContext === 'ash') toast('BIOMETRIC MATCH: E. RIPLEY — ACCESS MU-TH-UR 6000');
+      else toast('BIOMETRIC MATCH: E. RIPLEY — MU-TH-UR UNLOCKED');
     }
     return;
   }
@@ -13644,15 +13773,25 @@ function updateRetinaScan(dt) {
     }
     if (l4RetinaProgress >= 1) {
       l4RetinaGrantedAt = now;
-      l4MuthurDoorUnlocked = true;
-      if (l4RetinaLedMat) l4RetinaLedMat.emissive.setHex(0x39ff88);
-      if (l4RetinaLight) { l4RetinaLight.color.setHex(0x39ff88); l4RetinaLight.intensity = 1.2; }
+      if (retinaContext === 'ash') {
+        ashRetinaUnlocked = true;
+        if (ashRetinaLedMat) ashRetinaLedMat.emissive.setHex(0x39ff88);
+        if (ashRetinaLight) { ashRetinaLight.color.setHex(0x39ff88); ashRetinaLight.intensity = 1.25; }
+        if (ashMuthurScreen && ashMuthurOpenTex) {
+          ashMuthurScreen.material.emissiveMap = ashMuthurOpenTex;
+          ashMuthurScreen.material.needsUpdate = true;
+        }
+      } else {
+        l4MuthurDoorUnlocked = true;
+        if (l4RetinaLedMat) l4RetinaLedMat.emissive.setHex(0x39ff88);
+        if (l4RetinaLight) { l4RetinaLight.color.setHex(0x39ff88); l4RetinaLight.intensity = 1.2; }
+        hydraulic();
+        playDoorSound();
+      }
       const tel = document.getElementById('retina-telemetry');
       if (tel) tel.classList.add('granted');
       blip(784, 0.09, 'sine', 0.09);
       setTimeout(() => blip(1046, 0.16, 'sine', 0.1), 90);
-      hydraulic();
-      playDoorSound();
     }
   } else if (l4RetinaProgress > 0) {
     l4RetinaProgress = Math.max(0, l4RetinaProgress - dt * 0.25);
@@ -13685,6 +13824,61 @@ function completeL4MuthurOverride() {
 }
 
 function advanceMuthurTerminal() {
+  if (muthurContext === 'ash_head') {
+    if (ashHeadDone) {
+      disconnectAshPower();
+      closeMuthurTerminal();
+      return;
+    }
+    const line = ASH_HEAD_PROMPTS[ashHeadStep];
+    if (!line) return;
+    ashHeadLogLines.push({ cls: 'cmd', text: line });
+    playSharpButton();
+    if (ashHeadStep === 0) {
+      ashHeadLogLines.push({ cls: 'warn', text: 'ASH: "Ensure return of the organism for analysis. All other considerations secondary. Crew expendable."' });
+      ashHeadStep = 1;
+    } else if (ashHeadStep === 1) {
+      ashHeadLogLines.push({ cls: 'warn', text: 'ASH: "You can\'t."' });
+      ashHeadStep = 2;
+    } else if (ashHeadStep === 2) {
+      ashHeadLogLines.push({ cls: 'warn', text: 'ASH: "You still don\'t understand what you\'re dealing with, do you? The perfect organism. Its structural perfection is matched only by its hostility."' });
+      ashHeadStep = 3;
+    } else if (ashHeadStep === 3) {
+      ashHeadLogLines.push({ cls: 'warn', text: 'ASH: "I admire its purity. A survivor... unclouded by conscience, remorse, or delusions of morality."' });
+      ashHeadStep = 4;
+    } else if (ashHeadStep === 4) {
+      ashHeadLogLines.push({ cls: 'warn', text: 'ASH: "I can\'t lie to you about your chances, but... you have my sympathies."' });
+      ashHeadDone = true;
+      ashHeadStep = 5;
+    }
+    renderMuthurTerminal();
+    return;
+  }
+  if (muthurContext === 'ash') {
+    if (ashOrder937Read) {
+      closeMuthurTerminal();
+      return;
+    }
+    const cmd = ASH_MUTHUR_PROMPTS[ashMuthurStep];
+    if (!cmd) return;
+    ashMuthurLogLines.push({ cls: 'cmd', text: '> ' + cmd });
+    playSharpButton();
+    if (ashMuthurStep === 0) {
+      ashMuthurLogLines.push({ cls: 'sys', text: 'OVERRIDE 100375 ACCEPTED. DECRYPTING SPECIAL ORDER 937...' });
+      blip(780, 0.10, 'sine', 0.06);
+      ashMuthurStep = 1;
+    } else if (ashMuthurStep === 1) {
+      ashMuthurLogLines.push({
+        cls: 'warn',
+        text: 'SPECIAL ORDER 937 — PRIORITY ONE.\nNOSTROMO REROUTED TO NEW CO-ORDINATES.\nINVESTIGATE LIFE FORM. GATHER SPECIMEN.\nINSURE RETURN OF ORGANISM FOR ANALYSIS.\nALL OTHER CONSIDERATIONS SECONDARY.\nCREW WAS DESIGNATED AS "EXPENDABLE".'
+      });
+      scoreBlip();
+      ashOrder937Read = true;
+      ashMuthurStep = 2;
+    }
+    renderMuthurTerminal();
+    return;
+  }
   if (l4MuthurOverridden) {
     closeMuthurTerminal();
     return;
@@ -13694,20 +13888,19 @@ function advanceMuthurTerminal() {
   l4MuthurLogLines.push({ cls: 'cmd', text: '> ' + cmd });
   playSharpButton();
   if (l4MuthurStep === 0) {
-    l4MuthurLogLines.push({ cls: 'sys', text: 'UNABLE TO CLARIFY.' });
+    l4MuthurLogLines.push({ cls: 'warn', text: 'NEGATIVE. PRIORITY ONE REMAINS ACTIVE: SPECIAL ORDER 937.' });
     blip(320, 0.09, 'square', 0.05);
     l4MuthurStep = 1;
   } else if (l4MuthurStep === 1) {
-    l4MuthurLogLines.push({ cls: 'warn', text: 'SPECIAL ORDER 937 — SCIENCE OFFICER EYES ONLY.' });
-    l4MuthurLogLines.push({ cls: 'warn', text: 'ACCESS DENIED.' });
+    l4MuthurLogLines.push({ cls: 'warn', text: 'DESTRUCTION REQUIRES COOLANT DISENGAGEMENT. MANUAL OVERRIDE ONLY.' });
     deny();
     l4MuthurStep = 2;
   } else if (l4MuthurStep === 2) {
-    l4MuthurLogLines.push({ cls: 'sys', text: 'OVERRIDE 100375 ACCEPTED. CONFIRM AUTHORIZATION.' });
+    l4MuthurLogLines.push({ cls: 'sys', text: 'COMMAND AUTHORITY VERIFIED. CONFIRM DESTRUCT AUTHORIZATION.' });
     blip(780, 0.10, 'sine', 0.06);
     l4MuthurStep = 3;
   } else if (l4MuthurStep === 3) {
-    l4MuthurLogLines.push({ cls: 'warn', text: 'SPECIAL ORDER 937:\nNOSTROMO REROUTED TO NEW CO-ORDINATES.\nINVESTIGATE LIFE FORM. GATHER SPECIMEN.\nPRIORITY ONE. INSURE RETURN OF ORGANISM FOR ANALYSIS.\nALL OTHER CONSIDERATIONS SECONDARY.\nCREW EXPENDABLE.' });
+    l4MuthurLogLines.push({ cls: 'warn', text: 'DESTRUCT PREP AUTHORIZED.\nPULL 4 COOLANT CANISTERS ON EVA SPACEWALK.\nTHEN ENGAGE SELF-DESTRUCT LEVER ON REACTOR PLATFORM.' });
     l4MuthurLogLines.push({ cls: 'sys', text: 'EVA SPACEWALK AIRLOCK UNLOCKED.' });
     scoreBlip();
     completeL4MuthurOverride();
@@ -15706,7 +15899,68 @@ function resetL1Infirmary() {
   drawL1InfirmaryCrt(0);
 }
 
+function drawKaneCamConsole(g, w, h) {
+  g.fillStyle = '#04120a';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#58e88c';
+  g.lineWidth = 3;
+  g.strokeRect(4, 4, w - 8, h - 8);
+  g.fillStyle = 'rgba(88, 232, 140, 0.12)';
+  for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 2);
+  g.fillStyle = '#7dffab';
+  g.font = '700 16px ui-monospace, monospace';
+  g.fillText('CAM 02 // KANE', 14, 30);
+  g.fillStyle = (lvState === 'egg_scene' || lvState === 'return_walk') ? '#ff6a52' : '#ffd57a';
+  g.font = '700 13px ui-monospace, monospace';
+  const line =
+    lvState === 'egg_scene' ? 'BIO-ALERT!' :
+    lvState === 'return_walk' ? 'MAN DOWN!' :
+    lvState === 'eva_walk' ? 'LV-426 LIVE' :
+    lvState === 'cycling' ? 'CYCLING...' :
+    'STANDBY';
+  const needCycle = (lvState === 'locked' || lvState === 'unlocked' || lvState === 'in_airlock' || lvState === 'suited');
+  g.fillText('FEED: ' + (needCycle ? 'LOCKED' : line), 14, 58);
+  g.fillStyle = '#a8ffbe';
+  g.font = '600 13px ui-monospace, monospace';
+  g.fillText(needCycle ? '[E] CYCLE AIRLOCK' : '[E] KANE HELMET CAM', 14, 96);
+}
+
+function enterKaneCam() {
+  if (lvKaneCamActive || !lvKane) return;
+  lvKaneCamActive = true;
+  lvKaneCamSavedPos = player.pos.clone();
+  lvKaneCamSavedYaw = yaw;
+  lvKaneCamSavedPitch = pitch;
+  const hudEl = document.getElementById('kane-cam-hud');
+  if (hudEl) hudEl.classList.add('active');
+  playSharpButton();
+  noiseBurst(0.14, 0.14, 900);
+  toast('CAM 02 — KANE HELMET FEED  ([E] RETURN TO AIRLOCK)');
+}
+
+function exitKaneCam(msg) {
+  if (!lvKaneCamActive) return;
+  lvKaneCamActive = false;
+  if (lvKane && lvKane.head) lvKane.head.visible = true;
+  if (lvKaneCamSavedPos) player.pos.copy(lvKaneCamSavedPos);
+  yaw = lvKaneCamSavedYaw;
+  pitch = lvKaneCamSavedPitch;
+  const hudEl = document.getElementById('kane-cam-hud');
+  if (hudEl) {
+    hudEl.classList.remove('active');
+    hudEl.classList.remove('alert');
+  }
+  const flashEl = document.getElementById('kane-cam-flash');
+  if (flashEl) flashEl.style.opacity = '0';
+  if (msg) {
+    playSharpButton();
+    noiseBurst(0.12, 0.12, 700);
+    toast(msg);
+  }
+}
+
 function resetLv426() {
+  exitKaneCam();
   lvState = 'locked';
   lvT = 0;
   lvSuited = false;
@@ -15720,6 +15974,7 @@ function resetLv426() {
   if (lvOuterDoorMesh) lvOuterDoorMesh.position.y = 1.2;
   lvRampOpen = 0;
   if (lvRampGroup) lvRampGroup.rotation.z = 1.42;
+  if (lvSurfaceGroup) lvSurfaceGroup.visible = true;
   if (lvStrobeLight) lvStrobeLight.intensity = 0;
   const resetCrewPos = [
     [lvDallas, 9.8, 0, 23.0, -Math.PI / 2],
@@ -15739,8 +15994,8 @@ function resetLv426() {
   }
   if (lvAsh) {
     lvAsh.grp.visible = false;
-    lvAsh.grp.position.set(10.6, 0, 22.1);
-    lvAsh.grp.rotation.set(0, Math.PI, 0);
+    lvAsh.grp.position.set(10.80, 0, 22.1);
+    lvAsh.grp.rotation.set(0, -Math.PI / 2, 0);
     lvAsh.armR.rotation.set(0, 0, 0);
   }
   for (const p of lvEggPetals) p.rotation.z = 0;
@@ -15754,6 +16009,19 @@ function resetLv426() {
 
 function updateLv426(dt) {
   const now = performance.now() * 0.001;
+  // Keep Ripley inside the airlock while the crew is outside on LV-426
+  if ((lvState === 'cycling' || lvState === 'eva_walk' || lvState === 'egg_scene' || lvState === 'return_walk' || lvState === 'quarantine') &&
+      !lvKaneCamActive && player.pos.z >= 21.0 && player.pos.z <= 26.6 && player.pos.x > 11.75) {
+    player.pos.x = 11.75;
+  }
+  if (lvKaneCamCtx && lvKaneCamTex) {
+    lvKaneCamAccum += dt;
+    if (lvKaneCamAccum >= 0.35) {
+      lvKaneCamAccum = 0;
+      drawKaneCamConsole(lvKaneCamCtx, 192, 128);
+      lvKaneCamTex.needsUpdate = true;
+    }
+  }
   // Animate doors & ramp
   const innerTarget = lvInnerDoorOpen ? 1 : 0;
   lvInnerDoorLift += (innerTarget - lvInnerDoorLift) * (1 - Math.exp(-dt * 5));
@@ -15767,21 +16035,35 @@ function updateLv426(dt) {
   lvRampOpen += (rampTarget - lvRampOpen) * (1 - Math.exp(-dt * 3.5));
   if (lvRampGroup) lvRampGroup.rotation.z = lerp(1.42, -Math.atan2(1.2, 4.3), lvRampOpen);
 
-  // Drifting LV-426 dust
-  for (const d of lvDust) {
-    d.mesh.position.z = d.z0 + Math.sin(now * d.speed + d.phase) * 0.85;
-    d.mesh.position.x = d.x0 + Math.cos(now * 0.6 * d.speed + d.phase) * 0.45;
+  // Seal inner airlock door behind Ripley once she leaves after Kane is carried in, and hide LV-426 once outer door closes
+  if (lvState === 'done') {
+    if (lvOuterDoorOpen) lvOuterDoorOpen = false;
+    if (lvInnerDoorOpen && player.pos.x < 6.0) {
+      lvInnerDoorOpen = false;
+      hydraulic();
+      playDoorSound();
+    }
+    if (lvSurfaceGroup && lvSurfaceGroup.visible && lvOuterDoorLift <= 0.05) {
+      lvSurfaceGroup.visible = false;
+    }
   }
-  // Pulsing distress beacon signal near the eggs
-  if (lvBeaconOrbMat && lvBeaconLight) {
-    const bp = (now * 0.48) % 1.0;
-    const flash = bp < 0.22 ? Math.sin((bp / 0.22) * Math.PI) : 0.12;
-    lvBeaconOrbMat.emissiveIntensity = 0.4 + flash * 2.4;
-    lvBeaconLight.intensity = 0.45 + flash * 3.2;
-    if (lvBeaconRing) {
-      const rs = 1.0 + bp * 8.5;
-      lvBeaconRing.scale.set(rs, rs, 1);
-      lvBeaconRing.material.opacity = Math.max(0, (1 - bp) * 0.65);
+  if (!lvSurfaceGroup || lvSurfaceGroup.visible) {
+    // Drifting LV-426 dust
+    for (const d of lvDust) {
+      d.mesh.position.z = d.z0 + Math.sin(now * d.speed + d.phase) * 0.85;
+      d.mesh.position.x = d.x0 + Math.cos(now * 0.6 * d.speed + d.phase) * 0.45;
+    }
+    // Pulsing distress beacon signal near the eggs
+    if (lvBeaconOrbMat && lvBeaconLight) {
+      const bp = (now * 0.48) % 1.0;
+      const flash = bp < 0.22 ? Math.sin((bp / 0.22) * Math.PI) : 0.12;
+      lvBeaconOrbMat.emissiveIntensity = 0.4 + flash * 2.4;
+      lvBeaconLight.intensity = 0.45 + flash * 3.2;
+      if (lvBeaconRing) {
+        const rs = 1.0 + bp * 8.5;
+        lvBeaconRing.scale.set(rs, rs, 1);
+        lvBeaconRing.material.opacity = Math.max(0, (1 - bp) * 0.65);
+      }
     }
   }
 
@@ -15856,28 +16138,28 @@ function updateLv426(dt) {
       playDoorSound();
       noiseBurst(1.8, 0.26, 480);
       spawnVentSteamCue(12.2, 1.9, 23.8);
-      toast('OUTER HATCH UNSEALING — LOWERING GANGWAY RAMP');
+      toast('OUTER HATCH UNSEALING — OPENING AIRLOCK DOOR');
     }
     if (lvT >= 5.0) {
       roll = 0;
       lvState = 'eva_walk';
       lvT = 0;
-      toast('OUTER HATCH OPEN — FOLLOW CREW DOWN THE RAMP TO LV-426');
+      toast('OUTER HATCH OPEN — CREW EXITING TO LV-426');
     }
   } else if (lvState === 'eva_walk') {
-    const waitAtMid = player.pos.x < 17.5;
+    const waitAtMid = player.pos.x < 17.5 && !lvKaneCamActive;
     const goalX = waitAtMid ? 22.5 : 31.6;
     walkCrewToward(lvDallas, goalX - 0.6, 23.0, 2.05);
     walkCrewToward(lvKane, goalX + 0.5, 23.8, 2.15);
     walkCrewToward(lvLambert, goalX - 0.8, 24.6, 2.0);
-    if (lvOuterDoorOpen && player.pos.x > 17.5 &&
+    if (lvOuterDoorOpen && (player.pos.x > 17.5 || lvKaneCamActive) &&
         (!lvDallas || lvDallas.grp.position.x > 17.5) &&
         (!lvKane || lvKane.grp.position.x > 17.5) &&
         (!lvLambert || lvLambert.grp.position.x > 17.5)) {
       lvOuterDoorOpen = false;
       hydraulic();
     }
-    if (player.pos.x > 29.2) {
+    if (player.pos.x > 29.2 || (lvKaneCamActive && lvKane && lvKane.grp.position.x >= 30.8)) {
       lvState = 'egg_scene';
       lvT = 0;
       toast('KANE: "THERE IS SOMETHING DOWN HERE..."');
@@ -15907,7 +16189,7 @@ function updateLv426(dt) {
         lvFacehugger.visible = true;
         lvFacehugger.position.set(
           lerp(34.5, 33.36, leapU),
-          lerp(-0.55, 0.42, leapU) + Math.sin(leapU * Math.PI) * 0.55,
+          lerp(0.65, 1.62, leapU) + Math.sin(leapU * Math.PI) * 0.55,
           23.8
         );
         lvFacehugger.rotation.set(0.4, Math.PI / 2, 0);
@@ -15919,7 +16201,7 @@ function updateLv426(dt) {
       const fallU = smooth(t, 4.4, 5.2);
       if (lvKane) {
         lvKane.grp.rotation.order = 'YXZ';
-        lvKane.grp.position.set(33.2, lerp(-1.2, -1.02, fallU), 23.8);
+        lvKane.grp.position.set(33.2, lerp(0, 0.18, fallU), 23.8);
         lvKane.grp.rotation.set(fallU * 1.48, -Math.PI / 2, 0);
         if (lvFacehugger && lvFacehugger.parent !== lvKane.head) {
           lvKane.head.add(lvFacehugger);
@@ -15957,13 +16239,14 @@ function updateLv426(dt) {
     }
     if (lvAsh) {
       lvAsh.grp.visible = true;
-      lvAsh.grp.position.set(11.82, 0, 22.1);
+      lvAsh.grp.position.set(10.80, 0, 22.1);
       lvAsh.grp.rotation.y = -Math.PI / 2;
       lvAsh.armR.rotation.x = 0;
     }
-    if (player.pos.x < 19.0 &&
+    if ((player.pos.x < 19.0 || lvKaneCamActive) &&
         (!lvDallas || lvDallas.grp.position.x <= 18.0) &&
         (!lvLambert || lvLambert.grp.position.x <= 18.0)) {
+      if (lvKaneCamActive) exitKaneCam('SIGNAL LOST — SWITCHING TO AIRLOCK VIEW');
       lvState = 'quarantine';
       lvT = 0;
     }
@@ -15975,14 +16258,15 @@ function updateLv426(dt) {
     if (prevT === 0) toast('DALLAS: "OPEN THE HATCH! KANE HAS SOMETHING ON HIS FACE!"');
     if (prevT < 2.2 && t >= 2.2) toast('RIPLEY: "QUARANTINE PROTOCOL — WE CANNOT LET IT IN!"');
     if (t < 3.6 && lvAsh) {
-      lvAsh.grp.position.set(11.82, 0, 22.1);
+      lvAsh.grp.position.set(10.80, 0, 22.1);
       lvAsh.grp.rotation.y = -Math.PI / 2;
       lvAsh.armR.rotation.x = 0;
     } else if (t >= 3.6 && lvAsh) {
       const u = smooth(t, 3.6, 4.4);
-      lvAsh.grp.position.set(lerp(11.82, 11.35, u), 0, lerp(22.1, 22.55, u));
-      lvAsh.grp.rotation.y = lerp(-Math.PI / 2, Math.PI, u);
-      lvAsh.armR.rotation.x = -u * 0.9;
+      lvAsh.grp.position.set(10.80, 0, 22.1);
+      lvAsh.grp.rotation.y = -Math.PI / 2;
+      // +X rotation swings local -Y arm forward (-Z -> world +X) to touch ashScreen at x=11.25, y=1.18
+      lvAsh.armR.rotation.x = u * 1.28;
     }
     if (prevT < 4.5 && t >= 4.5) {
       playSharpButton();
@@ -15993,16 +16277,10 @@ function updateLv426(dt) {
       toast('ASH OVERRIDES QUARANTINE — HATCH OPENING');
     }
     if (t >= 5.5) {
-      lvState = 'done';
+      lvState = 'carry_in';
       lvT = 0;
       lvEvaDone = true;
-      l1InfirmaryDoorOpen = true;
-      if (lvDallas) lvDallas.grp.visible = false;
-      if (lvKane) lvKane.grp.visible = false;
-      if (lvLambert) lvLambert.grp.visible = false;
-      if (lvFacehugger) lvFacehugger.visible = false;
-      if (lvAsh) lvAsh.grp.visible = false;
-      toast('KANE BROUGHT TO INFIRMARY — CHECK WEST CRYO DOOR');
+      toast('ASH OPENS THE HATCH — CARRYING KANE TO THE INFIRMARY');
     }
   } else if (lvState === 'carry_in') {
     lvT += dt;
@@ -16065,6 +16343,8 @@ function updateLv426(dt) {
     }
     if ((lvDallas && lvDallas.grp.position.x <= -7.3) || lvT >= 18.0) {
       lvState = 'done';
+      lvOuterDoorOpen = false;
+      hydraulic();
       if (lvDallas) lvDallas.grp.visible = false;
       if (lvKane) lvKane.grp.visible = false;
       if (lvLambert) lvLambert.grp.visible = false;
@@ -16628,7 +16908,7 @@ function updateBridge(dt) {
   }
   if (!bridgeVisited && bridgeDoorOpen && player.pos.x > 6.2) {
     bridgeVisited = true;
-    toast('SCIENCE LAB UNLOCKED — CHECK ASH LAB');
+    toast('MU-TH-UR 6000 UNLOCKED — HEAD WEST TO COMPUTER ROOM');
   }
   if (bridgeSceneState === 'idle') {
     if (bridgeTrackerLastDraw < 0 || performance.now() - bridgeTrackerLastDraw > 120) {
@@ -16996,19 +17276,43 @@ function updateScienceLab(dt) {
     ashDoorMesh.position.y = 1.17 + ashDoorLift * 2.5;
   }
   const nowSec = performance.now() * 0.001;
-  if (ashSceneState === 'idle' && ashAliveGroup && ashAliveGroup.visible) {
-    ashAliveGroup.position.set(-12.0, 0, -6.3);
-    ashAliveGroup.rotation.set(0, yawForForward(new THREE.Vector3(1, 0, 0)), 0);
-    if (ashAliveLegL) ashAliveLegL.rotation.x = 0;
-    if (ashAliveLegR) ashAliveLegR.rotation.x = 0;
-    if (ashAliveArmL) ashAliveArmL.rotation.x = 0;
-    if (ashAliveArmR) ashAliveArmR.rotation.x = 0;
-    if (ashAliveHead) ashAliveHead.rotation.x = 0;
-    if (ashAliveBrowL) { ashAliveBrowL.rotation.z = 0; ashAliveBrowL.position.y = 0.122; }
-    if (ashAliveBrowR) { ashAliveBrowR.rotation.z = 0; ashAliveBrowR.position.y = 0.122; }
-    if (ashAliveBrowCrease) ashAliveBrowCrease.visible = false;
-    if (ashAliveMouth) { ashAliveMouth.scale.set(1, 1, 1); ashAliveMouth.material.color.setHex(0x6e3a38); }
-    if (ashAliveTeeth) ashAliveTeeth.visible = false;
+  if (ashSceneState === 'idle') {
+    if (ashAliveGroup) ashAliveGroup.visible = false;
+  } else if (ashSceneState === 'sneaking') {
+    ashSceneT += dt;
+    const t = ashSceneT;
+    const SCI_OX = 2.79, SCI_OZ = 4.1;
+    const pLocalX = ashPlayerStartX - SCI_OX;
+    const pLocalZ = ashPlayerStartZ - SCI_OZ;
+    const stopX = Math.min(-9.5, pLocalX + 1.05);
+    const u = smooth(t, 0, 2.5);
+    if (t >= 0.4 && t - dt < 0.4) {
+      playAshCanYouHearMe();
+      toast('ASH: "YOU SHOULDN\'T HAVE READ THAT, RIPLEY."');
+    }
+    if (ashAliveGroup) {
+      ashAliveGroup.visible = true;
+      ashAliveGroup.position.set(lerp(ashSneakStartX, stopX, u), Math.abs(Math.sin(t * 7.5)) * 0.025, lerp(ashSneakStartZ, pLocalZ, u));
+      ashAliveGroup.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - (ashAliveGroup.position.x + SCI_OX), 0, player.pos.z - (ashAliveGroup.position.z + SCI_OZ)));
+      const sw = Math.sin(t * 7.5) * 0.35;
+      if (ashAliveLegL) ashAliveLegL.rotation.x = sw;
+      if (ashAliveLegR) ashAliveLegR.rotation.x = -sw;
+      if (ashAliveArmL) ashAliveArmL.rotation.x = lerp(0.15, 0.95, u);
+      if (ashAliveArmR) ashAliveArmR.rotation.x = lerp(0.15, 0.95, u);
+      if (ashAliveBrowL) { ashAliveBrowL.rotation.z = lerp(0, -0.35, u); ashAliveBrowL.position.y = 0.116; }
+      if (ashAliveBrowR) { ashAliveBrowR.rotation.z = lerp(0, 0.35, u); ashAliveBrowR.position.y = 0.116; }
+    }
+    if (t >= 1.55) {
+      const turnU = smooth(t, 1.55, 2.45);
+      const targetYaw = yawForForward(new THREE.Vector3((ashAliveGroup.position.x + SCI_OX) - player.pos.x, 0, (ashAliveGroup.position.z + SCI_OZ) - player.pos.z));
+      yaw = lerpAngle(yaw, targetYaw, Math.min(1, turnU * dt * 8 + 0.08));
+    }
+    if (t >= 2.55) {
+      ashSceneState = 'playing';
+      ashSceneT = 0;
+      ashSneakStartX = ashAliveGroup ? ashAliveGroup.position.x : stopX;
+      ashSneakStartZ = ashAliveGroup ? ashAliveGroup.position.z : pLocalZ;
+    }
   } else if (ashSceneState === 'speaking') {
     ashSceneT += dt;
     if (ashAliveGroup) {
@@ -17031,7 +17335,7 @@ function updateScienceLab(dt) {
     const SCI_OX = 2.79, SCI_OZ = 4.1;
     const pLocalX = ashPlayerStartX - SCI_OX;
     const pLocalZ = ashPlayerStartZ - SCI_OZ;
-    const targetAx = pLocalX - 0.78;
+    const targetAx = Math.min(-9.4, pLocalX + 0.78);
     const targetAz = pLocalZ;
     const cornerWorldX = -9.05 + SCI_OX;
     const cornerWorldZ = -6.3 + SCI_OZ;
@@ -17047,7 +17351,7 @@ function updateScienceLab(dt) {
       }
       if (ashAliveGroup) {
         ashAliveGroup.visible = true;
-        ashAliveGroup.position.set(lerp(-12.0, targetAx, u) + Math.sin(t * 24) * 0.03, 0, lerp(-6.3, targetAz, u));
+        ashAliveGroup.position.set(lerp(ashSneakStartX, targetAx, u) + Math.sin(t * 24) * 0.03, 0, lerp(ashSneakStartZ, targetAz, u));
         ashAliveGroup.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - (ashAliveGroup.position.x + SCI_OX), 0, player.pos.z - (ashAliveGroup.position.z + SCI_OZ)));
         if (ashAliveArmL) ashAliveArmL.rotation.x = 1.45 + Math.sin(t * 22) * 0.25;
         if (ashAliveArmR) ashAliveArmR.rotation.x = 1.45 - Math.sin(t * 22) * 0.25;
@@ -17177,12 +17481,27 @@ function updateScienceLab(dt) {
       d.mesh.position.y = lerp(d.topY, d.botY, u * u);
     }
   }
-  if (ashRigLight) {
-    ashRigLight.intensity = 0.8 + 0.8 * Math.abs(Math.sin(nowSec * (ashInterrogated ? 7.5 : 2.5)));
-    ashRigLight.color.setHex(ashInterrogated ? 0xff6a56 : 0x4ef0ff);
-  }
-  if (ashHeadGroup && ashHeadGroup.visible) {
-    ashHeadGroup.rotation.z = Math.sin(nowSec * (ashInterrogated ? 8.0 : 1.4)) * (ashInterrogated ? 0.05 : 0.015);
+  if (ashUnplugged) {
+    ashEyeGlow = Math.max(0, ashEyeGlow - dt * 0.72);
+    for (const em of ashHeadEyeMats) {
+      em.emissiveIntensity = 1.25 * ashEyeGlow;
+      if (ashEyeGlow <= 0.02) {
+        em.color.setHex(0x101418);
+        em.emissive.setHex(0x000000);
+      }
+    }
+    if (ashRigLight) ashRigLight.intensity = 0.12 * ashEyeGlow;
+    if (ashHeadGroup && ashHeadGroup.visible) {
+      ashHeadGroup.rotation.z *= Math.max(0, 1 - dt * 6);
+    }
+  } else {
+    if (ashRigLight) {
+      ashRigLight.intensity = 0.8 + 0.8 * Math.abs(Math.sin(nowSec * 2.5));
+      ashRigLight.color.setHex(0x4ef0ff);
+    }
+    if (ashHeadGroup && ashHeadGroup.visible) {
+      ashHeadGroup.rotation.z = Math.sin(nowSec * 1.4) * 0.015;
+    }
   }
 }
 
@@ -18480,7 +18799,7 @@ function update(dt) {
   applyCameraOrientation();
   const l5FlightCutscene = level5Active && l5Step === 'flight' && l5FlightT < 4.5 && !params.has('selftest');
   const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
-  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l4FhLatchEgg && !l5FlightCutscene && !l5PostBoomCutscene && brettSceneState !== 'playing' && ashSceneState !== 'playing') movePlayer(dt);
+  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l4FhLatchEgg && !l5FlightCutscene && !l5PostBoomCutscene && !lvKaneCamActive && brettSceneState !== 'playing' && ashSceneState !== 'playing' && ashSceneState !== 'sneaking') movePlayer(dt);
   if (l4RetinaOpen && state === 'play') updateRetinaScan(dt);
   if (tunerOpen && state === 'play') {
     tunerTick += dt;
@@ -18564,6 +18883,56 @@ function update(dt) {
     updateWakeTour(dt);
   } else if (finalReportOn) {
     updateFinalReport(dt);
+  } else if (lvKaneCamActive && lvKane) {
+    const nowKc = performance.now() * 0.001;
+    const isFalling = (lvState === 'egg_scene' && lvT >= 4.4);
+    const isLeap = (lvState === 'egg_scene' && lvT >= 3.3 && lvT < 4.4);
+    const isCarry = (lvState === 'return_walk');
+    // Update matrixWorld right after updateLv426 so the camera is never stale or stuck at origin
+    lvKane.grp.updateMatrixWorld(true);
+    // Hide Kane's own head/visor while viewing from his helmet so it never clips the lens
+    if (lvKane.head) lvKane.head.visible = (isFalling || isCarry);
+    const localEye = isCarry
+      ? new THREE.Vector3(0, 1.72, -0.58)
+      : (isFalling ? new THREE.Vector3(0, 1.66, -0.68) : new THREE.Vector3(0, 1.66, -0.42));
+    const lookY = (lvState === 'egg_scene' && lvT < 3.3) ? 0.55 : (isLeap ? 1.05 : 1.48);
+    const localLook = new THREE.Vector3(0, lookY, -5.0);
+    const worldEye = localEye.clone().applyMatrix4(lvKane.grp.matrixWorld);
+    const worldLook = localLook.clone().applyMatrix4(lvKane.grp.matrixWorld);
+    if (lvState === 'eva_walk') {
+      worldEye.y += Math.sin(nowKc * 6.5) * 0.032;
+    } else if (isCarry) {
+      worldEye.y += Math.sin(nowKc * 5.0) * 0.04;
+    }
+    let shakeMag = 0;
+    if (isLeap) shakeMag = 0.085;
+    else if (isFalling && lvT < 5.6) shakeMag = 0.055;
+    else if (isCarry) shakeMag = 0.015;
+    if (shakeMag > 0) {
+      worldEye.x += (Math.random() - 0.5) * shakeMag;
+      worldEye.y += (Math.random() - 0.5) * shakeMag;
+      worldEye.z += (Math.random() - 0.5) * shakeMag;
+    }
+    camera.up.set(0, 1, 0);
+    camera.position.copy(worldEye);
+    camera.lookAt(worldLook);
+    const hudEl = document.getElementById('kane-cam-hud');
+    const statusEl = document.getElementById('kane-cam-status');
+    const flashEl = document.getElementById('kane-cam-flash');
+    if (hudEl) hudEl.classList.toggle('alert', isLeap || isFalling || isCarry);
+    if (statusEl) {
+      if (isLeap) statusEl.textContent = 'BIO-ALERT: HOSTILE CONTACT!';
+      else if (isFalling) statusEl.textContent = 'VITAL SIGNS: CRITICAL — SIGNAL UNSTABLE';
+      else if (isCarry) statusEl.textContent = 'SIGNAL: DEGRADING — RETURNING TO AIRLOCK';
+      else if (lvState === 'egg_scene') statusEl.textContent = 'SIGNAL: ACTIVE — OVOMORPH DETECTED';
+      else if (lvState === 'eva_walk') statusEl.textContent = 'SIGNAL: ACTIVE — LV-426 SURFACE';
+      else statusEl.textContent = 'SIGNAL: STANDBY — AIRLOCK INTERIOR';
+    }
+    if (flashEl) {
+      flashEl.style.opacity = isLeap
+        ? String(0.28 + Math.random() * 0.35)
+        : (isFalling && lvT < 5.1 ? String(Math.max(0, 0.35 * (1 - (lvT - 4.4) / 0.7))) : '0');
+    }
   } else {
     camera.position.copy(player.pos);
     const inLockerBob = survivorActive && playerInsideSurvLockerId() > 0;
@@ -18617,7 +18986,8 @@ function update(dt) {
     }
     for (const sw of radarSweeps) sw.rotation.z -= 2.4 * dt;
   }
-  if (bridgeCrtFeeds.length > 0 && !upperActive && !level3Active && !survivorActive && !bayActive) {
+  const nearBridgeCrt = wakeTourOn || (player.pos.x > 4.0 && player.pos.z >= -4.0 && player.pos.z <= 9.0);
+  if (bridgeCrtFeeds.length > 0 && nearBridgeCrt && !upperActive && !level3Active && !survivorActive && !bayActive) {
     bridgeCrtAccum += dt;
     if (bridgeCrtAccum >= 0.12) {
       bridgeCrtAccum = 0;
@@ -18647,7 +19017,7 @@ function update(dt) {
   holdWakeDoors();
 }
 
-const LIGHT_POOL_SIZE = 10;
+const LIGHT_POOL_SIZE = 6;
 const virtualPointLights = [];
 const pointLightPool = [];
 const _vLightWorldPos = new THREE.Vector3();
@@ -19888,7 +20258,8 @@ function holdWakeDoors() {
 }
 
 function startGame(opts) {
-  const skipTour = (opts && opts.skipTour) || params.has('selftest') || params.has('endingtest') || !!shot;
+  const debugMuthur = (opts && opts.debugMuthur) || params.get('debug') === 'muthur';
+  const skipTour = (opts && opts.skipTour) || params.has('selftest') || params.has('endingtest') || debugMuthur || !!shot;
   state = skipTour ? 'play' : 'waking';
   document.getElementById('menu').classList.add('hidden');
   if (skipTour && !params.has('selftest') && !params.has('endingtest') && !params.has('waketest')) {
@@ -19993,7 +20364,19 @@ function startGame(opts) {
     primeClip(fireBurningSnd);
     primeClip(lockerBreathingSnd);
   } catch (e) { /* audio priming is best-effort */ }
-  if (!skipTour) beginWakeTour();
+  if (debugMuthur) {
+    cryoComputerInspected = true;
+    l1InfirmaryDone = true;
+    lvEvaDone = true;
+    bridgeVisited = true;
+    dallasInspected = true;
+    exitLift = 1;
+    player.pos.set(-4.3, EYE, -2.2);
+    yaw = yawForForward(new THREE.Vector3(-1, 0, 0));
+    pitch = 0;
+    updateHud();
+    toast('DEBUG: OUTSIDE MU-TH-UR 6000');
+  } else if (!skipTour) beginWakeTour();
 }
 
 function boot() {
@@ -25368,7 +25751,7 @@ function showCrewIdCard(who) {
     if (nEl) nEl.innerHTML = '<b>NAME:</b> ASH (HYPERDYNE 120-A/2)';
     if (rEl) rEl.innerHTML = '<b>RANK:</b> SYNTHETIC // SCIENCE OFFICER';
     if (iEl) iEl.innerHTML = '<b>ID NO:</b> WY-180924614';
-    if (dEl) dEl.innerHTML = '<b>DECK:</b> SCIENCE LAB // MED-SCI';
+    if (dEl) dEl.innerHTML = '<b>DECK:</b> MU-TH-UR 6000 // INTERFACE 2037';
     if (sEl) sEl.textContent = 'STATUS: ANDROID — SEVERED / ACTIVE';
   } else if (who === 'kane') {
     if (nEl) nEl.innerHTML = '<b>NAME:</b> KANE, GILBERT W.';
@@ -25585,10 +25968,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (l4MuthurOpen) {
-    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || (e.code === 'KeyE' && !l4MuthurOverridden)) {
+    const mDone = muthurContext === 'ash_head' ? ashHeadDone : (muthurContext === 'ash' ? ashOrder937Read : l4MuthurOverridden);
+    if (muthurContext === 'ash_head' && mDone && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space')) {
       e.preventDefault();
       advanceMuthurTerminal();
-    } else if (e.code === 'Escape' || (e.code === 'KeyE' && l4MuthurOverridden)) {
+    } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || (e.code === 'KeyE' && !mDone)) {
+      e.preventDefault();
+      advanceMuthurTerminal();
+    } else if (e.code === 'Escape' || (e.code === 'KeyE' && mDone)) {
       e.preventDefault();
       closeMuthurTerminal();
     }
@@ -25622,6 +26009,11 @@ window.addEventListener('keydown', (e) => {
   if (dallasIdOpen && (e.code === 'KeyE' || e.code === 'Escape' || e.code === 'Space')) {
     e.preventDefault();
     closeDallasId();
+    return;
+  }
+  if (lvKaneCamActive && (e.code === 'KeyE' || e.code === 'Escape')) {
+    e.preventDefault();
+    exitKaneCam();
     return;
   }
   if (e.code === 'KeyE' || e.code === 'Space') {
