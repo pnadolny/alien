@@ -7233,9 +7233,7 @@ function buildScienceLab(y0) {
   ashRetHit.userData.kind = 'ashRetinaScanner';
   addObj(ashRetHit);
   interactables.push(ashRetHit);
-  const ashMuthurGlow = new THREE.PointLight(0xffb84d, 0.95, 6.5, 1.6);
-  ashMuthurGlow.position.set(-14.2, y0 + 2.3, -6.3);
-  addObj(ashMuthurGlow);
+  // (Uses emissive wall banks + labLight instead of an extra PointLight for FPS)
 
   // Steel laboratory counter against back wall (x in [-15.2, -14.1], z in [-8.4, -4.2])
   box(1.1, 0.94, 4.2, -14.65, y0 + 0.47, -6.3, trimMat, true);
@@ -7463,9 +7461,6 @@ function buildScienceLab(y0) {
   addObj(sysScr2);
 
   // South Wall MU-TH-UR 6000 Mainframe Data-Core Racks
-  const southRackLight = new THREE.PointLight(0xffb84d, 1.0, 6.0, 1.8);
-  southRackLight.position.set(-12.0, y0 + 2.2, -3.85);
-  addObj(southRackLight);
   for (const rx of [-10.45, -11.95, -13.45]) {
     box(1.18, 2.55, 0.62, rx, y0 + 1.275, -3.35, trimMat, true);
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 1.85), ashBankMat);
@@ -19113,6 +19108,32 @@ function render() {
     camera.updateProjectionMatrix();
   }
   updatePointLightPool();
+  if (scene && camera) {
+    if (!scene._allPointLights) {
+      const list = [];
+      scene.traverse((o) => {
+        if (o.isPointLight) list.push({ light: o, pos: new THREE.Vector3(), score: 0 });
+      });
+      scene._allPointLights = list;
+      scene._lightCullTick = 0;
+    }
+    const allPL = scene._allPointLights;
+    const PL_CAP = 20;
+    if (allPL.length > PL_CAP && (scene._lightCullTick++ % 8 === 0)) {
+      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+      for (let i = 0; i < allPL.length; i++) {
+        const entry = allPL[i];
+        entry.light.getWorldPosition(entry.pos);
+        const dx = entry.pos.x - cx, dy = entry.pos.y - cy, dz = entry.pos.z - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        entry.score = entry.light.intensity > 0.02 ? d2 : d2 + 1000000;
+      }
+      allPL.sort((a, b) => a.score - b.score);
+      for (let i = 0; i < allPL.length; i++) {
+        allPL[i].light.visible = i < PL_CAP;
+      }
+    }
+  }
   renderer.render(scene, camera);
 }
 
@@ -20510,11 +20531,11 @@ function loop(now) {
       const cdUntil = loop._dprCooldown || 0;
       if (now >= cdUntil) {
         let nextDpr = renderer._curDpr;
-        if (avgDt > 1 / 38 && renderer._curDpr > 0.85) {
-          nextDpr = renderer._curDpr > 1.05 ? 1.0 : 0.85;
-          loop._dprCooldown = now + 3000;
+        if (avgDt > 1 / 38 && renderer._curDpr > 0.75) {
+          nextDpr = renderer._curDpr > 1.05 ? 1.0 : (renderer._curDpr > 0.88 ? 0.85 : 0.75);
+          loop._dprCooldown = now + 2500;
         } else if (avgDt < 1 / 56 && renderer._curDpr < renderer._maxDpr) {
-          nextDpr = renderer._curDpr < 0.95 ? 1.0 : renderer._maxDpr;
+          nextDpr = renderer._curDpr < 0.82 ? 0.85 : (renderer._curDpr < 0.95 ? 1.0 : renderer._maxDpr);
           loop._dprCooldown = now + 6000;
         }
         if (nextDpr !== renderer._curDpr) {
