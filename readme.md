@@ -9,14 +9,14 @@ A first-person 3D sci-fi horror game built with **Three.js**, inspired by *Alien
 
 ## Campaign Levels (*USCSS Nostromo*)
 
-1. **Level 1 — Hypersleep, LV-426 Derelict, Infirmary, Mess Hall & Cargo Bay**  
-   Wake up in the Hypersleep Bay (`POD 01`–`POD 06`), suit up for the **LV-426 Derelict Ship** expedition (Space Jockey & Egg Chamber), examine Kane in the **Infirmary Quarantine** (with Dallas, Ash, live Medical Scanner, and backlit **Wall X-Ray Lightbox**), witness the **Mess Hall** chestburster, search compartments for 3 emergency power cells while avoiding the Xenomorph, break free if grabbed (`Space` / `E`), and sprint across the Cargo Bay to the elevator.
+1. **Level 1 — Hypersleep, LV-426 Derelict, Infirmary, Mess Hall, Bridge, MU-TH-UR 6000 & Cargo Bay**  
+   Wake up in the Hypersleep Bay (`POD 01`–`POD 06`), suit up for the **LV-426 Derelict Ship** expedition (Space Jockey & Egg Chamber), examine Kane in the **Infirmary Quarantine** (with Dallas, Ash, live Medical Scanner, and backlit **Wall X-Ray Lightbox**), witness the **Mess Hall** chestburster, survive the *Nostromo* **Bridge** (upgraded 1979 CRT consoles & Xenomorph ceiling ambush on Dallas), enter the **MU-TH-UR 6000 Computer Room** (scan your eye at the retina scanner, override access to read **Special Order 937**, survive Ash's ambush from behind with Parker's rescue, interrogate Ash's head in the CRT dialog popup, and press `E — PULL PLUG` to dim his eyes), then sprint across the Cargo Bay to the elevator.
 2. **Level 2 — Upper Deck**  
-   Explore the Containment Lab, Operating Room, *Nostromo* **Bridge** (upgraded 1979 CRT consoles & Xenomorph ceiling ambush on Dallas), and Science Lab (interrogate Ash) to unlock the Escape Tunnel and trigger the Steam Emergency.
+   Explore the Containment Lab, Operating Room, and Engine Room to unlock the Escape Tunnel and trigger the Steam Emergency.
 3. **Level 3 — Space Subway**  
    Wait on the Sector 4 platform as the Xenomorph leaps clear of the arriving train, clear the bogie collision using the manual Brake Release lever, and override the cab console to depart.
 4. **Level 4 — MU-TH-UR 6000 & EVA Spacewalk**  
-   Override Special Order 937, pick up the **Flamethrower**, head out onto the exterior EVA Spacewalk to pull 4 coolant canisters, arm Self-Destruct (with klaxon alarm & MU-TH-UR countdown), and drive back the Xenomorph at the skywalk entrance.
+   Authorize ship self-destruct at **MU-TH-UR 6000**, pick up the **Flamethrower**, head out onto the exterior EVA Spacewalk to pull 4 coolant canisters, arm Self-Destruct (with klaxon alarm & MU-TH-UR countdown), and drive back the Xenomorph at the skywalk entrance.
 5. **Level 5 — *Narcissus* Escape Pod**  
    Grab the **ASSO-400 Harpoon Grappling Gun** outside the airlock (while keeping your Flamethrower), launch the shuttle to watch the *Nostromo* detonate, survive the stowaway (hide in the slotted locker, pull the Airlock Blowout lever, or shoot it with the harpoon gun), and record Ripley's final log.
 
