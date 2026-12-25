@@ -1055,6 +1055,7 @@ let lvRampOpen = 0, lvRampGroup = null;
 let lvSurfaceGroup = null;
 let lvStrobeLight = null;
 let lvDallas = null, lvKane = null, lvLambert = null, lvAsh = null;
+let lvAshDialogActive = false, lvAshDialogDone = false, lvAshDialogT = 0;
 let lvHeroEgg = null, lvHeroEggGlb = null, lvEggPetals = [], lvEggGlow = null;
 let lvBeaconLight = null, lvBeaconOrbMat = null, lvBeaconRing = null;
 let lvFacehugger = null, lvFhLegs = [];
@@ -3382,10 +3383,10 @@ function buildCryoBay() {
   const stnDeck = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.08, 0.96), podTrimMat);
   stnDeck.position.set(0, 0.90, 0.04);
   muthStn.add(stnDeck);
-  const stnHood = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.62, 0.46), podWhiteMat);
+  const stnHood = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.46), podWhiteMat);
   stnHood.position.set(0, 1.25, 0.24);
   muthStn.add(stnHood);
-  const stnBezel = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.52, 0.06), podTrimMat);
+  const stnBezel = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.52, 0.06), podTrimMat);
   stnBezel.position.set(0, 1.25, 0.01);
   muthStn.add(stnBezel);
   const btnColors = [0x4ef0ff, 0x39ff88, 0xffb03a, 0xff3b30];
@@ -3405,18 +3406,12 @@ function buildCryoBay() {
     g.fillStyle = '#4ef0ff'; g.fillText('SIGNAL INTERCEPTED', 14, 78);
     g.fillStyle = '#ffd26a'; g.fillText('GO TO MAIN AIRLOCK', 14, 122);
   });
-  for (const [mx, my, mz, ry] of [
-    [-0.68, 1.25, -0.04, Math.PI + 0.22],
-    [0.0, 1.25, -0.025, Math.PI],
-    [0.68, 1.25, -0.04, Math.PI - 0.22]
-  ]) {
-    const crtMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: cryoCrtStandbyTex, emissiveIntensity: 1.15 });
-    cryoCrtMats.push(crtMat);
-    const mon = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.36), crtMat);
-    mon.position.set(mx, my, mz);
-    mon.rotation.y = ry;
-    muthStn.add(mon);
-  }
+  const crtMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: cryoCrtStandbyTex, emissiveIntensity: 1.15 });
+  cryoCrtMats.push(crtMat);
+  const mon = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.44), crtMat);
+  mon.position.set(0.0, 1.25, -0.025);
+  mon.rotation.y = Math.PI;
+  muthStn.add(mon);
   const stnSignTex = makeCanvas(256, 48, (g, w, h) => {
     g.fillStyle = '#071214'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#39ff88'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6);
@@ -6306,31 +6301,55 @@ function buildLv426() {
   lvLambert = makeSuitedCrew(9.7, 0, 24.7, -Math.PI / 2, 0x7e8890, 0x3b444c);
 
   // Ash (in white Nostromo science uniform, hidden until return/quarantine)
-  const ashSkin = new THREE.MeshStandardMaterial({ color: 0xdcb49a, roughness: 0.6 });
-  const ashSuit = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, roughness: 0.65 });
-  const ashHair = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: 0.85 });
+  const ashSkin = new THREE.MeshStandardMaterial({ color: 0xcfc4b6, roughness: 0.58 });
+  const ashSuit = new THREE.MeshStandardMaterial({ color: 0xbcd6e8, roughness: 0.62, metalness: 0.06 });
+  const ashWhiteSleeve = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.42, metalness: 0.04 });
+  const ashSneaker = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.45 });
+  const ashHair = new THREE.MeshStandardMaterial({ color: 0x9ea4aa, roughness: 0.80 });
+  const ashPatch = new THREE.MeshStandardMaterial({ color: 0xd04028, roughness: 0.55 });
+  const ashEyeMat = new THREE.MeshStandardMaterial({ color: 0x1b242c, roughness: 0.25 });
   const ashGrp = new THREE.Group();
   const aLegL = new THREE.Group(); aLegL.position.set(-0.09, 0.82, 0);
-  aLegL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.80, 0), 0.068, ashSuit));
+  aLegL.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.76, 0), 0.068, ashSuit));
+  const aShoeL = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.19), ashSneaker);
+  aShoeL.position.set(0, -0.78, -0.04); aLegL.add(aShoeL);
   ashGrp.add(aLegL);
   const aLegR = new THREE.Group(); aLegR.position.set(0.09, 0.82, 0);
-  aLegR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.80, 0), 0.068, ashSuit));
+  aLegR.add(capsuleMesh(v3(0, 0, 0), v3(0, -0.76, 0), 0.068, ashSuit));
+  const aShoeR = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.19), ashSneaker);
+  aShoeR.position.set(0, -0.78, -0.04); aLegR.add(aShoeR);
   ashGrp.add(aLegR);
-  const aTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.22), ashSuit);
-  aTorso.position.set(0, 1.12, 0);
+  const aTorso = capsuleMesh(v3(0, 0.86, 0), v3(0, 1.36, 0), 0.145, ashSuit);
+  aTorso.scale.set(1.22, 1.0, 0.82);
   ashGrp.add(aTorso);
-  const aArmL = new THREE.Group(); aArmL.position.set(-0.22, 1.34, 0);
-  aArmL.add(capsuleMesh(v3(0, 0, 0), v3(-0.03, -0.44, -0.04), 0.052, ashSuit));
+  const aCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.105, 0.06, 12), ashWhiteSleeve);
+  aCollar.position.set(0, 1.42, 0);
+  ashGrp.add(aCollar);
+  const aArmL = new THREE.Group(); aArmL.position.set(-0.21, 1.34, 0);
+  aArmL.add(capsuleMesh(v3(0, 0, 0), v3(-0.02, -0.22, -0.02), 0.052, ashSuit));
+  aArmL.add(capsuleMesh(v3(-0.02, -0.22, -0.02), v3(-0.03, -0.45, -0.05), 0.044, ashWhiteSleeve));
   ashGrp.add(aArmL);
-  const aArmR = new THREE.Group(); aArmR.position.set(0.22, 1.34, 0);
-  aArmR.add(capsuleMesh(v3(0, 0, 0), v3(0.03, -0.44, -0.04), 0.052, ashSuit));
+  const aArmR = new THREE.Group(); aArmR.position.set(0.21, 1.34, 0);
+  aArmR.add(capsuleMesh(v3(0, 0, 0), v3(0.02, -0.22, -0.02), 0.052, ashSuit));
+  aArmR.add(capsuleMesh(v3(0.02, -0.22, -0.02), v3(0.03, -0.45, -0.05), 0.044, ashWhiteSleeve));
+  const aTri = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 3), ashPatch);
+  aTri.rotation.z = Math.PI / 2; aTri.position.set(0.05, -0.06, -0.04); aArmR.add(aTri);
   ashGrp.add(aArmR);
-  const aHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), ashSkin);
+  const aHead = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 12), ashSkin);
   aHead.position.set(0, 1.56, 0);
   ashGrp.add(aHead);
-  const aHair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), ashHair);
-  aHair.position.set(0, 1.58, 0.01);
+  const aHair = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), ashHair);
+  aHair.position.set(0, 1.58, 0.012);
+  aHair.rotation.x = 0.22;
   ashGrp.add(aHair);
+  for (const ex of [-0.038, 0.038]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), ashEyeMat);
+    eye.position.set(ex, 1.565, -0.106);
+    ashGrp.add(eye);
+  }
+  const aMouth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.008, 0.008), new THREE.MeshStandardMaterial({ color: 0x7c5d50, roughness: 0.7 }));
+  aMouth.position.set(0, 1.515, -0.112);
+  ashGrp.add(aMouth);
   ashGrp.position.set(10.80, 0, 22.1);
   ashGrp.rotation.y = -Math.PI / 2;
   ashGrp.visible = false;
@@ -11443,7 +11462,7 @@ function tryInteract() {
   } else if (target.type === 'jonesyCarrier') {
     inspectJonesyCarrier();
   } else if (target.type === 'crewPortrait') {
-    showCrewIdCard(target.who);
+    showCrewIdCard(target.who, { hideStatus: true });
   } else if (target.type === 'powerLoader') {
     enterPowerLoader();
   } else if (target.type === 'bayBench') {
@@ -12290,11 +12309,11 @@ function updateToast() {
   if (performance.now() > toastUntil) document.getElementById('toast').classList.remove('on');
 }
 
-function toast(text) {
+function toast(text, ms = 1700) {
   const el = document.getElementById('toast');
   el.textContent = text;
   el.classList.add('on');
-  toastUntil = performance.now() + 1700;
+  toastUntil = performance.now() + ms;
 }
 
 function menuDrift(dt) {
@@ -12789,9 +12808,20 @@ function endVictimEyes() {
   if (victimCamPhase !== 'eyes') return;
   const who = victimCamWho;
   setVictimHeadVisible(who, true);
-  if (victimCamSavedPos) player.pos.copy(victimCamSavedPos);
-  yaw = victimCamSavedYaw;
-  pitch = victimCamSavedPitch;
+  if (who === 'parker' || who === 'lambert') {
+    player.pos.set(0, EYE, AIR_END + 1.15);
+    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+    pitch = 0;
+  } else if (who === 'brett') {
+    brettCamStart.set(0, ELEV_RISE + EYE, -13.6);
+    player.pos.set(0, ELEV_RISE + EYE, -13.6);
+    yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+    pitch = 0;
+  } else {
+    if (victimCamSavedPos) player.pos.copy(victimCamSavedPos);
+    yaw = victimCamSavedYaw;
+    pitch = victimCamSavedPitch;
+  }
   roll = 0;
   victimCamPhase = null;
   victimCamWho = null;
@@ -13400,6 +13430,10 @@ function updateParkerChase(dt) {
       parkerGroup.visible = true;
     }
     stopClip(lockerBreathingSnd);
+    player.pos.set(0, EYE, AIR_END + 1.15);
+    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+    pitch = 0;
+    roll = 0;
     parkerChaseState = 'done';
     lambertChaseState = 'waiting';
     lambertChaseT = 0;
@@ -13530,6 +13564,10 @@ function updateLambertChase(dt) {
       cargoLambertDeadGroup.position.set(lx, 0, lz);
       cargoLambertDeadGroup.visible = true;
     }
+    player.pos.set(0, EYE, AIR_END + 1.15);
+    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+    pitch = 0;
+    roll = 0;
     lambertChaseState = 'done';
     noiseBurst(0.2, 0.25, 110);
     toast('LAMBERT IS DEAD — ENTER THE CARGO BAY');
@@ -16616,6 +16654,9 @@ function resetLv426() {
     c.armR.rotation.set(0, 0, 0);
     c.head.rotation.set(0, 0, 0);
   }
+  lvAshDialogActive = false;
+  lvAshDialogDone = false;
+  lvAshDialogT = 0;
   if (lvAsh) {
     lvAsh.grp.visible = false;
     lvAsh.grp.position.set(10.80, 0, 22.1);
@@ -16954,7 +16995,15 @@ function updateLv426(dt) {
         }
       }
     }
-    if (lvAsh) {
+    if (!lvAshDialogDone && !lvAshDialogActive && dx <= 12.0) {
+      lvAshDialogActive = true;
+      lvAshDialogT = 0;
+      if (player.pos.x < 6.8 || player.pos.x > 11.8 || player.pos.z < 21.6 || player.pos.z > 25.8) {
+        player.pos.set(9.15, EYE, 23.15);
+      }
+      toast('RIPLEY: "When Dallas and Kane are off the ship, I\'m Senior Officer."', 3500);
+    }
+    if (lvAsh && !lvAshDialogActive) {
       const ax = lvAsh.grp.position.x;
       const az = lvAsh.grp.position.z;
       let tax = -7.2, taz = 23.8;
@@ -16965,7 +17014,7 @@ function updateLv426(dt) {
       else if (ax > -6.0) { tax = -6.2; taz = 23.8; }
       walkCrewToward(lvAsh, tax, taz, 1.95);
     }
-    if ((lvDallas && lvDallas.grp.position.x <= -7.3) || lvT >= 18.0) {
+    if (!lvAshDialogActive && ((lvDallas && lvDallas.grp.position.x <= -7.3) || lvT >= 18.0)) {
       lvState = 'done';
       lvOuterDoorOpen = false;
       hydraulic();
@@ -16975,6 +17024,38 @@ function updateLv426(dt) {
       if (lvFacehugger) lvFacehugger.visible = false;
       if (lvAsh) lvAsh.grp.visible = false;
       toast('KANE BROUGHT TO INFIRMARY — CHECK WEST CRYO DOOR');
+    }
+  }
+  if (lvAshDialogActive) {
+    const prevD = lvAshDialogT;
+    lvAshDialogT += dt;
+    const dtNow = lvAshDialogT;
+    if (lvAsh) {
+      const ax = 10.80, az = 22.1;
+      lvAsh.grp.visible = true;
+      lvAsh.grp.position.set(ax, 0, az);
+      lvAsh.armR.rotation.x = lerp(lvAsh.armR.rotation.x, 0, Math.min(1, dt * 6));
+      if (lvAsh.legL) lvAsh.legL.rotation.x = 0;
+      if (lvAsh.legR) lvAsh.legR.rotation.x = 0;
+      const toRipleyYaw = yawForForward(new THREE.Vector3(player.pos.x - ax, 0, player.pos.z - az));
+      lvAsh.grp.rotation.y = lerpAngle(lvAsh.grp.rotation.y, toRipleyYaw, Math.min(1, dt * 6));
+      const toAshDx = ax - player.pos.x;
+      const toAshDz = az - player.pos.z;
+      const toAshDist = Math.max(0.01, Math.hypot(toAshDx, toAshDz));
+      const wantYaw = yawForForward(new THREE.Vector3(toAshDx, 0, toAshDz));
+      const wantPitch = clamp(Math.atan2(1.48 - player.pos.y, toAshDist), -0.4, 0.4);
+      yaw = lerpAngle(yaw, wantYaw, Math.min(1, dt * 6));
+      pitch = lerp(pitch, wantPitch, Math.min(1, dt * 6));
+    }
+    if (prevD < 3.6 && dtNow >= 3.6) {
+      toast('ASH: "You know his only chance of survival was to get him in here."', 3500);
+    } else if (prevD < 7.2 && dtNow >= 7.2) {
+      toast('RIPLEY: "Unfortunately, by breaking quarantine, you risk everybody\'s life."', 3500);
+    } else if (prevD < 10.8 && dtNow >= 10.8) {
+      toast('ASH: "Maybe I\'ve jeopardized the rest of us, but it was a risk I was willing to take."', 3800);
+    } else if (dtNow >= 14.8) {
+      lvAshDialogActive = false;
+      lvAshDialogDone = true;
     }
   }
 }
@@ -18391,6 +18472,11 @@ function updateUpperDeck(dt) {
         brettNpcGroup.position.set(2.22, y0 + 0.14, -6.42);
         brettNpcGroup.rotation.set(Math.PI * 0.46, yawToAlien, 0.15);
       }
+      brettCamStart.set(0, y0 + EYE, -13.6);
+      player.pos.set(0, y0 + EYE, -13.6);
+      yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+      pitch = 0;
+      roll = 0;
       brettSceneState = 'done';
       toast('BRETT IS DOWN — HEAD TO THE EXIT!');
     }
@@ -26788,7 +26874,7 @@ function drawCrewPortrait(who) {
   for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
 }
 
-function showCrewIdCard(who) {
+function showCrewIdCard(who, opts = {}) {
   if (state !== 'play' || dallasIdOpen || cryoLogOpen) return;
   dallasIdOpen = true;
   const closeHint = document.querySelector('#dallas-id-card .id-close');
@@ -26849,6 +26935,7 @@ function showCrewIdCard(who) {
     if (dEl) dEl.innerHTML = '<b>DECK:</b> BRIDGE // FLIGHT OPS';
     if (sEl) sEl.textContent = 'STATUS: DECEASED (CHEST TRAUMA)';
   }
+  if (sEl) sEl.style.display = opts.hideStatus ? 'none' : '';
   playSharpButton();
   if (document.exitPointerLock) document.exitPointerLock();
   const el = document.getElementById('dallas-id-card');
