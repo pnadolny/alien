@@ -122,6 +122,37 @@ let lambertChaseState = 'idle';
 let lambertChaseT = 0;
 let lambertInspectT = 0;
 let victimCamWho = null;
+let doomedRunWho = null;      // 'parker' | 'lambert' | null
+let doomedRunPhase = null;    // 'run' | 'kill' | 'leap' | null
+let doomedRunT = 0;
+let doomedRunKillX = 0, doomedRunKillZ = 0, doomedRunToAlienYaw = 0, doomedRunToVictimYaw = 0;
+let doomedRunAlienX = 0, doomedRunAlienZ = 0;
+let doomedRunSavedBaySealed = false;
+function showRunBanner(ms = 1500) {
+  const el = document.getElementById('run-banner');
+  if (!el) return;
+  el.classList.add('on');
+  clearTimeout(showRunBanner._t);
+  showRunBanner._t = setTimeout(() => el.classList.remove('on'), ms);
+}
+function hideRunBanner() {
+  const el = document.getElementById('run-banner');
+  if (el) el.classList.remove('on');
+  clearTimeout(showRunBanner._t);
+}
+function showCharBanner(name, sub = '') {
+  const el = document.getElementById('char-banner');
+  const nm = document.getElementById('char-banner-name');
+  const sb = document.getElementById('char-banner-sub');
+  if (!el || !nm) return;
+  nm.textContent = name;
+  if (sb) { sb.textContent = sub; sb.style.display = sub ? 'block' : 'none'; }
+  el.classList.add('on');
+}
+function hideCharBanner() {
+  const el = document.getElementById('char-banner');
+  if (el) el.classList.remove('on');
+}
 let victimCamPhase = null;
 let victimCamSavedPos = null;
 let victimCamSavedYaw = 0;
@@ -1698,7 +1729,7 @@ function dressBridgeDoor(group, opts) {
 }
 
 function canExit() {
-  return true;
+  return messSceneState === 'done';
 }
 
 function inside(x, z) {
@@ -1773,7 +1804,7 @@ function inside(x, z) {
     return inTunnel || inRightPath;
   }
   if ((!bridgeVisited || !ashVisited || !ashInterrogated || !cargoDoorOpen) && z < AIR_END + R + 0.08) return false;
-  if ((parkerChaseState === 'chasing' || lambertChaseState === 'running') && z < AIR_END + R) return false;
+  if (!doomedRunWho && (parkerChaseState === 'chasing' || lambertChaseState === 'running') && z < AIR_END + R) return false;
   if (z < AIR_END - R) {
     if (baySealed && z > AIR_END - R - 0.14) return false;
     if (Math.abs(x) > BAY_HALF_W - R) return false;
@@ -6866,8 +6897,10 @@ function buildMessHall(y0) {
   const ksTorso = capsuleMesh(v3(0, 0.56, 0.04), v3(0, 1.00, 0.02), 0.14, kSuitMat);
   ksTorso.scale.set(1.22, 1.0, 0.82); messKaneSitGroup.add(ksTorso);
   const ksHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), kSkinMat);
+  ksHead.name = 'ksHead';
   ksHead.position.set(0, 1.18, 0.0); messKaneSitGroup.add(ksHead);
   const ksHair = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), kHairMat);
+  ksHair.name = 'ksHair';
   ksHair.position.set(0, 1.20, 0.01); ksHair.rotation.x = 0.25; messKaneSitGroup.add(ksHair);
   messKaneSitGroup.add(capsuleMesh(v3(-0.20, 0.96, 0.02), v3(-0.18, 0.82, -0.34), 0.05, kSuitMat));
   messKaneSitGroup.add(capsuleMesh(v3(0.20, 0.96, 0.02), v3(0.18, 0.82, -0.34), 0.05, kSuitMat));
@@ -6875,6 +6908,15 @@ function buildMessHall(y0) {
   messKaneSitGroup.add(capsuleMesh(v3(-0.12, 0.46, -0.36), v3(-0.12, 0.06, -0.38), 0.058, kBootMat));
   messKaneSitGroup.add(capsuleMesh(v3(0.10, 0.48, -0.02), v3(0.12, 0.46, -0.36), 0.072, kSuitMat));
   messKaneSitGroup.add(capsuleMesh(v3(0.12, 0.46, -0.36), v3(0.12, 0.06, -0.38), 0.058, kBootMat));
+  const messKaneHit = new THREE.Mesh(
+    new THREE.BoxGeometry(0.75, 1.5, 0.75),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  messKaneHit.position.set(0, 0.75, 0);
+  messKaneHit.layers.set(1);
+  messKaneHit.userData.kind = 'messKane';
+  messKaneSitGroup.add(messKaneHit);
+  interactables.push(messKaneHit);
 
   // Helper to build articulated seated crew members who can stand and run out the EXIT door
   function makeSeatedCrew(x, z, rotY, suitCol, torsoCol, skinCol, hairCol, extraFn) {
@@ -10804,7 +10846,7 @@ function pointerLocked() {
 }
 
 function applyLook(mx, my) {
-  if (state === 'dying' || state === 'dead' || victimCamLocked()) return;
+  if (state === 'dying' || state === 'dead' || (victimCamLocked() && !(doomedRunWho && doomedRunPhase === 'run'))) return;
   const sens = 0.0022;
   yaw -= mx * sens;
   pitch -= my * sens;
@@ -10883,6 +10925,7 @@ function pickTarget() {
     if (ud.kind === 'bayTorch' && bayTorchGot) continue;
     if (ud.kind === 'bayFuel' && bayFuelGot) continue;
     if (ud.kind === 'exit') return { type: 'exit' };
+    if (ud.kind === 'messKane' && messSceneState === 'idle') return { type: 'messKane' };
     if (ud.kind === 'opdoor') return { type: 'opdoor' };
     if (ud.kind === 'messDoor') return { type: 'messDoor' };
     if (ud.kind === 'bridgeDoor') return { type: 'bridgeDoor' };
@@ -11063,8 +11106,7 @@ function requestExit() {
   if (state !== 'play' || exitTarget > 0) return;
   if (!canExit()) {
     deny();
-    const needCells = Math.max(0, Math.ceil((NEED_SCORE - score) / POINTS));
-    toast('SEALED   NEED ' + needCells + (needCells === 1 ? ' MORE CELL' : ' MORE CELLS'));
+    toast('SEALED — CHECK ON KANE IN THE MESS HALL');
     return;
   }
   exitTarget = 1;
@@ -11079,7 +11121,12 @@ function tryInteract() {
   const target = pickTarget();
   if (!target) { if (inPowerLoader) exitPowerLoader(); return; }
   if (target.type === 'exit') requestExit();
-  else if (target.type === 'opdoor') {
+  else if (target.type === 'messKane' && messSceneState === 'idle') {
+    startVictimEyes('kane');
+    showCharBanner('KANE', 'MESS HALL');
+    messSceneState = 'playing';
+    messSceneT = 4.9;
+  } else if (target.type === 'opdoor') {
     if (!opDoorOpen) {
       opDoorOpen = true;
       hydraulic();
@@ -11184,13 +11231,10 @@ function tryInteract() {
           messKaneSitGroup.position.set(0.8, 0, 7.6);
           messKaneSitGroup.rotation.set(0, Math.PI, 0);
         }
-        messSceneState = 'playing';
-        messSceneT = 0;
-        toast('MESS HALL — JOIN THE CREW AT THE TABLE');
+        toast('MESS HALL — CHECK ON KANE AT THE TABLE');
       }
       hydraulic();
       playDoorSound();
-      toast('MESS HALL');
     }
   } else if (target.type === 'cargoDoor') {
     if (!bridgeVisited) {
@@ -12297,7 +12341,9 @@ function updateHud() {
   } else if (target.type === 'exit') {
     if (exitLift > 0.9) prompt.textContent = 'WALK THROUGH';
     else if (ready) prompt.textContent = 'E  —  OPEN AIRLOCK';
-    else prompt.textContent = 'SEALED  —  ' + cells + '/3 CELLS';
+    else prompt.textContent = 'SEALED  —  CHECK ON KANE';
+  } else if (target.type === 'messKane') {
+    prompt.textContent = messSceneState === 'idle' ? 'E  —  CHECK ON KANE' : '';
   } else if (target.door.opened) {
     prompt.textContent = target.door.alien ? '' : 'HATCH ' + target.door.label + '  CLEAR';
   } else {
@@ -12327,6 +12373,7 @@ function finishDeath() {
   if (survivorActive) { finishSurvivorDeath(); return; }
 
   state = 'dead';
+  if (window.trackGameEvent) window.trackGameEvent('death/main', 'Death — Main Story (Alien)');
   stopClip(lockerBreathingSnd);
   if (document.exitPointerLock) document.exitPointerLock();
   document.body.classList.remove('playing');
@@ -12542,8 +12589,7 @@ function restartLevel() {
     if (l5ShuttleDoorMesh) l5ShuttleDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
     if (l5LockerDoorMesh) l5LockerDoorMesh.position.set(0.0, LEVEL3_Y + 1.17, -89.8 - 0.05); if (l5LockerGlbEntry) l5LockerGlbEntry.openT = 0;
     if (l5ConsoleScreen && l5ConsoleReadyTex) {
-      l5ConsoleScreen.material.emissiveMap = l5ConsoleReadyTex;
-      l5ConsoleScreen.material.needsUpdate = true;
+      setEmissiveMap(l5ConsoleScreen.material, l5ConsoleReadyTex);
     }
     if (l5AirlockLeverArm) l5AirlockLeverArm.rotation.x = 0.55;
     if (l5AirlockLight) l5AirlockLight.material.emissive.setHex(0xff2a20);
@@ -12638,7 +12684,7 @@ function restartLevel() {
     cryoLogOpen = false;
     const cLog1 = document.getElementById('cryo-log-card');
     if (cLog1) cLog1.classList.remove('show');
-    if (cryoCrtStandbyTex) for (const m of cryoCrtMats) { m.emissiveMap = cryoCrtStandbyTex; m.needsUpdate = true; }
+    if (cryoCrtStandbyTex) for (const m of cryoCrtMats) { setEmissiveMap(m, cryoCrtStandbyTex); }
     bridgeDoorOpen = false;
     bridgeDoorLift = 0;
     bridgeVisited = false;
@@ -12716,7 +12762,7 @@ function restartLevel() {
     for (const em of ashHeadEyeMats) { em.color.setHex(0x4ef0ff); em.emissive.setHex(0x38d8ff); em.emissiveIntensity = 1.25; }
     if (ashRetinaLedMat) ashRetinaLedMat.emissive.setHex(0xff3828);
     if (ashRetinaLight) { ashRetinaLight.color.setHex(0xff3828); ashRetinaLight.intensity = 1.0; }
-    if (ashMuthurScreen && ashMuthurLockTex) { ashMuthurScreen.material.emissiveMap = ashMuthurLockTex; ashMuthurScreen.material.needsUpdate = true; }
+    if (ashMuthurScreen && ashMuthurLockTex) { setEmissiveMap(ashMuthurScreen.material, ashMuthurLockTex); }
     if (ashAliveGroup) { ashAliveGroup.visible = false; ashAliveGroup.position.set(-9.4, 0, -6.3); ashAliveGroup.rotation.set(0, yawForForward(new THREE.Vector3(-1, 0, 0)), 0); }
     if (ashAliveLegL) ashAliveLegL.rotation.x = 0;
     if (ashAliveLegR) ashAliveLegR.rotation.x = 0;
@@ -12734,8 +12780,7 @@ function restartLevel() {
     if (ashFloorMilk) ashFloorMilk.visible = false;
     ashInterrogated = false;
     if (ashCrtScreen && ashCrtStandbyTex) {
-      ashCrtScreen.material.emissiveMap = ashCrtStandbyTex;
-      ashCrtScreen.material.needsUpdate = true;
+      setEmissiveMap(ashCrtScreen.material, ashCrtStandbyTex);
     }
     upperAlienFree = false;
     upperAlienDropT = 0;
@@ -12775,9 +12820,9 @@ function dallasCanInspect() {
 }
 
 function setVictimHeadVisible(who, vis) {
-  const group = who === 'parker' ? parkerAliveGroup : (who === 'lambert' ? cargoLambertGroup : (who === 'brett' ? brettNpcGroup : (who === 'dallas' ? bridgeDallasSitGroup : null)));
+  const group = who === 'parker' ? parkerAliveGroup : (who === 'lambert' ? cargoLambertGroup : (who === 'brett' ? brettNpcGroup : (who === 'dallas' ? bridgeDallasSitGroup : (who === 'kane' ? messKaneSitGroup : null))));
   if (!group) return;
-  const names = who === 'parker' ? ['paHead', 'paHair', 'paBand'] : (who === 'lambert' ? ['clHead', 'clHair'] : (who === 'brett' ? ['bHead', 'bCapGrp'] : ['bdHead', 'bdHair', 'bdFace']));
+  const names = who === 'parker' ? ['paHead', 'paHair', 'paBand'] : (who === 'lambert' ? ['clHead', 'clHair'] : (who === 'brett' ? ['bHead', 'bCapGrp'] : (who === 'kane' ? ['ksHead', 'ksHair'] : ['bdHead', 'bdHair', 'bdFace'])));
   for (let i = 0; i < names.length; i++) {
     const obj = group.getObjectByName(names[i]);
     if (obj) obj.visible = vis;
@@ -12898,10 +12943,7 @@ function startVictimAttack(who) {
     beginLambertChase();
   } else if (who === 'brett') {
     if (brettSceneState !== 'inspect') return;
-    brettSceneState = 'playing';
-    brettSceneT = 0;
-    playXenoBackstage();
-    startVictimEyes('brett');
+    beginBrettChase();
   } else if (who === 'dallas') {
     if (bridgeSceneState !== 'idle') return;
     bridgeSceneState = 'playing';
@@ -13098,6 +13140,63 @@ function easeXenoFromStare(rig, who, t, strike) {
 }
 
 function applyVictimCam() {
+  if (victimCamWho === 'kane') {
+    const t = messSceneT;
+    let ex, ey, ez, lx, ly, lz, shake = 0;
+    if (t < 7.0) {
+      // Choking at the table looking down toward chest & across the table
+      shake = 0.045;
+      ex = 0.8 + Math.sin(t * 48) * 0.025;
+      ey = 1.18 + Math.sin(t * 36) * 0.02;
+      ez = 7.66 + Math.cos(t * 40) * 0.02;
+      lx = 0.8 + Math.sin(t * 14) * 0.08;
+      ly = 0.86 + Math.sin(t * 22) * 0.05;
+      lz = 8.45;
+    } else if (t < 8.5) {
+      // Chestburst & falling backward off the chair
+      const fu = smooth(t, 7.0, 7.85);
+      shake = t < 7.9 ? 0.14 : 0.08;
+      ex = lerp(0.8, 1.15, fu);
+      ey = lerp(1.18, 0.36, fu);
+      ez = lerp(7.66, 6.75, fu);
+      if (messBaby && messBaby.visible) {
+        lx = messBaby.position.x;
+        ly = messBaby.position.y + 0.12;
+        lz = messBaby.position.z;
+      } else {
+        lx = 0.8;
+        ly = 0.92;
+        lz = 8.35;
+      }
+    } else {
+      // Dying on the floor looking up at the chestburster and fleeing crew
+      shake = t < 11.0 ? 0.025 : 0.008;
+      ex = 1.15;
+      ey = 0.36 + Math.sin(t * 1.8) * 0.015;
+      ez = 6.75;
+      if (messBaby && messBaby.visible) {
+        lx = messBaby.position.x;
+        ly = messBaby.position.y + 0.15;
+        lz = messBaby.position.z;
+      } else {
+        lx = 0.3;
+        ly = 0.95;
+        lz = 8.5;
+      }
+    }
+    if (shake > 0) {
+      ex += (Math.random() - 0.5) * shake;
+      ey += (Math.random() - 0.5) * shake * 0.45;
+      ez += (Math.random() - 0.5) * shake;
+    }
+    camera.up.set(0, 1, 0);
+    camera.position.set(ex, ey, ez);
+    camera.lookAt(lx, ly, lz);
+    camera.updateMatrixWorld(true);
+    aimFlash();
+    hideVictimViewmodels();
+    return;
+  }
   const group = victimCamWho === 'parker' ? parkerAliveGroup : (victimCamWho === 'lambert' ? cargoLambertGroup : (victimCamWho === 'brett' ? brettNpcGroup : (victimCamWho === 'dallas' ? bridgeDallasSitGroup : null)));
   if (!group) return;
   // Dallas's face is built on local +Z. Parker, Lambert, and Brett face local -Z.
@@ -13211,11 +13310,20 @@ function beginParkerChase() {
   parkerChaseState = 'chasing';
   parkerChaseT = 0;
   parkerStepT = 0;
+  doomedRunSavedBaySealed = baySealed;
+  baySealed = true;
+  playDoorSound();
+  hydraulic();
+  doomedRunWho = 'parker';
+  doomedRunPhase = 'run';
+  doomedRunT = 0;
+  doomedRunAlienX = 0.0;
+  doomedRunAlienZ = -22.2;
   if (parkerWeldTorch) parkerWeldTorch.visible = false;
   if (cargoWeldLight) cargoWeldLight.intensity = 0;
   for (const sp of cargoWeldSparks) sp.mesh.visible = false;
   if (parkerAliveGroup) {
-    parkerAliveGroup.visible = true;
+    parkerAliveGroup.visible = false;
     parkerAliveGroup.position.set(1.15, 0, -7.50);
     parkerAliveGroup.rotation.x = 0;
   }
@@ -13229,11 +13337,18 @@ function beginParkerChase() {
   }
   if (alien) {
     alien.root.visible = true;
-    alien.root.position.set(0, 4.4, -10.5);
-    alien.root.rotation.set(0, 0, 0);
+    alien.root.position.set(0.0, 4.4, -22.2);
+    alien.root.rotation.set(0, yawForForward(new THREE.Vector3(1.15, 0, 14.7)), 0);
+    alien._customAnim = 'attack3';
   }
   startVictimEyes('parker');
-  toast('CARGO BAY — ALIEN HUNTING PARKER!');
+  player.pos.set(1.15, EYE, -7.50);
+  yaw = yawForForward(new THREE.Vector3(-1.15, 0, -14.7));
+  pitch = 0;
+  roll = 0;
+  showRunBanner(1500);
+  showCharBanner('PARKER', 'CARGO BAY');
+  toast('DOOR SEALED — YOU ARE PARKER!', 1600);
 }
 
 function updateCargoWorking(dt) {
@@ -13331,124 +13446,369 @@ function updateCargoWorking(dt) {
   }
 }
 
-function updateParkerChase(dt) {
-  if (parkerChaseState !== 'chasing') return;
-  parkerChaseT += dt;
-  if (holdVictimStare('parker', parkerChaseT, dt, 4.0, () => { parkerChaseT = 4 - 0.0001; })) return;
-  const t = parkerChaseT;
-  const px = 1.15, pz = -7.50;
-  const startX = 0.0, startZ = -10.5;
-  const toAlienX = startX - px, toAlienZ = startZ - pz;
-  const toParkerX = px - startX, toParkerZ = pz - startZ;
-  const pDist = Math.hypot(toParkerX, toParkerZ);
-  const pFrac = clamp((pDist - 1.15) / pDist, 0.2, 0.85);
-  const stopX = lerp(startX, px, pFrac), stopZ = lerp(startZ, pz, pFrac);
-  if (t < 4.0) {
-    if (parkerAliveGroup) {
-      parkerAliveGroup.visible = true;
-      parkerAliveGroup.position.set(px, 0, pz);
-      parkerAliveGroup.rotation.x = 0;
-      parkerAliveGroup.rotation.y = yawForForward(new THREE.Vector3(toAlienX, 0, toAlienZ));
-      if (parkerLegL) parkerLegL.rotation.x = 0;
-      if (parkerLegR) parkerLegR.rotation.x = 0;
-      if (parkerArmL) parkerArmL.rotation.x = 0;
-      if (parkerArmR) parkerArmR.rotation.x = 0;
-    }
+function runDoomedCargoStep(who, dt) {
+  doomedRunT += dt;
+  const t = doomedRunT;
+  const isParker = who === 'parker';
+  const vGroup = isParker ? parkerAliveGroup : cargoLambertGroup;
+  const dGroup = isParker ? parkerGroup : cargoLambertDeadGroup;
+  if (doomedRunPhase === 'run') {
+    if (vGroup) vGroup.visible = false;
     if (alien) {
       alien.root.visible = true;
       if (t < 0.45) {
         alien._customAnim = 'attack3';
         const du = smooth(t, 0, 0.45);
-        alien.root.position.set(startX, lerp(4.4, 0, du * du), startZ);
-        alien.root.rotation.y = yawForForward(new THREE.Vector3(toParkerX, 0, toParkerZ));
+        alien.root.position.set(doomedRunAlienX, lerp(4.4, 0, du * du), doomedRunAlienZ);
+        alien.root.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - doomedRunAlienX, 0, player.pos.z - doomedRunAlienZ));
         if (t >= 0.42 && t - dt < 0.42) { noiseBurst(0.24, 0.35, 90); playAlienMix(true); }
       } else {
         alien._customAnim = null;
-        const au = smooth(t, 0.45, 4.0);
-        const ax = lerp(startX, stopX, au);
-        const az = lerp(startZ, stopZ, au);
-        alien.root.position.set(ax, Math.abs(Math.sin(t * 5.2)) * 0.035, az);
-        alien.root.rotation.y = yawForForward(new THREE.Vector3(px - ax, 0, pz - az));
-        alien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(t * 6)) * 0.22;
+        const dx = player.pos.x - doomedRunAlienX;
+        const dz = player.pos.z - doomedRunAlienZ;
+        const dist = Math.max(0.001, Math.hypot(dx, dz));
+        // 1 - 1.5s reaction window (slow stalk), then escalates relentlessly so escape is impossible
+        const speed = t < 1.5 ? 2.0 : lerp(2.8, 7.8, smooth(t, 1.5, 9.5));
+        const ux = dx / dist, uz = dz / dist;
+        const stepDist = Math.min(dist, speed * dt);
+        const tx = doomedRunAlienX + ux * stepDist;
+        const tz = doomedRunAlienZ + uz * stepDist;
+        let mx = doomedRunAlienX, mz = doomedRunAlienZ;
+        if (bayNpcCanStand(tx, tz)) {
+          mx = tx; mz = tz;
+        } else {
+          const canX = bayNpcCanStand(tx, doomedRunAlienZ);
+          const canZ = bayNpcCanStand(doomedRunAlienX, tz);
+          if (canX && !canZ) mx = tx;
+          else if (canZ && !canX) mz = tz;
+          else if (canX && canZ) {
+            if (Math.abs(ux) >= Math.abs(uz)) mx = tx;
+            else mz = tz;
+          } else {
+            const px = -uz, pz = ux;
+            const lx = doomedRunAlienX + px * stepDist, lz = doomedRunAlienZ + pz * stepDist;
+            const rx = doomedRunAlienX - px * stepDist, rz = doomedRunAlienZ - pz * stepDist;
+            const okL = bayNpcCanStand(lx, lz);
+            const okR = bayNpcCanStand(rx, rz);
+            if (okL && okR) {
+              if (Math.hypot(player.pos.x - lx, player.pos.z - lz) <= Math.hypot(player.pos.x - rx, player.pos.z - rz)) {
+                mx = lx; mz = lz;
+              } else {
+                mx = rx; mz = rz;
+              }
+            } else if (okL) { mx = lx; mz = lz; }
+            else if (okR) { mx = rx; mz = rz; }
+          }
+        }
+        doomedRunAlienX = mx;
+        doomedRunAlienZ = mz;
+        alien.root.position.set(doomedRunAlienX, Math.abs(Math.sin(t * (t < 1.5 ? 5.2 : 11.0))) * 0.04, doomedRunAlienZ);
+        alien.root.rotation.y = yawForForward(new THREE.Vector3(dx, 0, dz));
+        if (alien.jaw) alien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(t * 9)) * 0.25;
         parkerStepT -= dt;
-        if (parkerStepT <= 0) { parkerStepT = 0.58; playGiantFootsteps(alien.root.position); }
+        if (parkerStepT <= 0) { parkerStepT = t < 1.5 ? 0.56 : 0.30; playGiantFootsteps(alien.root.position); }
+        const newDist = Math.hypot(player.pos.x - doomedRunAlienX, player.pos.z - doomedRunAlienZ);
+        if (newDist < 1.38 || t >= 11.5) {
+          hideRunBanner();
+          doomedRunPhase = 'kill';
+          doomedRunT = 0;
+          doomedRunKillX = player.pos.x;
+          doomedRunKillZ = player.pos.z;
+          const ax = doomedRunAlienX, az = doomedRunAlienZ;
+          const kx = doomedRunKillX, kz = doomedRunKillZ;
+          const adx = ax - kx, adz = az - kz;
+          const ad = Math.max(0.001, Math.hypot(adx, adz));
+          const candAX = kx + (adx / ad) * 1.15;
+          const candAZ = kz + (adz / ad) * 1.15;
+          if (bayNpcCanStand(candAX, candAZ)) {
+            doomedRunAlienX = candAX;
+            doomedRunAlienZ = candAZ;
+          } else if (bayNpcCanStand(ax, az)) {
+            doomedRunAlienX = ax;
+            doomedRunAlienZ = az;
+          }
+          doomedRunToAlienYaw = yawForForward(new THREE.Vector3(adx, 0, adz));
+          doomedRunToVictimYaw = yawForForward(new THREE.Vector3(-adx, 0, -adz));
+          if (alien) alien._animCooldown = 0;
+          if (isParker) playManScream();
+          noiseBurst(0.32, 0.45, 70);
+          playAlienMix(true);
+          startLockerBreathing();
+          toast(isParker ? 'THE ALIEN GOT PARKER!' : 'THE ALIEN GOT LAMBERT!', 2000);
+        }
       }
     }
-    if (t >= 3.65 && t - dt < 3.65) playManScream();
-  } else if (t < 5.2) {
-    if (t - dt < 4.0) {
-      if (alien) alien._animCooldown = 0;
-      noiseBurst(0.32, 0.45, 70);
-      playAlienMix(true);
-      startLockerBreathing();
-    }
-    if (t < 4.85) {
-      if (parkerAliveGroup) {
-        parkerAliveGroup.visible = true;
-        parkerAliveGroup.position.set(px, 0, pz);
-        parkerAliveGroup.rotation.y = yawForForward(new THREE.Vector3(toAlienX, 0, toAlienZ));
-        const fu = t < 4.35 ? smooth(t, 4.0, 4.35) : 1;
-        parkerAliveGroup.rotation.x = fu * (Math.PI / 2);
-      }
-      if (parkerGroup) parkerGroup.visible = false;
+    return;
+  }
+  if (doomedRunPhase === 'kill') {
+    if (vGroup && t < 0.85) {
+      vGroup.visible = true;
+      vGroup.position.set(doomedRunKillX, 0, doomedRunKillZ);
+      vGroup.rotation.y = doomedRunToAlienYaw;
+      const fu = t < 0.35 ? smooth(t, 0, 0.35) : 1;
+      vGroup.rotation.x = fu * (Math.PI / 2);
+      if (dGroup) dGroup.visible = false;
     } else {
-      if (victimCamWho === 'parker' && victimCamPhase === 'eyes') endVictimEyes();
-      if (parkerAliveGroup) parkerAliveGroup.visible = false;
-      if (parkerGroup) {
-        parkerGroup.position.set(px, 0, pz);
-        parkerGroup.visible = true;
+      if (victimCamWho === who && victimCamPhase === 'eyes') endVictimEyes();
+      if (vGroup) vGroup.visible = false;
+      if (dGroup) {
+        dGroup.position.set(doomedRunKillX, 0, doomedRunKillZ);
+        dGroup.visible = true;
       }
     }
     if (alien) {
       alien._customAnim = 'attack1';
-      const lu = smooth(t, 4.0, 4.4);
-      alien.root.position.set(lerp(alien.root.position.x, stopX, lu), 0, lerp(alien.root.position.z, stopZ, lu));
-      alien.root.rotation.y = yawForForward(new THREE.Vector3(toParkerX, 0, toParkerZ));
-      alien.root.rotation.x = 0;
-      alien.root.rotation.z = 0;
-      alien.jaw.rotation.x = -0.55;
-      easeXenoFromStare(alien, 'parker', t, 4.0);
+      alien.root.position.set(doomedRunAlienX, 0, doomedRunAlienZ);
+      alien.root.rotation.set(0, doomedRunToVictimYaw, 0);
+      if (alien.jaw) alien.jaw.rotation.x = -0.58;
     }
-  } else if (t < 6.2) {
+    if (t >= 1.2) {
+      doomedRunPhase = 'leap';
+      doomedRunT = 0;
+      if (alien) { alien._animCooldown = 0; alien._customAnim = null; }
+    }
+    return;
+  }
+  if (doomedRunPhase === 'leap') {
+    const ju = smooth(t, 0, 0.95);
     if (alien) {
-      if (t - dt < 5.2) alien._animCooldown = 0;
-      alien._customAnim = null;
+      const jx = lerp(doomedRunAlienX, 0.0, ju);
+      const jz = lerp(doomedRunAlienZ, isParker ? -11.5 : -12.6, ju);
+      alien.root.position.set(jx, ju * 4.6 + Math.sin(ju * Math.PI) * 1.1, jz);
+      alien.root.rotation.y = yawForForward(new THREE.Vector3(-doomedRunAlienX, 0, (isParker ? -11.5 : -12.6) - doomedRunAlienZ));
     }
-    const ju = smooth(t, 5.2, 6.2);
-    if (alien) {
-      const jx = lerp(stopX, 0.0, ju);
-      const jz = lerp(stopZ, -11.5, ju);
-      const jy = ju * 4.6 + Math.sin(ju * Math.PI) * 1.1;
-      alien.root.position.set(jx, jy, jz);
-      alien.root.rotation.y = yawForForward(new THREE.Vector3(-stopX, 0, -11.5 - stopZ));
+    if (t >= 0.95) {
+      if (alien) alien.root.visible = false;
+      if (vGroup) vGroup.visible = false;
+      if (dGroup) { dGroup.position.set(doomedRunKillX, 0, doomedRunKillZ); dGroup.visible = true; }
+      stopClip(lockerBreathingSnd);
+      hideRunBanner();
+      baySealed = doomedRunSavedBaySealed;
+      if (victimCamWho === who && victimCamPhase === 'eyes') endVictimEyes();
+      player.pos.set(0, EYE, AIR_END + 1.15);
+      yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+      pitch = 0;
+      roll = 0;
+      doomedRunWho = null;
+      doomedRunPhase = null;
+      hideCharBanner();
+      if (isParker) {
+        parkerChaseState = 'done';
+        lambertChaseState = 'waiting';
+        lambertChaseT = 0;
+        lambertInspectT = 0;
+        if (cargoLambertGroup) {
+          cargoLambertGroup.visible = true;
+          cargoLambertGroup.position.set(0.0, 0, -12.2);
+          cargoLambertGroup.rotation.set(0, yawForForward(new THREE.Vector3(0, 0, 1)), 0);
+          const tab = cargoLambertGroup.getObjectByName('clTablet');
+          if (tab) tab.visible = false;
+          const lw = cargoLambertGroup.getObjectByName('lambertWeldTorch');
+          if (lw) lw.visible = false;
+        }
+        noiseBurst(0.2, 0.25, 110);
+        toast('LAMBERT: "PARKER!! NO!!"', 2400);
+      } else {
+        lambertChaseState = 'done';
+        noiseBurst(0.2, 0.25, 110);
+        toast('LAMBERT IS DEAD — ENTER THE CARGO BAY', 2400);
+      }
     }
-  } else {
-    if (alien) alien.root.visible = false;
-    if (parkerAliveGroup) parkerAliveGroup.visible = false;
-    if (parkerGroup) {
-      parkerGroup.position.set(px, 0, pz);
-      parkerGroup.visible = true;
+  }
+}
+
+function updateParkerChase(dt) {
+  if (parkerChaseState !== 'chasing') return;
+  parkerChaseT += dt;
+  runDoomedCargoStep('parker', dt);
+}
+
+function beginBrettChase() {
+  brettSceneState = 'playing';
+  brettSceneT = 0;
+  parkerStepT = 0;
+  engDoorOpen = false;
+  playDoorSound();
+  hydraulic();
+  playXenoBackstage();
+  doomedRunWho = 'brett';
+  doomedRunPhase = 'run';
+  doomedRunT = 0;
+  doomedRunAlienX = 4.1;
+  doomedRunAlienZ = -2.0;
+  if (brettNpcGroup) brettNpcGroup.visible = false;
+  if (engAlien) {
+    engAlien.root.visible = true;
+    engAlien.root.position.set(4.1, ELEV_RISE + 4.4, -2.0);
+    engAlien.root.rotation.set(0, yawForForward(new THREE.Vector3(2.15 - 4.1, 0, -6.3 - (-2.0))), 0);
+    engAlien._customAnim = 'attack3';
+  }
+  startVictimEyes('brett');
+  player.pos.set(2.15, ELEV_RISE + EYE, -6.3);
+  yaw = yawForForward(new THREE.Vector3(4.1 - 2.15, 0, -2.0 - (-6.3)));
+  pitch = 0;
+  roll = 0;
+  showRunBanner(1500);
+  showCharBanner('BRETT', 'ENGINE ROOM');
+  toast('DOOR SEALED — YOU ARE BRETT!', 1600);
+}
+
+function runDoomedBrettStep(dt) {
+  doomedRunT += dt;
+  const t = doomedRunT;
+  const y0 = ELEV_RISE;
+  if (doomedRunPhase === 'run') {
+    if (brettNpcGroup) brettNpcGroup.visible = false;
+    if (engAlien) {
+      engAlien.root.visible = true;
+      if (t < 0.45) {
+        engAlien._customAnim = 'attack3';
+        const du = smooth(t, 0, 0.45);
+        engAlien.root.position.set(doomedRunAlienX, y0 + lerp(4.4, 0, du * du), doomedRunAlienZ);
+        engAlien.root.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - doomedRunAlienX, 0, player.pos.z - doomedRunAlienZ));
+        if (t >= 0.42 && t - dt < 0.42) { noiseBurst(0.24, 0.35, 90); playAlienMix(true); }
+      } else {
+        engAlien._customAnim = null;
+        const dx = player.pos.x - doomedRunAlienX;
+        const dz = player.pos.z - doomedRunAlienZ;
+        const dist = Math.max(0.001, Math.hypot(dx, dz));
+        const speed = t < 1.5 ? 2.0 : lerp(2.8, 7.8, smooth(t, 1.5, 9.5));
+        const ux = dx / dist, uz = dz / dist;
+        const stepDist = Math.min(dist, speed * dt);
+        const tx = doomedRunAlienX + ux * stepDist;
+        const tz = doomedRunAlienZ + uz * stepDist;
+        let mx = doomedRunAlienX, mz = doomedRunAlienZ;
+        if (upperNpcCanStand(tx, tz)) {
+          mx = tx; mz = tz;
+        } else {
+          const canX = upperNpcCanStand(tx, doomedRunAlienZ);
+          const canZ = upperNpcCanStand(doomedRunAlienX, tz);
+          if (canX && !canZ) mx = tx;
+          else if (canZ && !canX) mz = tz;
+          else if (canX && canZ) {
+            if (Math.abs(ux) >= Math.abs(uz)) mx = tx;
+            else mz = tz;
+          } else {
+            const px = -uz, pz = ux;
+            const lx = doomedRunAlienX + px * stepDist, lz = doomedRunAlienZ + pz * stepDist;
+            const rx = doomedRunAlienX - px * stepDist, rz = doomedRunAlienZ - pz * stepDist;
+            const okL = upperNpcCanStand(lx, lz);
+            const okR = upperNpcCanStand(rx, rz);
+            if (okL && okR) {
+              if (Math.hypot(player.pos.x - lx, player.pos.z - lz) <= Math.hypot(player.pos.x - rx, player.pos.z - rz)) {
+                mx = lx; mz = lz;
+              } else {
+                mx = rx; mz = rz;
+              }
+            } else if (okL) { mx = lx; mz = lz; }
+            else if (okR) { mx = rx; mz = rz; }
+          }
+        }
+        doomedRunAlienX = mx;
+        doomedRunAlienZ = mz;
+        engAlien.root.position.set(doomedRunAlienX, y0 + Math.abs(Math.sin(t * (t < 1.5 ? 5.2 : 11.0))) * 0.04, doomedRunAlienZ);
+        engAlien.root.rotation.y = yawForForward(new THREE.Vector3(dx, 0, dz));
+        if (engAlien.jaw) engAlien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(t * 9)) * 0.25;
+        parkerStepT -= dt;
+        if (parkerStepT <= 0) { parkerStepT = t < 1.5 ? 0.56 : 0.30; playGiantFootsteps(engAlien.root.position); }
+        const newDist = Math.hypot(player.pos.x - doomedRunAlienX, player.pos.z - doomedRunAlienZ);
+        if (newDist < 1.38 || t >= 11.5) {
+          hideRunBanner();
+          doomedRunPhase = 'kill';
+          doomedRunT = 0;
+          doomedRunKillX = player.pos.x;
+          doomedRunKillZ = player.pos.z;
+          const ax = doomedRunAlienX, az = doomedRunAlienZ;
+          const kx = doomedRunKillX, kz = doomedRunKillZ;
+          const adx = ax - kx, adz = az - kz;
+          const ad = Math.max(0.001, Math.hypot(adx, adz));
+          const candAX = kx + (adx / ad) * 1.15;
+          const candAZ = kz + (adz / ad) * 1.15;
+          if (upperNpcCanStand(candAX, candAZ)) {
+            doomedRunAlienX = candAX;
+            doomedRunAlienZ = candAZ;
+          } else if (upperNpcCanStand(ax, az)) {
+            doomedRunAlienX = ax;
+            doomedRunAlienZ = az;
+          }
+          doomedRunToAlienYaw = yawForForward(new THREE.Vector3(adx, 0, adz));
+          doomedRunToVictimYaw = yawForForward(new THREE.Vector3(-adx, 0, -adz));
+          if (engAlien) engAlien._animCooldown = 0;
+          if (brettFloorBlood) {
+            brettFloorBlood.position.set(kx, y0 + 0.014, kz);
+            brettFloorBlood.visible = true;
+          }
+          noiseBurst(0.32, 0.45, 75);
+          playAlienMix(true);
+          startLockerBreathing();
+          toast('XENOMORPH STRUCK BRETT!', 2000);
+        }
+      }
     }
-    stopClip(lockerBreathingSnd);
-    player.pos.set(0, EYE, AIR_END + 1.15);
-    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
-    pitch = 0;
-    roll = 0;
-    parkerChaseState = 'done';
-    lambertChaseState = 'waiting';
-    lambertChaseT = 0;
-    lambertInspectT = 0;
-    if (cargoLambertGroup) {
-      cargoLambertGroup.visible = true;
-      cargoLambertGroup.position.set(0.0, 0, -12.2);
-      cargoLambertGroup.rotation.set(0, yawForForward(new THREE.Vector3(0, 0, 1)), 0);
-      const tab = cargoLambertGroup.getObjectByName('clTablet');
-      if (tab) tab.visible = false;
-      const lw = cargoLambertGroup.getObjectByName('lambertWeldTorch');
-      if (lw) lw.visible = false;
+    return;
+  }
+  if (doomedRunPhase === 'kill') {
+    const ku = smooth(t, 0, 1.35);
+    const fu = smooth(t, 0.25, 1.05);
+    if (brettNpcGroup) {
+      brettNpcGroup.visible = true;
+      brettNpcGroup.position.set(doomedRunKillX, y0 + 0.14 * fu, doomedRunKillZ);
+      brettNpcGroup.rotation.set(Math.PI * 0.46 * fu, doomedRunToAlienYaw, 0.15 * fu);
     }
-    noiseBurst(0.2, 0.25, 110);
-    toast('LAMBERT: "PARKER!! NO!!"');
+    if (engAlien) {
+      engAlien.root.visible = true;
+      engAlien._customAnim = 'attack1';
+      engAlien.root.position.set(doomedRunAlienX, y0, doomedRunAlienZ);
+      engAlien.root.rotation.set(0, doomedRunToVictimYaw, 0);
+      if (engAlien.jaw) engAlien.jaw.rotation.x = -0.68;
+      if (engAlien.inner) engAlien.inner.visible = false;
+      if (engAlien.mawLight) engAlien.mawLight.intensity = 1.6;
+    }
+    player.pos.set(doomedRunKillX, y0 + lerp(EYE, 0.55, fu), doomedRunKillZ);
+    yaw = doomedRunToAlienYaw;
+    pitch = lerp(0, 0.18, ku);
+    roll = 0.12 * fu;
+    if (t >= 1.35) {
+      doomedRunPhase = 'leap';
+      doomedRunT = 0;
+      if (victimCamWho === 'brett' && victimCamPhase === 'eyes') endVictimEyes();
+      stopLockerBreathing();
+      if (engAlien) engAlien._animCooldown = 0;
+    }
+    return;
+  }
+  if (doomedRunPhase === 'leap') {
+    const ju = smooth(t, 0, 0.95);
+    if (engAlien) {
+      engAlien.root.visible = true;
+      engAlien._customAnim = 'attack3';
+      const jx = lerp(doomedRunAlienX, 3.15, ju);
+      const jz = lerp(doomedRunAlienZ, -9.9, ju);
+      engAlien.root.position.set(jx, y0 + Math.sin(ju * Math.PI) * 3.2, jz);
+      engAlien.root.rotation.y = yawForForward(new THREE.Vector3(3.15 - doomedRunAlienX, 0, -9.9 - doomedRunAlienZ));
+      if (engAlien.mawLight) engAlien.mawLight.intensity = 1.2 * (1 - ju);
+    }
+    if (brettNpcGroup) {
+      brettNpcGroup.visible = true;
+      brettNpcGroup.position.set(doomedRunKillX, y0 + 0.14, doomedRunKillZ);
+      brettNpcGroup.rotation.set(Math.PI * 0.46, doomedRunToAlienYaw, 0.15);
+    }
+    if (t >= 0.95) {
+      if (engAlien) { engAlien._customAnim = null; engAlien.root.visible = false; }
+      engDoorOpen = true;
+      playDoorSound();
+      hydraulic();
+      brettCamStart.set(0, y0 + EYE, -13.6);
+      player.pos.set(0, y0 + EYE, -13.6);
+      yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+      pitch = 0;
+      roll = 0;
+      doomedRunWho = null;
+      doomedRunPhase = null;
+      hideCharBanner();
+      brettSceneState = 'done';
+      toast('BRETT IS DOWN — HEAD TO THE EXIT!');
+    }
   }
 }
 
@@ -13456,122 +13816,44 @@ function beginLambertChase() {
   lambertChaseState = 'running';
   lambertChaseT = 0;
   parkerStepT = 0;
+  doomedRunSavedBaySealed = baySealed;
+  baySealed = true;
+  playDoorSound();
+  hydraulic();
+  doomedRunWho = 'lambert';
+  doomedRunPhase = 'run';
+  doomedRunT = 0;
+  doomedRunAlienX = 0.0;
+  doomedRunAlienZ = -22.2;
   if (cargoLambertGroup) {
+    cargoLambertGroup.visible = false;
     const tab = cargoLambertGroup.getObjectByName('clTablet');
     if (tab) tab.visible = false;
     const lw = cargoLambertGroup.getObjectByName('lambertWeldTorch');
     if (lw) lw.visible = false;
+    if (window._lambertWeldLight) window._lambertWeldLight.intensity = 0;
+  }
+  if (alien) {
+    alien.root.visible = true;
+    alien.root.position.set(0.0, 4.4, -22.2);
+    alien.root.rotation.set(0, yawForForward(new THREE.Vector3(0, 0, 10.0)), 0);
+    alien._customAnim = 'attack3';
   }
   startVictimEyes('lambert');
-  toast('CARGO BAY — ALIEN STALKS LAMBERT');
+  player.pos.set(0.0, EYE, -12.2);
+  yaw = yawForForward(new THREE.Vector3(0, 0, -10.0));
+  pitch = 0;
+  roll = 0;
+  showRunBanner(1500);
+  showCharBanner('LAMBERT', 'CARGO BAY');
+  toast('DOOR SEALED — YOU ARE LAMBERT!', 1600);
 }
 
 function updateLambertChase(dt) {
   if (lambertChaseState === 'inspect') return;
   if (lambertChaseState !== 'running') return;
   lambertChaseT += dt;
-  const t = lambertChaseT + 1.4;
-  if (holdVictimStare('lambert', t, dt, 5.4, () => { lambertChaseT = 4 - 0.0001; })) return;
-  const lx = 0.0, lz = -12.2;
-  const startX = 1.55, startZ = -9.2;
-  const toAlienX = startX - lx, toAlienZ = startZ - lz;
-  const toLambertX = lx - startX, toLambertZ = lz - startZ;
-  const lDist = Math.hypot(toLambertX, toLambertZ);
-  const lFrac = clamp((lDist - 1.15) / lDist, 0.2, 0.85);
-  const stopX = lerp(startX, lx, lFrac), stopZ = lerp(startZ, lz, lFrac);
-  if (t < 5.4) {
-    if (cargoLambertGroup) {
-      cargoLambertGroup.visible = true;
-      cargoLambertGroup.position.set(lx, 0, lz);
-      cargoLambertGroup.rotation.x = 0;
-      cargoLambertGroup.rotation.y = yawForForward(new THREE.Vector3(toAlienX, 0, toAlienZ));
-      if (cargoLambertLegL) cargoLambertLegL.rotation.x = 0;
-      if (cargoLambertLegR) cargoLambertLegR.rotation.x = 0;
-      if (cargoLambertArmL) cargoLambertArmL.rotation.x = 0;
-      if (cargoLambertArmR) cargoLambertArmR.rotation.x = 0;
-    }
-    if (alien) {
-      alien.root.visible = t >= 2.0;
-      if (t >= 2.0 && t < 2.45) {
-        alien._customAnim = 'attack3';
-        const du = smooth(t, 2.0, 2.45);
-        alien.root.position.set(startX, lerp(4.4, 0, du * du), startZ);
-        alien.root.rotation.y = yawForForward(new THREE.Vector3(toLambertX, 0, toLambertZ));
-        if (t >= 2.42 && t - dt < 2.42) { noiseBurst(0.24, 0.35, 90); playAlienMix(true); }
-      } else if (t >= 2.45) {
-        alien._customAnim = null;
-        const au = smooth(t, 2.45, 5.4);
-        const ax = lerp(startX, stopX, au);
-        const az = lerp(startZ, stopZ, au);
-        alien.root.position.set(ax, Math.abs(Math.sin(t * 5.2)) * 0.035, az);
-        alien.root.rotation.y = yawForForward(new THREE.Vector3(lx - ax, 0, lz - az));
-        alien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(t * 6)) * 0.22;
-        parkerStepT -= dt;
-        if (parkerStepT <= 0) { parkerStepT = 0.58; playGiantFootsteps(alien.root.position); }
-      }
-    }
-    // Lambert scream removed temporarily — replace when new audio is ready
-  } else if (t < 6.4) {
-    if (t - dt < 5.4) {
-      if (alien) alien._animCooldown = 0;
-      noiseBurst(0.32, 0.45, 70);
-      playAlienMix(true);
-      toast('THE ALIEN GOT LAMBERT!');
-    }
-    if (t < 6.25) {
-      if (cargoLambertGroup) {
-        cargoLambertGroup.visible = true;
-        cargoLambertGroup.position.set(lx, 0, lz);
-        cargoLambertGroup.rotation.y = yawForForward(new THREE.Vector3(toAlienX, 0, toAlienZ));
-        const fu = t < 5.75 ? smooth(t, 5.4, 5.75) : 1;
-        cargoLambertGroup.rotation.x = fu * (Math.PI / 2);
-      }
-      if (cargoLambertDeadGroup) cargoLambertDeadGroup.visible = false;
-    } else {
-      if (victimCamWho === 'lambert' && victimCamPhase === 'eyes') endVictimEyes();
-      if (cargoLambertGroup) cargoLambertGroup.visible = false;
-      if (cargoLambertDeadGroup) {
-        cargoLambertDeadGroup.position.set(lx, 0, lz);
-        cargoLambertDeadGroup.visible = true;
-      }
-    }
-    if (alien) {
-      alien._customAnim = 'attack1';
-      const lu = smooth(t, 5.4, 5.8);
-      alien.root.position.set(lerp(alien.root.position.x, stopX, lu), 0, lerp(alien.root.position.z, stopZ, lu));
-      alien.root.rotation.y = yawForForward(new THREE.Vector3(toLambertX, 0, toLambertZ));
-      alien.root.rotation.x = 0;
-      alien.root.rotation.z = 0;
-      alien.jaw.rotation.x = -0.6;
-      easeXenoFromStare(alien, 'lambert', t, 5.4);
-    }
-  } else if (t < 7.4) {
-    if (alien) {
-      if (t - dt < 6.4) alien._animCooldown = 0;
-      alien._customAnim = null;
-    }
-    const ju = smooth(t, 6.4, 7.4);
-    if (alien) {
-      const jx = lerp(stopX, 0.0, ju);
-      const jz = lerp(stopZ, -12.6, ju);
-      alien.root.position.set(jx, ju * 4.6 + Math.sin(ju * Math.PI) * 1.1, jz);
-      alien.root.rotation.y = yawForForward(new THREE.Vector3(-stopX, 0, -12.6 - stopZ));
-    }
-  } else {
-    if (alien) alien.root.visible = false;
-    if (cargoLambertGroup) cargoLambertGroup.visible = false;
-    if (cargoLambertDeadGroup) {
-      cargoLambertDeadGroup.position.set(lx, 0, lz);
-      cargoLambertDeadGroup.visible = true;
-    }
-    player.pos.set(0, EYE, AIR_END + 1.15);
-    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
-    pitch = 0;
-    roll = 0;
-    lambertChaseState = 'done';
-    noiseBurst(0.2, 0.25, 110);
-    toast('LAMBERT IS DEAD — ENTER THE CARGO BAY');
-  }
+  runDoomedCargoStep('lambert', dt);
 }
 
 function enterCargoBay() {
@@ -13851,8 +14133,7 @@ function disconnectAshPower() {
   ashUnplugged = true;
   ashInterrogated = true;
   if (ashCrtScreen && ashCrtWarnTex) {
-    ashCrtScreen.material.emissiveMap = ashCrtWarnTex;
-    ashCrtScreen.material.needsUpdate = true;
+    setEmissiveMap(ashCrtScreen.material, ashCrtWarnTex);
   }
   playSharpButton();
   noiseBurst(0.5, 0.28, 620);
@@ -13966,7 +14247,7 @@ function resetLevel3Train() {
   l3GenDone = false;
   l3GenProgress = 0;
   if (l3GenLever) l3GenLever.rotation.x = -0.55;
-  if (l3GenPanelMat && l3GenOffTex) { l3GenPanelMat.emissiveMap = l3GenOffTex; l3GenPanelMat.needsUpdate = true; }
+  if (l3GenPanelMat && l3GenOffTex) { setEmissiveMap(l3GenPanelMat, l3GenOffTex); }
   if (l3GenLight) { l3GenLight.color.setHex(0xff5a22); l3GenLight.intensity = 3.0; }
   if (l3GenBeaconMat) l3GenBeaconMat.emissive.setHex(0xff4a1a);
   setLevel3Power(false);
@@ -13975,7 +14256,7 @@ function resetLevel3Train() {
   l3FuseReplaced = false;
   if (l3MaintDoor) l3MaintDoor.rotation.y = 0;
   if (l3FusePickup) l3FusePickup.visible = true;
-  if (l3FuseBoxScreenMat && l3FuseOkTex) { l3FuseBoxScreenMat.emissiveMap = l3FuseOkTex; l3FuseBoxScreenMat.needsUpdate = true; }
+  if (l3FuseBoxScreenMat && l3FuseOkTex) { setEmissiveMap(l3FuseBoxScreenMat, l3FuseOkTex); }
   if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0x39ff88);
   l3JoeState = 'inactive';
   l3JoeT = 0;
@@ -13995,8 +14276,7 @@ function resetLevel3Train() {
   if (l3JoeArmL) l3JoeArmL.rotation.x = 0;
   if (l3JoeArmR) l3JoeArmR.rotation.x = 0;
   if (l3ConsoleScreen && l3ConsoleCollisionTex) {
-    l3ConsoleScreen.material.emissiveMap = l3ConsoleCollisionTex;
-    l3ConsoleScreen.material.needsUpdate = true;
+    setEmissiveMap(l3ConsoleScreen.material, l3ConsoleCollisionTex);
   }
   if (l3BrakeLeverArm) l3BrakeLeverArm.rotation.x = 0.55;
   if (l3BrakeLight) l3BrakeLight.material.emissive.setHex(0xff2a20);
@@ -14061,8 +14341,7 @@ function resetLevel3Train() {
   l4AlienHealth = 1.0;
   if (l4Alien) l4Alien.root.visible = false;
   if (l4MuthurScreen && l4MuthurLockTex) {
-    l4MuthurScreen.material.emissiveMap = l4MuthurLockTex;
-    l4MuthurScreen.material.needsUpdate = true;
+    setEmissiveMap(l4MuthurScreen.material, l4MuthurLockTex);
   }
   if (l4ExitDoorMesh) l4ExitDoorMesh.position.y = LEVEL3_Y + 1.18;
   if (l4BayDoorMesh) l4BayDoorMesh.position.y = LEVEL3_Y + 1.18;
@@ -14104,8 +14383,7 @@ function resetLevel3Train() {
   if (l5ShuttleDoorMesh) l5ShuttleDoorMesh.position.y = LEVEL3_Y + 1.18 + 2.5;
   if (l5LockerDoorMesh) l5LockerDoorMesh.position.set(0.0, LEVEL3_Y + 1.17, -89.8 - 0.05); if (l5LockerGlbEntry) l5LockerGlbEntry.openT = 0;
   if (l5ConsoleScreen && l5ConsoleReadyTex) {
-    l5ConsoleScreen.material.emissiveMap = l5ConsoleReadyTex;
-    l5ConsoleScreen.material.needsUpdate = true;
+    setEmissiveMap(l5ConsoleScreen.material, l5ConsoleReadyTex);
   }
   if (l5AirlockLeverArm) l5AirlockLeverArm.rotation.x = 0.55;
   if (l5AirlockLight) l5AirlockLight.material.emissive.setHex(0xff2a20);
@@ -14437,8 +14715,7 @@ function updateRetinaScan(dt) {
         if (ashRetinaLedMat) ashRetinaLedMat.emissive.setHex(0x39ff88);
         if (ashRetinaLight) { ashRetinaLight.color.setHex(0x39ff88); ashRetinaLight.intensity = 1.25; }
         if (ashMuthurScreen && ashMuthurOpenTex) {
-          ashMuthurScreen.material.emissiveMap = ashMuthurOpenTex;
-          ashMuthurScreen.material.needsUpdate = true;
+          setEmissiveMap(ashMuthurScreen.material, ashMuthurOpenTex);
         }
       } else {
         l4MuthurDoorUnlocked = true;
@@ -14476,8 +14753,7 @@ function completeL4MuthurOverride() {
   hydraulic();
   playDoorSound();
   if (l4MuthurScreen && l4MuthurOverrideTex) {
-    l4MuthurScreen.material.emissiveMap = l4MuthurOverrideTex;
-    l4MuthurScreen.material.needsUpdate = true;
+    setEmissiveMap(l4MuthurScreen.material, l4MuthurOverrideTex);
   }
   toast('EVA SPACEWALK UNLOCKED — PULL 4 COOLANT CANISTERS!');
 }
@@ -14619,8 +14895,7 @@ function interactL4SelfDestruct() {
   hydraulic();
   playDoorSound();
   if (l4MuthurScreen && l4MuthurArmedTex) {
-    l4MuthurScreen.material.emissiveMap = l4MuthurArmedTex;
-    l4MuthurScreen.material.needsUpdate = true;
+    setEmissiveMap(l4MuthurScreen.material, l4MuthurArmedTex);
   }
   if (l4SelfDestructLeverArm) l4SelfDestructLeverArm.rotation.x = -0.65;
   if (l4SelfDestructLight) l4SelfDestructLight.material.emissive.setHex(0x39ff88);
@@ -14918,8 +15193,7 @@ function fireHarpoon() {
         if (l5AirlockLeverArm) l5AirlockLeverArm.rotation.x = -0.65;
         if (l5AirlockLight) l5AirlockLight.material.emissive.setHex(0x39ff88);
         if (l5ConsoleScreen && l5ConsoleBlownTex) {
-          l5ConsoleScreen.material.emissiveMap = l5ConsoleBlownTex;
-          l5ConsoleScreen.material.needsUpdate = true;
+          setEmissiveMap(l5ConsoleScreen.material, l5ConsoleBlownTex);
         }
         toast('HARPOON HIT! STOWAWAY BLOWN OUTSIDE — FIRE ENGINES AT CONSOLE!');
       }
@@ -15296,8 +15570,7 @@ function interactL5Console() {
     playDoorSound();
     startTrainRumble();
     if (l5ConsoleScreen && l5ConsoleFlightTex) {
-      l5ConsoleScreen.material.emissiveMap = l5ConsoleFlightTex;
-      l5ConsoleScreen.material.needsUpdate = true;
+      setEmissiveMap(l5ConsoleScreen.material, l5ConsoleFlightTex);
     }
     toast('LAUNCHED — BLASTING INTO DEEP SPACE!');
   } else if (l5Step === 'blown') {
@@ -15311,8 +15584,7 @@ function interactL5Console() {
     screech();
     if (!shot && !params.has('selftest')) playAlienMix(true);
     if (l5ConsoleScreen && l5ConsoleLaunchTex) {
-      l5ConsoleScreen.material.emissiveMap = l5ConsoleLaunchTex;
-      l5ConsoleScreen.material.needsUpdate = true;
+      setEmissiveMap(l5ConsoleScreen.material, l5ConsoleLaunchTex);
     }
     toast('ENGINES FIRING — WATCH THE BACK WINDOW!');
   }
@@ -15331,8 +15603,7 @@ function interactL5AirlockLever() {
   if (l5AirlockLeverArm) l5AirlockLeverArm.rotation.x = -0.65;
   if (l5AirlockLight) l5AirlockLight.material.emissive.setHex(0x39ff88);
   if (l5ConsoleScreen && l5ConsoleBlownTex) {
-    l5ConsoleScreen.material.emissiveMap = l5ConsoleBlownTex;
-    l5ConsoleScreen.material.needsUpdate = true;
+    setEmissiveMap(l5ConsoleScreen.material, l5ConsoleBlownTex);
   }
   toast('STOWAWAY BLOWN OUTSIDE — FIRE ENGINES AT CONSOLE!');
 }
@@ -15708,8 +15979,7 @@ function updateLevel5(dt) {
       l5StowawayT = 0;
       l5ScreechT = 3.8;
       if (l5ConsoleScreen && l5ConsoleStowawayTex) {
-        l5ConsoleScreen.material.emissiveMap = l5ConsoleStowawayTex;
-        l5ConsoleScreen.material.needsUpdate = true;
+        setEmissiveMap(l5ConsoleScreen.material, l5ConsoleStowawayTex);
       }
       if (l5Alien) {
         l5Alien.root.visible = true;
@@ -15743,7 +16013,7 @@ function interactL3Generator() {
   if (l3GenProgress >= 1.0) {
     l3GenDone = true;
     if (l3GenLever) l3GenLever.rotation.x = 0.55;
-    if (l3GenPanelMat && l3GenReadyTex) { l3GenPanelMat.emissiveMap = l3GenReadyTex; l3GenPanelMat.needsUpdate = true; }
+    if (l3GenPanelMat && l3GenReadyTex) { setEmissiveMap(l3GenPanelMat, l3GenReadyTex); }
     if (l3GenLight) { l3GenLight.color.setHex(0x39ff88); l3GenLight.intensity = 1.6; }
     if (l3GenBeaconMat) l3GenBeaconMat.emissive.setHex(0x39ff88);
     setLevel3Power(true);
@@ -15798,9 +16068,9 @@ function interactL3FuseBox() {
     }
     l3FuseReplaced = true;
     l3TrainStep = 'released';
-    if (l3FuseBoxScreenMat && l3FuseOkTex) { l3FuseBoxScreenMat.emissiveMap = l3FuseOkTex; l3FuseBoxScreenMat.needsUpdate = true; }
+    if (l3FuseBoxScreenMat && l3FuseOkTex) { setEmissiveMap(l3FuseBoxScreenMat, l3FuseOkTex); }
     if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0x39ff88);
-    if (l3ConsoleScreen && l3ConsoleReadyTex) { l3ConsoleScreen.material.emissiveMap = l3ConsoleReadyTex; l3ConsoleScreen.material.needsUpdate = true; }
+    if (l3ConsoleScreen && l3ConsoleReadyTex) { setEmissiveMap(l3ConsoleScreen.material, l3ConsoleReadyTex); }
     playTrainIronLever();
     scoreBlip();
     hydraulic();
@@ -15831,8 +16101,7 @@ function interactL3Console() {
     l3TrainStep = 'departing';
     l3DepartT = 0;
     if (l3ConsoleScreen && l3ConsoleDepartTex) {
-      l3ConsoleScreen.material.emissiveMap = l3ConsoleDepartTex;
-      l3ConsoleScreen.material.needsUpdate = true;
+      setEmissiveMap(l3ConsoleScreen.material, l3ConsoleDepartTex);
     }
     toast('OVERRIDE ACTIVE — DOORS CLOSING');
   }
@@ -16069,14 +16338,12 @@ function updateLevel3(dt) {
       }
       if (l3BrakeLight) l3BrakeLight.material.emissive.setHex(0x39ff88);
       if (l3FuseBoxScreenMat && l3FuseBlownTex) {
-        l3FuseBoxScreenMat.emissiveMap = l3FuseBlownTex;
-        l3FuseBoxScreenMat.needsUpdate = true;
+        setEmissiveMap(l3FuseBoxScreenMat, l3FuseBlownTex);
       }
       if (l3FuseBoxLedMat) l3FuseBoxLedMat.emissive.setHex(0xff3830);
       spawnVentSteamCue(-28.0, LEVEL3_Y + 1.32, 17.15);
       if (l3ConsoleScreen && l3ConsoleFuseTex) {
-        l3ConsoleScreen.material.emissiveMap = l3ConsoleFuseTex;
-        l3ConsoleScreen.material.needsUpdate = true;
+        setEmissiveMap(l3ConsoleScreen.material, l3ConsoleFuseTex);
       }
       l3TrainStep = 'fuse_blown';
       hydraulic();
@@ -16180,102 +16447,6 @@ function updateLevel3(dt) {
         const dz = trainOffsetZ - prevZ;
         if (subwayGroup) subwayGroup.position.z = trainOffsetZ;
         player.pos.z += dz;
-        if (moveU >= 0.16 && !l3TrainThreatTriggered) {
-          l3TrainThreatTriggered = true;
-          l3AlienState = 'train_threat';
-          if (l3Alien && l3Alien.root) {
-            l3Alien.root.visible = true;
-            playAlienHiss();
-          }
-        }
-        // Advance flying windshield glass shards inward into the train cab
-        for (const sh of l3GlassShards) {
-          if (sh.life > 0) {
-            sh.life -= dt;
-            sh.vy -= 9.8 * dt;
-            sh.mesh.position.x += sh.vx * dt;
-            sh.mesh.position.y += sh.vy * dt;
-            sh.mesh.position.z += sh.vz * dt;
-            sh.mesh.rotation.x += sh.rx * dt;
-            sh.mesh.rotation.y += sh.ry * dt;
-            sh.mesh.rotation.z += sh.rz * dt;
-            if (sh.mesh.position.y < LEVEL3_Y + 0.08) {
-              sh.mesh.position.y = LEVEL3_Y + 0.08;
-              sh.vy = -sh.vy * 0.25;
-              sh.vx *= 0.6;
-              sh.vz *= 0.6;
-            }
-            if (sh.life <= 0) sh.mesh.visible = false;
-          }
-        }
-        if (l3AlienState === 'train_threat' && l3Alien && l3Alien.root) {
-          const tu = clamp((moveU - 0.16) / 0.58, 0, 1);
-          if (tu < 0.20) {
-            const p = tu / 0.20;
-            l3Alien.root.position.set(lerp(-36.4, -34.0, p), lerp(LEVEL3_Y + 2.8, LEVEL3_Y + 0.35, p * p), trainOffsetZ + lerp(14.5, 16.78, p));
-            l3Alien.root.rotation.set(lerp(0.3, 0.08, p), yawForForward(new THREE.Vector3(0, 0, 1)), 0);
-          } else if (tu < 0.76) {
-            if (!l3GlassShattered) {
-              l3GlassShattered = true;
-              if (l3FrontGlassMesh) l3FrontGlassMesh.visible = false;
-              if (l3FrontCrackMesh) l3FrontCrackMesh.visible = false;
-              if (l3FrontBrokenEdgeGroup) l3FrontBrokenEdgeGroup.visible = true;
-              for (const sh of l3GlassShards) {
-                sh.mesh.position.set(
-                  -34.0 + (Math.random() - 0.5) * 2.4,
-                  LEVEL3_Y + 1.05 + Math.random() * 1.35,
-                  trainOffsetZ + 17.32
-                );
-                sh.vx = (Math.random() - 0.5) * 5.2;
-                sh.vy = 0.2 + Math.random() * 3.4;
-                sh.vz = 1.8 + Math.random() * 6.8;
-                sh.rx = (Math.random() - 0.5) * 18;
-                sh.ry = (Math.random() - 0.5) * 18;
-                sh.rz = (Math.random() - 0.5) * 18;
-                sh.life = 2.4 + Math.random() * 1.4;
-                sh.mesh.visible = true;
-              }
-              playGlassBreak();
-              noiseBurst(0.45, 0.85, 1900);
-              screech();
-              playAlienMix(true);
-              playAlienHiss();
-              if (useGlbXenomorph && (!l3Alien.glbGroup || !l3Alien.glbGroup.visible)) syncRigGlbDemo(l3Alien);
-              playGlbRigAnim(l3Alien, 'attack1', 0.08, false);
-              toast('IT SHATTERED THE WINDSHIELD!');
-            }
-            const ap = (tu - 0.20) / 0.56;
-            // Dramatic lunge halfway through the broken window frame (non-lethal scare!)
-            const lunge = ap < 0.28 ? ap / 0.28 : (ap < 0.72 ? 1.0 - 0.25 * Math.sin((ap - 0.28) * Math.PI * 3.5) : 1.0 - (ap - 0.72) / 0.28);
-            const rf = ap < 0.25 ? 0.42 * (1 - ap / 0.25) : Math.max(0, 0.16 * Math.sin(l3DepartT * 18));
-            document.getElementById('redflash').style.opacity = String(rf);
-            const shake = (1 - ap * 0.5) * 0.055;
-            roll += (Math.sin(l3DepartT * 52) * shake * 0.65 - roll) * 0.4;
-            l3Alien.root.position.set(
-              -34.0 + Math.sin(l3DepartT * 12) * 0.22,
-              LEVEL3_Y + 0.35 + lunge * 0.18 + Math.abs(Math.sin(l3DepartT * 16)) * 0.08,
-              trainOffsetZ + lerp(16.78, 18.08, lunge)
-            );
-            l3Alien.root.rotation.set(0.14 + lunge * 0.12, yawForForward(new THREE.Vector3(0, 0, 1)) + Math.sin(l3DepartT * 9) * 0.2, Math.sin(l3DepartT * 14) * 0.1);
-            if (l3Alien.jaw) l3Alien.jaw.rotation.x = -0.35 - Math.abs(Math.sin(l3DepartT * 24)) * 0.42;
-            if (l3Alien.inner) l3Alien.inner.visible = !useGlbXenomorph && Math.sin(l3DepartT * 18) > 0.1;
-            if (l3Alien.mawLight) l3Alien.mawLight.intensity = 3.2;
-          } else {
-            if (l3Alien.mawLight && l3Alien.mawLight.intensity > 0.5) {
-              l3Alien.mawLight.intensity = 0.25;
-              if (l3Alien.inner) l3Alien.inner.visible = false;
-              if (l3Alien.jaw) l3Alien.jaw.rotation.x = 0;
-              document.getElementById('redflash').style.opacity = '0';
-              roll = 0;
-              playGlbRigAnim(l3Alien, 'run', 0.15, false);
-              toast('IT BROKE OFF INTO THE DARK!');
-            }
-            const rp = clamp((tu - 0.76) / 0.24, 0, 1);
-            l3Alien.root.position.set(lerp(-34.0, -37.2, rp), LEVEL3_Y + Math.abs(Math.sin(l3DepartT * 18)) * 0.06, trainOffsetZ + lerp(16.78, 9.5, rp));
-            l3Alien.root.rotation.set(-0.15, yawForForward(new THREE.Vector3(-0.45, 0, -1)), Math.sin(l3DepartT * 16) * 0.08);
-            if (rp >= 1) { l3Alien.root.visible = false; l3AlienState = 'done'; }
-          }
-        }
         if (trainRumbleSnd && !trainRumbleSnd.paused) {
           trainRumbleSnd.volume = moveU < 0.8 ? lerp(0.45, 0.95, moveU / 0.8) : lerp(0.95, 0.2, (moveU - 0.8) / 0.2);
         }
@@ -17558,6 +17729,8 @@ function updateMessHall(dt) {
       }
       if (messKaneSitGroup) messKaneSitGroup.visible = false;
       if (kaneGroup) kaneGroup.visible = true;
+      if (victimCamWho === 'kane' && victimCamPhase === 'eyes') endVictimEyes();
+      hideCharBanner();
       exitTarget = 1;
       messSceneState = 'done';
     }
@@ -18362,7 +18535,9 @@ function updateUpperDeck(dt) {
   if (brettSceneState === 'inspect') {
     player.pos.set(brettCamStart.x, ELEV_RISE + EYE, brettCamStart.z);
   }
-  if (brettSceneState === 'playing') {
+  if (brettSceneState === 'playing' && doomedRunWho === 'brett') {
+    runDoomedBrettStep(dt);
+  } else if (brettSceneState === 'playing') {
     brettSceneT += dt;
     const t = brettSceneT;
     const y0 = ELEV_RISE;
@@ -18493,6 +18668,10 @@ function updateUpperDeck(dt) {
 
   if (engDoorOpen && engDoorMesh) {
     engDoorLift += (1 - engDoorLift) * (1 - Math.exp(-dt * 5));
+    engDoorMesh.position.y = ELEV_RISE + 1.17 + engDoorLift * 2.5;
+  } else if (engDoorMesh && engDoorLift > 0.001) {
+    engDoorLift += (0 - engDoorLift) * (1 - Math.exp(-dt * 8));
+    if (engDoorLift < 0.005) engDoorLift = 0;
     engDoorMesh.position.y = ELEV_RISE + 1.17 + engDoorLift * 2.5;
   }
   const nowSecEng = performance.now() * 0.001;
@@ -19103,6 +19282,7 @@ function updateFinalReport(dt) {
 function finishWin() {
   if (state === 'won' || state === 'dead') return;
   state = 'won';
+  if (window.trackGameEvent) window.trackGameEvent('win/shuttle', 'Win — Shuttle Escape');
   stopClip(giantFootstepsSnd);
   stopClip(trainRumbleSnd);
   stopClip(alienSnd);
@@ -19499,11 +19679,11 @@ function update(dt) {
   if (state === 'elevator2') updateElevator2(dt);
   const scriptedDeath = !fleeing && state !== 'menu' && poseScriptedDeath(dt);
   if (state === 'menu') menuDrift(dt);
-  else if (!fleeing && !scriptedDeath && !victimCamLocked() && !pointerLocked() && (state === 'play' || state === 'elevator' || state === 'elevator2')) keyboardLook(dt);
+  else if (!fleeing && !scriptedDeath && (!victimCamLocked() || (doomedRunWho && doomedRunPhase === 'run')) && !pointerLocked() && (state === 'play' || state === 'elevator' || state === 'elevator2')) keyboardLook(dt);
   applyCameraOrientation();
   const l5FlightCutscene = level5Active && l5Step === 'flight' && l5FlightT < 4.5 && !params.has('selftest');
   const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
-  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l4FhLatchEgg && !l5FlightCutscene && !l5PostBoomCutscene && !lvKaneCamActive && !victimCamLocked() && brettSceneState !== 'inspect' && brettSceneState !== 'playing' && ashSceneState !== 'playing' && ashSceneState !== 'sneaking') movePlayer(dt);
+  if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l4FhLatchEgg && !l5FlightCutscene && !l5PostBoomCutscene && !lvKaneCamActive && (!victimCamLocked() || (doomedRunWho && doomedRunPhase === 'run')) && brettSceneState !== 'inspect' && (brettSceneState !== 'playing' || (doomedRunWho === 'brett' && doomedRunPhase === 'run')) && ashSceneState !== 'playing' && ashSceneState !== 'sneaking') movePlayer(dt);
   if (l4RetinaOpen && state === 'play') updateRetinaScan(dt);
   if (tunerOpen && state === 'play') {
     tunerTick += dt;
@@ -19719,7 +19899,11 @@ function update(dt) {
     if (parkerChaseState === 'working') updateCargoWorking(dt);
     if (parkerChaseState === 'chasing') updateParkerChase(dt);
     if (lambertChaseState === 'inspect' || lambertChaseState === 'running') updateLambertChase(dt);
-    if (victimCamPhase === 'eyes') applyVictimCam();
+    if (doomedRunWho && airlockDoorMesh) {
+      const gY = baySealed ? 1.1 : 3.6;
+      airlockDoorMesh.position.y += (gY - airlockDoorMesh.position.y) * (1 - Math.exp(-dt * 12));
+    }
+    if (victimCamPhase === 'eyes' && !(doomedRunWho && doomedRunPhase === 'run')) applyVictimCam();
     else if (victimReturnShake > 0) {
       camera.position.x += (Math.random() - 0.5) * victimReturnShake;
       camera.position.y += (Math.random() - 0.5) * victimReturnShake;
@@ -19844,6 +20028,28 @@ function updatePointLightPool() {
   }
 }
 
+function setEmissiveMap(mat, tex) {
+  if (!mat || mat.emissiveMap === tex) return;
+  const had = !!mat.emissiveMap;
+  mat.emissiveMap = tex;
+  if (had !== !!tex) mat.needsUpdate = true;
+}
+
+let _fpsMeterEl = null;
+let _fpsMeterOn = false;
+let _fpsFrames = 0;
+let _fpsLastT = 0;
+let _shadowFrame = 0;
+let _shadowCamX = 1e9, _shadowCamY = 1e9, _shadowCamZ = 1e9;
+let _shadowCamQx = 0, _shadowCamQy = 0, _shadowCamQz = 0, _shadowCamQw = 1;
+
+function toggleFpsMeter() {
+  _fpsMeterOn = !_fpsMeterOn;
+  if (!_fpsMeterEl) _fpsMeterEl = document.getElementById('fps-meter');
+  if (_fpsMeterEl) _fpsMeterEl.classList.toggle('show', _fpsMeterOn);
+  if (_fpsMeterOn) { _fpsFrames = 0; _fpsLastT = performance.now(); }
+}
+
 function render() {
   const desiredFar = level5Active ? 260 : 95;
   if (camera.far !== desiredFar) {
@@ -19851,7 +20057,37 @@ function render() {
     camera.updateProjectionMatrix();
   }
   updatePointLightPool();
+  if (renderer.shadowMap.enabled) {
+    _shadowFrame++;
+    const p = camera.position, q = camera.quaternion;
+    const dx = p.x - _shadowCamX, dy = p.y - _shadowCamY, dz = p.z - _shadowCamZ;
+    const moved = (dx * dx + dy * dy + dz * dz) > 0.0004 ||
+      Math.abs(q.x - _shadowCamQx) + Math.abs(q.y - _shadowCamQy) + Math.abs(q.z - _shadowCamQz) + Math.abs(q.w - _shadowCamQw) > 0.002;
+    if (moved || (_shadowFrame % 4) === 0) {
+      renderer.shadowMap.needsUpdate = true;
+      _shadowCamX = p.x; _shadowCamY = p.y; _shadowCamZ = p.z;
+      _shadowCamQx = q.x; _shadowCamQy = q.y; _shadowCamQz = q.z; _shadowCamQw = q.w;
+    }
+  }
   renderer.render(scene, camera);
+  if (_fpsMeterOn) {
+    _fpsFrames++;
+    const now = performance.now();
+    const elapsed = now - _fpsLastT;
+    if (elapsed >= 250) {
+      if (!_fpsMeterEl) _fpsMeterEl = document.getElementById('fps-meter');
+      if (_fpsMeterEl) {
+        const fps = Math.round((_fpsFrames * 1000) / elapsed);
+        const info = renderer.info && renderer.info.render;
+        const calls = info ? info.calls : 0;
+        const tris = info ? info.triangles : 0;
+        const sh = renderer.shadowMap.enabled ? 'ON' : 'OFF';
+        _fpsMeterEl.textContent = `FPS ${fps}  ·  ${renderer._resMode || 'balanced'}\nCALLS ${calls}  ·  TRIS ${(tris / 1000).toFixed(1)}k  ·  SH ${sh}`;
+      }
+      _fpsFrames = 0;
+      _fpsLastT = now;
+    }
+  }
 }
 
 function step(dt) {
@@ -20283,6 +20519,7 @@ function playGiantFootsteps(sourcePos) {
 }
 
 function playWailGirl() {
+  return; // disabled
   if (!wailGirlSnd) {
     wailGirlSnd = new Audio('assets/audio/wail-girl.mp3');
   }
@@ -20404,6 +20641,7 @@ function stopClip(clip) {
 }
 
 function playScreamFirst() {
+  return; // disabled
   if (!screamFirstSnd) {
     screamFirstSnd = new Audio('assets/audio/scream-first.mp3');
     screamFirstSnd.volume = 1;
@@ -20445,6 +20683,7 @@ function playFinalScream() {
   finalScreamPlayed = true;
   stopClip(screamFirstSnd);
   stopClip(zombieSnd);
+  return; // disabled
   if (!finalScreamSnd) {
     finalScreamSnd = new Audio('assets/audio/final-scream.mp3');
     finalScreamSnd.volume = 1;
@@ -20498,6 +20737,7 @@ function playWorkingJoeLine() {
 }
 
 function playManScream() {
+  return; // disabled
   if (params.has('selftest') || shot) return;
   if (!manScreamSnd) {
     manScreamSnd = new Audio('assets/audio/man-scream.mp3');
@@ -21033,7 +21273,8 @@ function startGame(opts) {
   clearVictimCam();
   const debugMuthur = (opts && opts.debugMuthur) || params.get('debug') === 'muthur';
   const debugCargo = (opts && opts.debugCargo) || params.get('debug') === 'cargo';
-  const skipTour = (opts && opts.skipTour) || params.has('selftest') || params.has('endingtest') || debugMuthur || debugCargo || !!shot;
+  const debugMess = (opts && opts.debugMess) || params.get('debug') === 'mess';
+  const skipTour = (opts && opts.skipTour) || params.has('selftest') || params.has('endingtest') || debugMuthur || debugCargo || debugMess || !!shot;
   state = skipTour ? 'play' : 'waking';
   document.getElementById('menu').classList.add('hidden');
   if (skipTour && !params.has('selftest') && !params.has('endingtest') && !params.has('waketest')) {
@@ -21160,12 +21401,51 @@ function startGame(opts) {
     ashVisited = true;
     ashInterrogated = true;
     ashUnplugged = true;
+    messSceneState = 'done';
     exitLift = 1;
     player.pos.set(0, EYE, -2.5);
     yaw = yawForForward(new THREE.Vector3(0, 0, -1));
     pitch = 0;
     updateHud();
     toast('DEBUG: OUTSIDE CARGO BAY');
+  } else if (debugMess) {
+    cryoComputerInspected = true;
+    lvEvaDone = true;
+    l1InfirmaryDone = true;
+    messDoorOpen = true;
+    messDoorLift = 1;
+    if (messDoorMesh) messDoorMesh.position.y = 1.17 + 2.5;
+    messLamWalkState = 'done';
+    const seatCrew = [
+      [messLambertGroup, 1.3, -0.36, 9.7, 0, messLamLegL, messLamLegR, messLamArmL, messLamArmR],
+      [messDallasGroup, -0.8, -0.36, 9.7, 0, messDallasLegL, messDallasLegR, messDallasArmL, messDallasArmR],
+      [messParkerGroup, -0.8, -0.36, 7.6, Math.PI, messParkerLegL, messParkerLegR, messParkerArmL, messParkerArmR],
+      [messBrettGroup, -1.95, -0.36, 8.65, -Math.PI / 2, messBrettLegL, messBrettLegR, messBrettArmL, messBrettArmR],
+      [messAshGroup, 1.95, -0.36, 8.65, Math.PI / 2, messAshLegL, messAshLegR, messAshArmL, messAshArmR]
+    ];
+    for (const [grp, sx, sy, sz, sry, lL, lR, aL, aR] of seatCrew) {
+      if (grp) {
+        grp.visible = true;
+        grp.position.set(sx, sy, sz);
+        grp.rotation.set(0, sry, 0);
+        if (lL) lL.rotation.x = Math.PI / 2;
+        if (lR) lR.rotation.x = Math.PI / 2;
+        if (aL) aL.rotation.x = 0;
+        if (aR) aR.rotation.x = 0;
+      }
+    }
+    if (messKaneSitGroup) {
+      messKaneSitGroup.visible = true;
+      messKaneSitGroup.position.set(0.8, 0, 7.6);
+      messKaneSitGroup.rotation.set(0, Math.PI, 0);
+    }
+    messSceneState = 'idle';
+    messSceneT = 0;
+    player.pos.set(0.8, EYE, 4.6);
+    yaw = yawForForward(new THREE.Vector3(0, 0, 1));
+    pitch = 0;
+    updateHud();
+    toast('MESS HALL — CHECK ON KANE AT THE TABLE');
   } else if (!skipTour) beginWakeTour();
 }
 
@@ -21211,18 +21491,17 @@ function boot() {
       b.classList.toggle('active', b.dataset.res === m);
     });
   };
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  if ('useLegacyLights' in renderer) renderer.useLegacyLights = true;
   window._applyResMode = applyResMode;
   applyResMode(savedRes);
   document.querySelectorAll('#res-toggle .res-btn').forEach(b => {
     b.addEventListener('click', () => applyResMode(b.dataset.res));
   });
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  if ('useLegacyLights' in renderer) renderer.useLegacyLights = true;
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x07080b);
@@ -21232,8 +21511,9 @@ function boot() {
   camera = new THREE.PerspectiveCamera(68, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 260);
   scene.add(camera);
   flash = new THREE.SpotLight(0xfff1d6, 2.5, 22, 0.52, 0.42, 1.2);
-  flash.castShadow = true;
-  flash.shadow.mapSize.set(512, 512);
+  const initShadowSize = renderer._resMode === 'sharp' ? 1024 : 512;
+  flash.castShadow = renderer._resMode !== 'fast';
+  flash.shadow.mapSize.set(initShadowSize, initShadowSize);
   flash.shadow.camera.near = 0.2;
   flash.shadow.camera.far = 18;
   flash.shadow.bias = -0.0006;
@@ -22136,7 +22416,7 @@ function startLevel2() {
   cryoLogOpen = false;
   const cLog2 = document.getElementById('cryo-log-card');
   if (cLog2) cLog2.classList.remove('show');
-  if (cryoCrtStandbyTex) for (const m of cryoCrtMats) { m.emissiveMap = cryoCrtStandbyTex; m.needsUpdate = true; }
+  if (cryoCrtStandbyTex) for (const m of cryoCrtMats) { setEmissiveMap(m, cryoCrtStandbyTex); }
   if (messKaneChair) { messKaneChair.position.set(0.8, 0, 7.6); messKaneChair.rotation.set(0, Math.PI, 0); }
   if (messLambertChair) { messLambertChair.position.set(1.3, 0, 9.7); messLambertChair.rotation.set(0, 0, 0); }
   if (messDallasChair) { messDallasChair.position.set(-0.8, 0, 9.7); messDallasChair.rotation.set(0, 0, 0); }
@@ -22216,8 +22496,7 @@ function startLevel2() {
   if (ashFloorMilk) ashFloorMilk.visible = false;
   ashInterrogated = false;
   if (ashCrtScreen && ashCrtStandbyTex) {
-    ashCrtScreen.material.emissiveMap = ashCrtStandbyTex;
-    ashCrtScreen.material.needsUpdate = true;
+    setEmissiveMap(ashCrtScreen.material, ashCrtStandbyTex);
   }
   player.pos.set(0, ELEV_RISE + EYE, BAY_END + 1.4);
   yaw = yawForForward(new THREE.Vector3(0, 0, 1));
@@ -22311,8 +22590,7 @@ function startLevel5() {
   l5ShuttleOffsetX = L5_DOCK_X;
   if (narcissusGroup) { narcissusGroup.position.set(L5_DOCK_X, 0, 0); narcissusGroup.rotation.y = 0; }
   if (l4MuthurScreen && l4MuthurOverrideTex) {
-    l4MuthurScreen.material.emissiveMap = l4MuthurOverrideTex;
-    l4MuthurScreen.material.needsUpdate = true;
+    setEmissiveMap(l4MuthurScreen.material, l4MuthurOverrideTex);
   }
   player.pos.set(L5_DOCK_X - 2.5, LEVEL3_Y + EYE, -87.0);
   yaw = yawForForward(new THREE.Vector3(1, 0, 0));
@@ -23752,8 +24030,7 @@ function resetSurvivor() {
   if (survRadioLedMat) { survRadioLedMat.emissive.setHex(0xff3020); survRadioLedMat.emissiveIntensity = 0.7; }
   if (survRadioLight) survRadioLight.intensity = 0;
   if (survDataScreen && survDataReadyTex) {
-    survDataScreen.material.emissiveMap = survDataReadyTex;
-    survDataScreen.material.needsUpdate = true;
+    setEmissiveMap(survDataScreen.material, survDataReadyTex);
   }
   survJoeBurnT = 0;
   survStairLocked = false;
@@ -24141,8 +24418,7 @@ function interactSurvData() {
   survDataDeleted = true;
   playSharpButton();
   if (survDataScreen && survDataDoneTex) {
-    survDataScreen.material.emissiveMap = survDataDoneTex;
-    survDataScreen.material.needsUpdate = true;
+    setEmissiveMap(survDataScreen.material, survDataDoneTex);
   }
   scoreBlip();
   toast('SYSTEM DATA DELETED (+7000 PTS)');
@@ -26662,6 +26938,7 @@ function updateMotionTracker(dt) {
 function finishSurvivorWin() {
   if (state === 'won') return;
   state = 'won';
+  if (window.trackGameEvent) window.trackGameEvent('win/basement', 'Win — Basement Elevator');
   survInVent = false;
   survTrackerOut = false;
   survTrackerLift = 0;
@@ -26692,6 +26969,11 @@ function finishSurvivorDeath(killer = 'alien') {
   if (state === 'dead') return;
   survLastKiller = killer;
   state = 'dead';
+  if (window.trackGameEvent) {
+    const k = killer === 'joe' ? 'joe' : 'alien';
+    const lbl = k === 'joe' ? 'Death — Working Joe' : 'Death — Basement Alien';
+    window.trackGameEvent('death/basement/' + k, lbl);
+  }
   survInVent = false;
   survTrackerOut = false;
   survTrackerLift = 0;
@@ -27063,8 +27345,7 @@ function inspectCryoComputer() {
   cryoComputerInspected = true;
   if (cryoCrtLogTex) {
     for (const mat of cryoCrtMats) {
-      mat.emissiveMap = cryoCrtLogTex;
-      mat.needsUpdate = true;
+      setEmissiveMap(mat, cryoCrtLogTex);
     }
   }
   playSharpButton();
@@ -27087,10 +27368,9 @@ if (cryoLogEl) cryoLogEl.addEventListener('click', closeCryoLog);
 const muthurCmdBtnEl = document.getElementById('muthur-cmd-btn');
 if (muthurCmdBtnEl) muthurCmdBtnEl.addEventListener('click', advanceMuthurTerminal);
 if (playBasementBtn) playBasementBtn.addEventListener('click', startSurvivor);
-const playCargoDebugBtn = document.getElementById('play-cargo-debug');
-if (playCargoDebugBtn) playCargoDebugBtn.addEventListener('click', () => startGame({ skipTour: true, debugCargo: true }));
 if (endLvlBtn) endLvlBtn.addEventListener('click', restartLevel);
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'F3') { e.preventDefault(); toggleFpsMeter(); return; }
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();

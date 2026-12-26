@@ -5,6 +5,7 @@
 (() => {
   const qs = new URLSearchParams(location.search);
   if (!qs.has('mp')) return;
+  const DM_MODE = (qs.get('mode') || '').toLowerCase() === 'dm';
 
   const PEER_COLORS = [0x4ef0ff, 0xff9a3a, 0x7dffa8, 0xd185ff];
   const SEND_HZ = 15;
@@ -36,7 +37,8 @@
       return;
     }
     const role = (myId && hostId && myId === hostId) ? 'HOST' : 'CLIENT';
-    const base = `MP: ${role} (${peerCount} ${peerCount === 1 ? 'PLAYER' : 'PLAYERS'})`;
+    const tag = DM_MODE ? 'DM' : 'CO-OP';
+    const base = `${tag}: ${role} (${peerCount} ${peerCount === 1 ? 'PLAYER' : 'PLAYERS'})`;
     badge.textContent = extra ? `${base} · ${extra}` : base;
     badge.style.borderColor = role === 'HOST' ? 'rgba(125,255,168,0.65)' : 'rgba(78,240,255,0.65)';
     badge.style.color = role === 'HOST' ? '#7dffa8' : '#8ef5ff';
@@ -189,7 +191,187 @@
         if (myId !== hostId && msg.from === hostId && msg.enemies) {
           applyEnemySync(msg.enemies);
         }
+        return;
       }
+      if (DM_MODE && msg.type === 'dm_hit' && msg.target === myId) {
+        onDmHit(msg.from, msg.dmg || 35, msg.dx || 0, msg.dz || 0);
+        return;
+      }
+      if (DM_MODE && msg.type === 'dm_kill') {
+        if (msg.killer === myId) { dmKills++; updateDmHud(); }
+        if (typeof toast === 'function') {
+          toast(`${(msg.killer || '?').toUpperCase()} ELIMINATED ${(msg.victim || '?').toUpperCase()}!`, 2400);
+        }
+        return;
+      }
+      if (DM_MODE && msg.type === 'dm_ping') {
+        if (typeof noiseBurst === 'function') {
+          try { noiseBurst(0.28, 0.35, 180); } catch (_) {}
+        }
+        if (typeof toast === 'function') {
+          toast(`${(msg.from || 'RIVAL').toUpperCase()} TRIGGERED A DECOY PING!`, 2000);
+        }
+        return;
+      }
+    });
+  }
+
+  // --- Deathmatch (?mp=1&mode=dm) HUD & Combat ---
+  let dmHp = 100, dmKills = 0, dmDeaths = 0, dmLastShot = 0, dmLastPing = 0;
+  let dmHud = null, dmHpFill = null, dmFlash = null, dmStatsEl = null;
+
+  function setupDmUi() {
+    if (!DM_MODE) return;
+    dmHud = document.createElement('div');
+    dmHud.style.cssText = [
+      'position:fixed', 'top:50px', 'right:20px', 'z-index:55', 'pointer-events:none',
+      'min-width:190px', 'padding:8px 12px', 'background:rgba(7,8,10,0.84)',
+      'border:1px solid rgba(255,77,58,0.6)', 'color:#ffd6d0',
+      'font:600 11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace', 'letter-spacing:0.12em'
+    ].join(';');
+    dmStatsEl = document.createElement('div');
+    dmStatsEl.textContent = 'K: 0 · D: 0 · 100 HP';
+    const barBg = document.createElement('div');
+    barBg.style.cssText = 'height:6px;margin-top:6px;background:rgba(255,255,255,0.14);';
+    dmHpFill = document.createElement('div');
+    dmHpFill.style.cssText = 'height:100%;width:100%;background:#7dffa8;transition:width 0.12s ease,background 0.12s ease;';
+    barBg.appendChild(dmHpFill);
+    const hint = document.createElement('div');
+    hint.style.cssText = 'margin-top:5px;font-size:10px;color:#b7b1a6;letter-spacing:0.08em;';
+    hint.textContent = 'F / CLICK: STUN SHOT · Q: PING';
+    dmHud.append(dmStatsEl, barBg, hint);
+    document.body.appendChild(dmHud);
+
+    dmFlash = document.createElement('div');
+    dmFlash.style.cssText = 'position:fixed;inset:0;z-index:54;pointer-events:none;background:rgba(255,36,24,0.0);transition:background 0.18s ease;';
+    document.body.appendChild(dmFlash);
+  }
+
+  function updateDmHud() {
+    if (!DM_MODE || !dmStatsEl || !dmHpFill) return;
+    dmStatsEl.textContent = `K: ${dmKills} · D: ${dmDeaths} · ${Math.max(0, Math.round(dmHp))} HP`;
+    const pct = Math.max(0, Math.min(100, dmHp));
+    dmHpFill.style.width = pct + '%';
+    dmHpFill.style.background = pct > 60 ? '#7dffa8' : (pct > 30 ? '#ffb03a' : '#ff4d3a');
+  }
+
+  function flashDamage() {
+    if (!dmFlash) return;
+    dmFlash.style.background = 'rgba(255,36,24,0.38)';
+    setTimeout(() => { if (dmFlash) dmFlash.style.background = 'rgba(255,36,24,0.0)'; }, 180);
+  }
+
+  function respawnDm() {
+    dmHp = 100;
+    dmDeaths++;
+    updateDmHud();
+    if (typeof player !== 'undefined' && player && player.pos) {
+      const sx = typeof SURV_X === 'number' ? SURV_X : 70;
+      const sy = (typeof SURV_Y === 'number' ? SURV_Y : 0) + (typeof EYE === 'number' ? EYE : 1.62);
+      const spots = [
+        [sx, sy, 13.8],
+        [sx, sy, 7.8],
+        [sx + 4.5, sy, 7.8],
+        [sx - 4.5, sy, 7.8]
+      ];
+      const pick = spots[Math.floor(Math.random() * spots.length)];
+      player.pos.set(pick[0], pick[1], pick[2]);
+    }
+    if (typeof toast === 'function') toast('ELIMINATED — RESPAWNED IN BASEMENT', 2200);
+  }
+
+  function onDmHit(fromId, dmg, dx, dz) {
+    if (!survivorActive) return;
+    dmHp -= dmg;
+    flashDamage();
+    if (typeof noiseBurst === 'function') {
+      try { noiseBurst(0.14, 0.25, 160); } catch (_) {}
+    }
+    if (typeof player !== 'undefined' && player && player.pos) {
+      player.pos.x += dx * 0.45;
+      player.pos.z += dz * 0.45;
+    }
+    if (dmHp <= 0) {
+      try {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'dm_kill', victim: myId, killer: fromId }));
+        }
+      } catch (_) {}
+      respawnDm();
+    } else {
+      updateDmHud();
+      if (typeof toast === 'function') toast(`HIT BY ${(fromId || 'RIVAL').toUpperCase()} (-${dmg})`, 900);
+    }
+  }
+
+  function hasDmLineOfSight(ax, az, bx, bz) {
+    const check = (typeof survInside === 'function') ? survInside : (typeof inside === 'function' ? inside : null);
+    if (!check) return true;
+    const dist = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(dist / 0.35));
+    for (let i = 1; i < steps; i++) {
+      const f = i / steps;
+      if (!check(ax + (bx - ax) * f, az + (bz - az) * f)) return false;
+    }
+    return true;
+  }
+
+  function fireDmShot() {
+    if (!DM_MODE || !ws || ws.readyState !== 1) return;
+    if (typeof survivorActive === 'undefined' || !survivorActive) return;
+    if (typeof state !== 'undefined' && state !== 'play') return;
+    const now = performance.now();
+    if (now - dmLastShot < 1000) return;
+    dmLastShot = now;
+    if (typeof noiseBurst === 'function') {
+      try { noiseBurst(0.12, 0.22, 920); } catch (_) {}
+    }
+    const yNow = typeof yaw === 'number' ? yaw : 0;
+    const fx = -Math.sin(yNow), fz = -Math.cos(yNow);
+    let bestId = null, bestDist = 14.0, bestDx = 0, bestDz = 0;
+    for (const [id, rec] of peers.entries()) {
+      if (!rec.inSurv || !rec.hasPose || rec.hidden) continue;
+      const dx = rec.targetPos.x - player.pos.x;
+      const dz = rec.targetPos.z - player.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.1 || dist > bestDist) continue;
+      const dot = (dx * fx + dz * fz) / dist;
+      if (dot > 0.90 && hasDmLineOfSight(player.pos.x, player.pos.z, rec.targetPos.x, rec.targetPos.z)) {
+        bestDist = dist;
+        bestId = id;
+        bestDx = dx / dist;
+        bestDz = dz / dist;
+      }
+    }
+    if (bestId) {
+      try {
+        ws.send(JSON.stringify({ type: 'dm_hit', target: bestId, dmg: 35, dx: +bestDx.toFixed(3), dz: +bestDz.toFixed(3) }));
+      } catch (_) {}
+      if (typeof toast === 'function') toast(`HIT ${bestId.toUpperCase()}!`, 700);
+    }
+  }
+
+  function sendDmPing() {
+    if (!DM_MODE || !ws || ws.readyState !== 1) return;
+    if (typeof survivorActive === 'undefined' || !survivorActive) return;
+    const now = performance.now();
+    if (now - dmLastPing < 4000) return;
+    dmLastPing = now;
+    if (typeof noiseBurst === 'function') {
+      try { noiseBurst(0.28, 0.35, 180); } catch (_) {}
+    }
+    try { ws.send(JSON.stringify({ type: 'dm_ping' })); } catch (_) {}
+    if (typeof toast === 'function') toast('DECOY PING SENT', 1000);
+  }
+
+  if (DM_MODE) {
+    setupDmUi();
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyF') fireDmShot();
+      else if (e.code === 'KeyQ') sendDmPing();
+    });
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && document.pointerLockElement) fireDmShot();
     });
   }
 
