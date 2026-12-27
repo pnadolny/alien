@@ -23523,12 +23523,12 @@ function survVentInside(x, z) {
     : (dx >= 16.95 + R && dx <= 18.25 - R && z >= -11.45 + R && z <= -1.35 - R);
   const inWestCross = dx >= -18.25 + R && dx <= -9.85 - R && z >= -11.45 + R && z <= -10.15 - R;
   const inEastCross = dx >= 9.85 + R && dx <= 18.25 - R && z >= -11.45 + R && z <= -10.15 - R;
-  const inStub1 = !wing && dx >= -17.6 && dx <= -16.46 - R && z >= -2.65 + R && z <= -1.35 - R;
-  const inStub2 = wing && dx >= -17.6 && dx <= -16.46 - R && z >= 5.35 + R && z <= 6.65 - R;
-  const inStub3 = !wing && dx >= 16.46 + R && dx <= 17.6 && z >= -2.65 + R && z <= -1.35 - R;
-  const inStub4 = wing && dx >= 16.46 + R && dx <= 17.6 && z >= -8.65 + R && z <= -7.35 - R;
-  const inHallStubW = dx >= -11.15 + R && dx <= -9.85 - R && z >= -10.8 && z <= -9.95 - R;
-  const inHallStubE = dx >= 9.85 + R && dx <= 11.15 - R && z >= -10.8 && z <= -9.95 - R;
+  const inStub1 = !wing && dx >= -18.25 + R && dx <= -16.46 - R && z >= -2.65 + R && z <= -1.35 - R;
+  const inStub2 = wing && dx >= -18.25 + R && dx <= -16.46 - R && z >= 5.35 + R && z <= 6.65 - R;
+  const inStub3 = !wing && dx >= 16.46 + R && dx <= 18.25 - R && z >= -2.65 + R && z <= -1.35 - R;
+  const inStub4 = wing && dx >= 16.46 + R && dx <= 18.25 - R && z >= -8.65 + R && z <= -7.35 - R;
+  const inHallStubW = dx >= -11.15 + R && dx <= -9.85 - R && z >= -11.45 + R && z <= -9.95 - R;
+  const inHallStubE = dx >= 9.85 + R && dx <= 11.15 - R && z >= -11.45 + R && z <= -9.95 - R;
   return inWestSpine || inEastSpine || inWestCross || inEastCross || inStub1 || inStub2 || inStub3 || inStub4 || inHallStubW || inHallStubE;
 }
 
@@ -24628,7 +24628,7 @@ function buildSurvivorBasement() {
     if (withLight) {
       const vl = new THREE.PointLight(0x7be0ff, 0.65, 9.0, 1.6);
       vl.position.set(0, dh - 0.15, 0);
-      vl.visible = false;
+      vl.intensity = 0;
       grp.add(vl);
       survVentLights.push(vl);
     }
@@ -24670,7 +24670,7 @@ function buildSurvivorBasement() {
     if (withLight) {
       const vl = new THREE.PointLight(0xffb86a, 0.65, 14.0, 1.5);
       vl.position.set(0, dh - 0.15, 0);
-      vl.visible = false;
+      vl.intensity = 0;
       grp.add(vl);
       survVentLights.push(vl);
     }
@@ -25715,13 +25715,14 @@ function interactSurvVent(n) {
     if (n <= 4) {
       const [rx, ry, rz] = survVentRoomAnchor(n);
       const home = survOriginX(rx);
-      const inX = rx < home ? home - 17.5 : home + 17.5;
+      const inX = rx < home ? home - 17.6 : home + 17.6;
       player.pos.set(inX, ry + 0.15 + VENT_EYE, rz);
-      yaw = rx < home ? Math.PI / 2 : -Math.PI / 2;
+      yaw = 0;
     } else {
       const [hx, hy] = survVentRoomAnchor(n);
+      const home = survOriginX(hx);
       player.pos.set(hx, hy + 0.15 + VENT_EYE, -10.8);
-      yaw = 0;
+      yaw = hx < home ? Math.PI / 2 : -Math.PI / 2;
     }
     toast('IN AIR VENTS — CRAWL OR PRESS [E] TO EXIT');
   } else {
@@ -25968,7 +25969,7 @@ function updateSurvivor(dt) {
       }
     }
   }
-  for (const vl of survVentLights) vl.visible = survInVent;
+  for (const vl of survVentLights) { const wantI = survInVent ? 0.65 : 0; if (vl.intensity !== wantI) vl.intensity = wantI; }
   for (const v of survIrisVents) {
     if (v.holdT > 0) v.holdT = Math.max(0, v.holdT - dt);
     const want = v.holdT > 0 ? 1 : 0;
@@ -26485,7 +26486,7 @@ function updateSurvivor(dt) {
       survAlien._customAnim = 'vent_climb_in';
       const inId = survAlienVentId || 1;
       if (inId >= 5) survAlienAim.set(0, 0, -1);
-      else survAlienAim.set(vrx < SURV_X ? -1 : 1, 0, 0);
+      else survAlienAim.set(vrx < survOriginX(vrx) ? -1 : 1, 0, 0);
       survAlien.root.rotation.y = lerpAngle(survAlien.root.rotation.y, yawForForward(survAlienAim), 1 - Math.exp(-dt * 10));
       survAlienVentT -= dt;
       const dur = survAlienVentDur || 1.2;
