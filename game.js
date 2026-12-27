@@ -1268,22 +1268,285 @@ function buildDrool() {
 }
 
 const wallPaint = () => makeCanvas(512, 512, (g, w, h) => {
-  g.fillStyle = '#3c444c';
+  let seed = 19790525;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // Base aged Sevastopol putty/cream upper bulkhead
+  const upGrad = g.createLinearGradient(0, 0, 0, 290);
+  upGrad.addColorStop(0, '#625f54');
+  upGrad.addColorStop(0.18, '#7e7a6d');
+  upGrad.addColorStop(0.82, '#736f62');
+  upGrad.addColorStop(1, '#5d5a4f');
+  g.fillStyle = upGrad;
+  g.fillRect(0, 0, w, 290);
+
+  // Upper vertical panel bays with bevels and subtle tone variation
+  const cols = [0, 128, 256, 384];
+  for (let i = 0; i < cols.length; i++) {
+    const x = cols[i];
+    const shade = (i % 2 === 0) ? 'rgba(255,250,235,0.035)' : 'rgba(0,0,0,0.045)';
+    g.fillStyle = shade;
+    g.fillRect(x + 6, 18, 116, 256);
+    // Recessed horizontal seam line halfway up the putty panels
+    g.fillStyle = 'rgba(22,23,20,0.55)';
+    g.fillRect(x + 4, 148, 120, 4);
+    g.fillStyle = 'rgba(225,220,200,0.18)';
+    g.fillRect(x + 4, 152, 120, 2);
+    // Vertical panel border
+    g.fillStyle = '#252622';
+    g.fillRect(x, 0, 5, 290);
+    g.fillStyle = 'rgba(228,224,206,0.22)';
+    g.fillRect(x + 5, 18, 2, 256);
+    // Corner rivets
+    g.fillStyle = '#31322c';
+    for (const rx of [x + 14, x + 114]) {
+      for (const ry of [28, 138, 162, 264]) {
+        g.beginPath(); g.arc(rx, ry, 2.3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(235,230,210,0.28)';
+        g.beginPath(); g.arc(rx - 0.7, ry - 0.7, 0.9, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#31322c';
+      }
+    }
+    // Subtle grime streak dripping from seam / rivets
+    const gr = g.createLinearGradient(0, 148, 0, 286);
+    gr.addColorStop(0, 'rgba(26,24,18,0.24)');
+    gr.addColorStop(1, 'rgba(26,24,18,0)');
+    g.fillStyle = gr;
+    g.fillRect(x + 22 + (i * 19) % 50, 152, 16, 128);
+  }
+
+  // Upper cornice shadow strip
+  g.fillStyle = '#242621';
+  g.fillRect(0, 0, w, 16);
+  g.fillStyle = '#393d35';
+  g.fillRect(0, 16, w, 4);
+
+  // Mid-height Sevastopol bumper rail & burnt-amber accent stripe
+  g.fillStyle = '#1f211c';
+  g.fillRect(0, 284, w, 6);
+  g.fillStyle = '#9c5a2a';
+  g.fillRect(0, 290, w, 12);
+  g.fillStyle = 'rgba(255,205,150,0.28)';
+  g.fillRect(0, 290, w, 2);
+  g.fillStyle = 'rgba(40,18,6,0.45)';
+  g.fillRect(0, 300, w, 2);
+  g.fillStyle = '#232620';
+  g.fillRect(0, 302, w, 14);
+  g.fillStyle = 'rgba(190,195,180,0.10)';
+  g.fillRect(0, 304, w, 2);
+
+  // Lower dark olive-charcoal dado
+  const lowGrad = g.createLinearGradient(0, 316, 0, 456);
+  lowGrad.addColorStop(0, '#32362e');
+  lowGrad.addColorStop(0.5, '#2b2f28');
+  lowGrad.addColorStop(1, '#20231d');
+  g.fillStyle = lowGrad;
+  g.fillRect(0, 316, w, 140);
+
+  for (let i = 0; i < cols.length; i++) {
+    const x = cols[i];
+    g.fillStyle = '#181a16';
+    g.fillRect(x, 316, 5, 140);
+    g.fillStyle = 'rgba(140,148,130,0.10)';
+    g.fillRect(x + 5, 316, 2, 140);
+    // Faint vertical oil/rust wash near base
+    const oil = g.createLinearGradient(0, 390, 0, 456);
+    oil.addColorStop(0, 'rgba(35,24,14,0)');
+    oil.addColorStop(1, 'rgba(30,19,10,0.38)');
+    g.fillStyle = oil;
+    g.fillRect(x + 6, 390, 122, 66);
+  }
+
+  // Subtle horizontal ribs across lower dado
+  for (let y = 344; y < 448; y += 26) {
+    g.fillStyle = 'rgba(12,14,10,0.32)';
+    g.fillRect(0, y, w, 2);
+    g.fillStyle = 'rgba(130,136,118,0.08)';
+    g.fillRect(0, y + 2, w, 1);
+  }
+
+  // Scuffed kickplate baseboard with weathered amber hazard ticks
+  g.fillStyle = '#191b17';
+  g.fillRect(0, 456, w, 56);
+  g.fillStyle = '#2c2f28';
+  g.fillRect(0, 456, w, 4);
+  g.fillStyle = '#8b6028';
+  for (let x = 0; x < w; x += 32) {
+    g.fillRect(x + 2, 490, 14, 7);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.fillRect(0, 495, w, 17);
+
+  // Subtle surface grain / aged paint mottling
+  for (let i = 0; i < 2200; i++) {
+    const gx = Math.floor(rnd() * w);
+    const gy = Math.floor(rnd() * h);
+    const gs = rnd() < 0.8 ? 2 : 3;
+    const dark = rnd() < 0.55;
+    g.fillStyle = dark ? 'rgba(18,18,14,0.06)' : 'rgba(225,220,200,0.045)';
+    g.fillRect(gx, gy, gs, gs);
+  }
+});
+
+const indWallPaint = () => makeCanvas(512, 512, (g, w, h) => {
+  let seed = 19790704;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // Heavy grimy gunmetal olive upper bulkheads
+  const up = g.createLinearGradient(0, 0, 0, 290);
+  up.addColorStop(0, '#232622');
+  up.addColorStop(0.2, '#2f332e');
+  up.addColorStop(0.82, '#262925');
+  up.addColorStop(1, '#1d201c');
+  g.fillStyle = up;
+  g.fillRect(0, 0, w, 290);
+
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128;
+    g.fillStyle = (i % 2 === 0) ? 'rgba(180,190,170,0.03)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(x + 6, 18, 116, 256);
+    // Horizontal weld seam
+    g.fillStyle = 'rgba(10,12,10,0.68)';
+    g.fillRect(x + 4, 148, 120, 4);
+    g.fillStyle = 'rgba(130,136,120,0.14)';
+    g.fillRect(x + 4, 152, 120, 2);
+    // Vertical seam
+    g.fillStyle = '#141714';
+    g.fillRect(x, 0, 5, 290);
+    g.fillStyle = 'rgba(125,132,116,0.12)';
+    g.fillRect(x + 5, 18, 2, 256);
+
+    // Heavy industrial rivets
+    g.fillStyle = '#1b1e1a';
+    for (const rx of [x + 14, x + 114]) {
+      for (const ry of [28, 138, 162, 264]) {
+        g.beginPath(); g.arc(rx, ry, 2.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(165,172,155,0.22)';
+        g.beginPath(); g.arc(rx - 0.8, ry - 0.8, 0.9, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1b1e1a';
+      }
+    }
+
+    // Rusted seam streaks dripping down from joints and rivets
+    const rust1 = g.createLinearGradient(0, 148, 0, 286);
+    rust1.addColorStop(0, 'rgba(112,56,22,0.42)');
+    rust1.addColorStop(0.45, 'rgba(84,42,16,0.22)');
+    rust1.addColorStop(1, 'rgba(60,30,12,0)');
+    g.fillStyle = rust1;
+    g.fillRect(x + 10, 152, 10, 130);
+    g.fillRect(x + 108, 152, 9, 105);
+
+    const rust2 = g.createLinearGradient(0, 16, 0, 148);
+    rust2.addColorStop(0, 'rgba(92,46,18,0.34)');
+    rust2.addColorStop(1, 'rgba(65,32,12,0)');
+    g.fillStyle = rust2;
+    g.fillRect(x + 36 + (i * 29) % 48, 16, 14, 118);
+  }
+
+  // Cornice shadow
+  g.fillStyle = '#141613';
+  g.fillRect(0, 0, w, 16);
+  g.fillStyle = '#252924';
+  g.fillRect(0, 16, w, 4);
+
+  // Mid-height weathered hazard yellow rail / diagonal chevrons
+  g.fillStyle = '#141613';
+  g.fillRect(0, 284, w, 6);
+  g.fillStyle = '#a88424';
+  g.fillRect(0, 290, w, 14);
+  g.fillStyle = '#1b1d19';
+  for (let x = -32; x < w + 32; x += 32) {
+    g.beginPath();
+    g.moveTo(x, 304);
+    g.lineTo(x + 14, 304);
+    g.lineTo(x + 26, 290);
+    g.lineTo(x + 12, 290);
+    g.closePath();
+    g.fill();
+  }
+  // Scuff/grime wash over hazard band so it reads weathered
+  g.fillStyle = 'rgba(28,24,16,0.32)';
+  g.fillRect(0, 290, w, 14);
+  g.fillStyle = '#1a1d19';
+  g.fillRect(0, 304, w, 12);
+
+  // Lower dark oily gunmetal dado
+  const low = g.createLinearGradient(0, 316, 0, 456);
+  low.addColorStop(0, '#262925');
+  low.addColorStop(0.55, '#1f221e');
+  low.addColorStop(1, '#161916');
+  g.fillStyle = low;
+  g.fillRect(0, 316, w, 140);
+
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128;
+    g.fillStyle = '#111310';
+    g.fillRect(x, 316, 5, 140);
+    // Oil + rust splash near bottom
+    const oil = g.createLinearGradient(0, 380, 0, 456);
+    oil.addColorStop(0, 'rgba(60,34,14,0)');
+    oil.addColorStop(1, 'rgba(48,26,10,0.48)');
+    g.fillStyle = oil;
+    g.fillRect(x + 6, 380, 122, 76);
+  }
+  for (let y = 344; y < 448; y += 26) {
+    g.fillStyle = 'rgba(8,10,8,0.44)';
+    g.fillRect(0, y, w, 2);
+    g.fillStyle = 'rgba(110,118,102,0.08)';
+    g.fillRect(0, y + 2, w, 1);
+  }
+
+  // Heavy kickplate with faded hazard yellow ticks
+  g.fillStyle = '#121411';
+  g.fillRect(0, 456, w, 56);
+  g.fillStyle = '#242722';
+  g.fillRect(0, 456, w, 4);
+  g.fillStyle = '#8b6d1e';
+  for (let x = 0; x < w; x += 32) {
+    g.fillRect(x + 2, 488, 14, 8);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.42)';
+  g.fillRect(0, 494, w, 18);
+
+  // Grimy oily mottling & paint chips
+  for (let i = 0; i < 2800; i++) {
+    const gx = Math.floor(rnd() * w);
+    const gy = Math.floor(rnd() * h);
+    const gs = rnd() < 0.78 ? 2 : 3;
+    const r = rnd();
+    g.fillStyle = r < 0.45 ? 'rgba(12,13,10,0.10)' : (r < 0.8 ? 'rgba(125,132,115,0.045)' : 'rgba(110,54,20,0.08)');
+    g.fillRect(gx, gy, gs, gs);
+  }
+});
+
+const wallBumpPaint = () => makeCanvas(512, 512, (g, w, h) => {
+  g.fillStyle = '#888888';
   g.fillRect(0, 0, w, h);
-  g.fillStyle = '#323a42';
-  for (let y = 0; y < h; y += 128) {
-    for (let x = 0; x < w; x += 128) {
-      g.fillStyle = ((x + y) / 128) % 2 === 0 ? '#343c44' : '#3a434b';
-      g.fillRect(x + 6, y + 6, 116, 116);
-      g.strokeStyle = '#22282e';
-      g.lineWidth = 4;
-      g.strokeRect(x + 8, y + 8, 112, 112);
+  g.fillStyle = '#404040';
+  g.fillRect(0, 0, w, 16);
+  g.fillStyle = '#a8a8a8';
+  g.fillRect(0, 290, w, 26);
+  g.fillStyle = '#2c2c2c';
+  g.fillRect(0, 284, w, 6);
+  g.fillRect(0, 316, w, 4);
+  for (let x = 0; x < w; x += 128) {
+    g.fillStyle = '#262626';
+    g.fillRect(x, 0, 5, h);
+    g.fillStyle = '#383838';
+    g.fillRect(x + 4, 148, 120, 4);
+    g.fillStyle = '#c8c8c8';
+    for (const rx of [x + 14, x + 114]) {
+      for (const ry of [28, 138, 162, 264]) {
+        g.beginPath(); g.arc(rx, ry, 2.3, 0, Math.PI * 2); g.fill();
+      }
     }
   }
-  g.fillStyle = '#2a2118';
-  g.fillRect(0, h - 70, w, 70);
-  g.fillStyle = '#6a5030';
-  for (let x = 0; x < w; x += 28) g.fillRect(x, h - 18, 14, 10);
+  for (let y = 344; y < 448; y += 26) {
+    g.fillStyle = '#505050';
+    g.fillRect(0, y, w, 2);
+  }
+  g.fillStyle = '#606060';
+  g.fillRect(0, 456, w, 56);
 });
 
 const floorPaint = () => makeCanvas(256, 256, (g, w, h) => {
@@ -1331,7 +1594,7 @@ const closetPaint = () => makeCanvas(256, 256, (g, w, h) => {
   g.strokeRect(16, 16, w - 32, h - 32);
 });
 
-let sharedWallTex, sharedFloorTex, sharedCeilTex, sharedClosetTex;
+let sharedWallTex, sharedIndWallTex, sharedWallBumpTex, sharedQuiltTex, sharedQuiltBumpTex, sharedFloorTex, sharedCeilTex, sharedClosetTex;
 
 function repeatedMat(src, rx, ry, rough, metal) {
   const map = src.clone();
@@ -1339,7 +1602,15 @@ function repeatedMat(src, rx, ry, rough, metal) {
   map.repeat.set(rx, ry);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: metal });
+  const matOpts = { map, roughness: rough, metalness: metal };
+  if ((src === sharedWallTex || src === sharedIndWallTex) && sharedWallBumpTex) {
+    const bumpMap = sharedWallBumpTex.clone();
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(rx, ry);
+    matOpts.bumpMap = bumpMap;
+    matOpts.bumpScale = 0.035;
+  }
+  return new THREE.MeshStandardMaterial(matOpts);
 }
 
 function box(w, h, d, x, y, z, material, cast) {
@@ -1976,18 +2247,7 @@ function buildExit() {
   box(0.08, 2.22, 0.1, -gapW / 2, 1.11, 0.08, jamb, true);
   box(0.08, 2.22, 0.1, gapW / 2, 1.11, 0.08, jamb, true);
 
-  const tex = makeCanvas(512, 256, (g, w, h) => {
-    g.fillStyle = '#050505';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#fff';
-    g.lineWidth = 8;
-    g.strokeRect(18, 18, w - 36, h - 36);
-    g.fillStyle = '#fff';
-    g.font = '700 120px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('EXIT', w / 2, h / 2 + 8);
-  });
+  const tex = makeDoorSignTex('EXIT', '#c94a38', { w: 512, h: 256, sub: 'EMERGENCY EGRESS // DECK C', text: '#f6ebd2' });
   exitSignMat = new THREE.MeshStandardMaterial({
     color: 0x000000,
     emissive: 0xff2a2a,
@@ -1995,7 +2255,7 @@ function buildExit() {
     emissiveIntensity: 1.35,
     roughness: 0.35
   });
-  const exitDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const exitDoorMat = new THREE.MeshStandardMaterial({ color: 0x2e312a, metalness: 0.52, roughness: 0.44 });
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.18, 0.08), exitDoorMat);
   exitDoor.position.set(0, 0.02 + 1.09, 0.12);
   exitDoor.castShadow = true;
@@ -2167,18 +2427,7 @@ function buildExit() {
   airlockDoorMesh.userData.kind = 'cargoDoor';
   interactables.push(airlockDoorMesh);
   dressNostromoDoor(airlockDoorMesh, 1.82, 2.2, 0.08, { axis: 'z', iris: true, icons: ['airlock', 'nonPressurized', 'hazard'], led: 'amber' });
-  const cargoDoorTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#07140d';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd27a';
-    g.font = '700 54px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('CARGO BAY', w / 2, h / 2);
-  });
+  const cargoDoorTex = makeDoorSignTex('CARGO BAY', '#d98a32', { sub: 'SECTOR C-04 // HEAVY STORAGE', text: '#f6ebd2' });
   const cargoDoorSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.18, 0.30),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: cargoDoorTex, emissiveIntensity: 1.35 })
@@ -2204,13 +2453,7 @@ function buildExit() {
   box(WALL_T, HALL_H, 1.4, -HALL_HALF_W - WALL_T / 2, HALL_H / 2, -3.7, corrWallMat, false);
   box(WALL_T, HALL_H, 1.4, -HALL_HALF_W - WALL_T / 2, HALL_H / 2, -0.7, corrWallMat, false);
   box(WALL_T, HALL_H - 2.34, 1.60, -HALL_HALF_W - WALL_T / 2, 2.34 + (HALL_H - 2.34) / 2, -2.2, corrWallMat, false);
-  const sciCorrTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#041218'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8'; g.font = '700 38px ui-monospace, monospace';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('<- MU-TH-UR 6000', w / 2, h / 2);
-  });
+  const sciCorrTex = makeDoorSignTex('<- MU-TH-UR 6000', '#39d988', { sub: 'INTERFACE 2037 // WEST', text: '#e8fff0' });
   const sciCorrSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.24, 0.28),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveMap: sciCorrTex, emissiveIntensity: 1.25 })
@@ -2239,18 +2482,12 @@ function buildExit() {
   }
 
   // Science Lab Door at x = -6.1
-  const sciDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const sciDoorMat = new THREE.MeshStandardMaterial({ color: 0x2e312a, metalness: 0.52, roughness: 0.44 });
   ashDoorMesh = box(0.1, 2.34, 1.56, -6.1 + 0.05, 1.17, -2.2, sciDoorMat, true);
   ashDoorMesh.userData.kind = 'ashDoor';
   interactables.push(ashDoorMesh);
   dressNostromoDoor(ashDoorMesh, 1.56, 2.34, 0.1, { axis: 'x', icons: ['lifeSupport', 'astronic', 'hazard'], led: 'cyan' });
-  const sciDoorTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#041218'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#8ef5ff'; g.font = '700 44px ui-monospace, monospace';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('MU-TH-UR 6000', w / 2, h / 2);
-  });
+  const sciDoorTex = makeDoorSignTex('MU-TH-UR 6000', '#48d4e6', { sub: 'MAINFRAME ACCESS // RESTRICTED', text: '#e6fbff' });
   const sciSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.42, 0.30),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: sciDoorTex, emissiveIntensity: 1.25 })
@@ -2263,18 +2500,7 @@ function buildExit() {
   box(WALL_T, HALL_H, 0.7, HALL_HALF_W + WALL_T / 2, HALL_H / 2, -0.35, corrWallMat, false);
   box(WALL_T, HALL_H - 2.34, 1.60, HALL_HALF_W + WALL_T / 2, 2.34 + (HALL_H - 2.34) / 2, -1.5, corrWallMat, false);
 
-  const brTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#041218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#8ef5ff';
-    g.font = '700 40px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('BRIDGE  ->', w / 2, h / 2);
-  });
+  const brTex = makeDoorSignTex('BRIDGE  ->', '#48d4e6', { sub: 'COMMAND DECK // EAST', text: '#e6fbff' });
   const brCorrSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.24, 0.28),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: brTex, emissiveIntensity: 1.25 })
@@ -2303,7 +2529,7 @@ function buildExit() {
   }
 
   // Bridge Door at x = 6.1 with spaceship-style viewport window
-  const brDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const brDoorMat = new THREE.MeshStandardMaterial({ color: 0x222a2c, metalness: 0.56, roughness: 0.42 });
   const brFrameMat = new THREE.MeshStandardMaterial({ color: 0x171c22, metalness: 0.72, roughness: 0.34 });
   const brGlassMat = new THREE.MeshStandardMaterial({ color: 0x163442, transparent: true, opacity: 0.20, roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false });
   bridgeDoorMesh = new THREE.Group();
@@ -2337,18 +2563,7 @@ function buildExit() {
   }
   addBrDoorPart(0.03, 0.76, 0.82, 0.26, 0, brGlassMat, true);
   dressBridgeDoor(bridgeDoorMesh, { icons: ['astronic', 'pressurized', 'bulkhead'] });
-  const brDoorTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#041218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#8ef5ff';
-    g.font = '700 42px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('NOSTROMO BRIDGE', w / 2, h / 2);
-  });
+  const brDoorTex = makeDoorSignTex('NOSTROMO BRIDGE', '#48d4e6', { sub: 'FLIGHT & NAVIGATION // DECK A', text: '#e6fbff' });
   const brSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.42, 0.30),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: brDoorTex, emissiveIntensity: 1.25 })
@@ -2362,7 +2577,7 @@ function buildCargoBay() {
   const bayLen = AIR_END - BAY_END;
   const midZ = (AIR_END + BAY_END) / 2;
   const floorMat = repeatedMat(sharedFloorTex, 8, 14, 0.88, 0.15);
-  const wallMat = repeatedMat(sharedWallTex, 6, 3, 0.82, 0.18);
+  const wallMat = repeatedMat(sharedIndWallTex, 6, 3, 0.76, 0.34);
   const ceilMat = repeatedMat(sharedCeilTex, 8, 14, 0.9, 0.08);
 
   box(BAY_HALF_W * 2, 0.2, bayLen, 0, -0.1, midZ, floorMat, false);
@@ -2442,18 +2657,7 @@ function buildCargoBay() {
   cabLamp.position.set(0, 2.38, 0);
   elevGroup.add(cabLamp);
 
-  const podTex = makeCanvas(512, 160, (g, w, h) => {
-    g.fillStyle = '#05120a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88';
-    g.lineWidth = 6;
-    g.strokeRect(10, 10, w - 20, h - 20);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 58px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('ELEVATOR', w / 2, h / 2);
-  });
+  const podTex = makeDoorSignTex('ELEVATOR', '#39d988', { w: 512, h: 160, sub: 'DECK TRANSFER LIFT // CAP 2400 KG', text: '#e8fff0' });
   const podSignMat = new THREE.MeshStandardMaterial({
     color: 0x000000, emissive: 0x39ff88, emissiveMap: podTex, emissiveIntensity: 1.4, roughness: 0.3
   });
@@ -2539,18 +2743,7 @@ function buildCargoBay() {
   const maintTankMat = new THREE.MeshStandardMaterial({ color: 0x24483a, metalness: 0.48, roughness: 0.36 });
 
   // Maintenance Bay bulkhead signage & overhead conduit pipes
-  const maintSignTex = makeCanvas(512, 112, (g, w, h) => {
-    g.fillStyle = '#140c04';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd27a';
-    g.font = '700 34px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('CARGO BAY // DECK C', w / 2, h / 2);
-  });
+  const maintSignTex = makeDoorSignTex('CARGO BAY // DECK C', '#d98a32', { w: 512, h: 112, sub: 'MAINTENANCE & LOADING BAY', text: '#f6ebd2' });
   const maintSign = new THREE.Mesh(
     new THREE.PlaneGeometry(2.2, 0.48),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: maintSignTex, emissiveIntensity: 1.25 })
@@ -3215,24 +3408,13 @@ function buildHall() {
   box(archWing, mhWallH, WALL_T, (archGap / 2 + archWing / 2), mhWallH / 2, Z_BACK + WALL_T / 2, archWallMat, false);
   box(archGap, mhWallH - 2.34, WALL_T, 0, 2.34 + (mhWallH - 2.34) / 2, Z_BACK + WALL_T / 2, archWallMat, false);
 
-  const messDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const messDoorMat = new THREE.MeshStandardMaterial({ color: 0x2e312a, metalness: 0.52, roughness: 0.44 });
   messDoorMesh = box(1.48, 2.34, 0.1, 0, 1.17, Z_BACK + WALL_T / 2, messDoorMat, true);
   messDoorMesh.userData.kind = 'messDoor';
   interactables.push(messDoorMesh);
   dressNostromoDoor(messDoorMesh, 1.48, 2.34, 0.1, { axis: 'z', icons: ['pressurized', 'lifeSupport', 'bulkhead'], led: 'amber' });
 
-  const messSignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#0a1214';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd69a';
-    g.font = '700 46px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('MESS HALL', w / 2, h / 2);
-  });
+  const messSignTex = makeDoorSignTex('MESS HALL', '#d98a32', { sub: 'CREW GALLEY // DECK B', text: '#f6ebd2' });
   const messSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.4, 0.34),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: messSignTex, emissiveIntensity: 1.3 })
@@ -3257,25 +3439,117 @@ function buildCryoBay() {
   const bayW = 12.4;
   const bayH = 3.6;
 
-  // Quilted cream & gray octagonal padded wall texture
+  // Nostromo-style padded bone-vinyl hypersleep bulkhead texture + matching bumpMap
   const quiltTex = makeCanvas(512, 512, (g, w, h) => {
-    g.fillStyle = '#e6e0d2';
+    let seed = 19790524;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Deep recessed dark seam channels
+    g.fillStyle = '#2c2d29';
     g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 64) {
-      for (let x = 0; x < w; x += 64) {
-        g.fillStyle = ((x + y) / 64) % 2 === 0 ? '#ebe6da' : '#d2d6da';
-        g.fillRect(x + 3, y + 3, 58, 58);
-        g.strokeStyle = '#b4b8bc';
+
+    // Tall padded vinyl cushion bays (uniform bone/ivory, radial pillow shading)
+    const padCols = 4, padRows = 3;
+    const padAreaH = h - 76;
+    const cw = w / padCols, ch = padAreaH / padRows;
+    for (let r = 0; r < padRows; r++) {
+      for (let c = 0; c < padCols; c++) {
+        const x = c * cw, y = r * ch;
+        const px = x + 6, py = y + 6, pw = cw - 12, ph = ch - 12;
+        // Soft radial pillow gradient for 3D upholstered look
+        const rad = g.createRadialGradient(px + pw * 0.5, py + ph * 0.45, pw * 0.08, px + pw * 0.5, py + ph * 0.5, Math.max(pw, ph) * 0.68);
+        rad.addColorStop(0, '#dcd7ca');
+        rad.addColorStop(0.65, '#c8c3b5');
+        rad.addColorStop(1, '#a7a294');
+        g.fillStyle = rad;
+        g.fillRect(px, py, pw, ph);
+
+        // Beveled inner stitch frame
+        g.strokeStyle = 'rgba(70,70,63,0.45)';
         g.lineWidth = 2;
-        g.strokeRect(x + 3, y + 3, 58, 58);
+        g.strokeRect(px + 5, py + 5, pw - 10, ph - 10);
+
+        // Subtle vertical stitched rib down center of each pad
+        g.fillStyle = 'rgba(65,64,58,0.22)';
+        g.fillRect(px + pw * 0.5 - 1, py + 8, 2, ph - 16);
+        g.fillStyle = 'rgba(245,242,232,0.22)';
+        g.fillRect(px + pw * 0.5 + 1, py + 8, 1, ph - 16);
+
+        // Corner upholstered button/dimple marks
+        for (const [dx, dy] of [[px + 12, py + 12], [px + pw - 12, py + 12], [px + 12, py + ph - 12], [px + pw - 12, py + ph - 12]]) {
+          g.fillStyle = 'rgba(48,48,42,0.55)';
+          g.beginPath(); g.arc(dx, dy, 3.0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = 'rgba(242,238,228,0.32)';
+          g.beginPath(); g.arc(dx - 0.8, dy - 0.8, 1.3, 0, Math.PI * 2); g.fill();
+        }
       }
     }
-    g.fillStyle = '#c2c7cc';
-    g.fillRect(0, h - 56, w, 56);
+
+    // Grounded olive-charcoal lower rail & kickplate with clinical cyan stripe
+    const baseY = padAreaH;
+    g.fillStyle = '#1e201c';
+    g.fillRect(0, baseY, w, 6);
+    g.fillStyle = '#4f9ca6';
+    g.fillRect(0, baseY + 6, w, 5);
+    g.fillStyle = '#363832';
+    g.fillRect(0, baseY + 11, w, 30);
+    g.fillStyle = 'rgba(255,255,255,0.08)';
+    g.fillRect(0, baseY + 11, w, 2);
+    g.fillStyle = '#22241f';
+    g.fillRect(0, baseY + 41, w, h - (baseY + 41));
+    // Subtle cyan status ticks on kickplate
+    g.fillStyle = 'rgba(79,156,166,0.45)';
+    for (let tx = 12; tx < w; tx += 64) g.fillRect(tx, baseY + 52, 16, 4);
+
+    // Fine vinyl leather grain & faint aging scuffs
+    for (let i = 0; i < 2200; i++) {
+      const gx = Math.floor(rnd() * w);
+      const gy = Math.floor(rnd() * h);
+      g.fillStyle = rnd() < 0.52 ? 'rgba(35,34,28,0.045)' : 'rgba(248,244,234,0.045)';
+      g.fillRect(gx, gy, 2, 2);
+    }
   });
-  const cryoWall = repeatedMat(quiltTex, 4, 2, 0.62, 0.05);
+  const quiltBumpTex = makeCanvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#242424';
+    g.fillRect(0, 0, w, h);
+    const padCols = 4, padRows = 3;
+    const padAreaH = h - 76;
+    const cw = w / padCols, ch = padAreaH / padRows;
+    for (let r = 0; r < padRows; r++) {
+      for (let c = 0; c < padCols; c++) {
+        const px = c * cw + 6, py = r * ch + 6, pw = cw - 12, ph = ch - 12;
+        const rad = g.createRadialGradient(px + pw * 0.5, py + ph * 0.5, pw * 0.08, px + pw * 0.5, py + ph * 0.5, Math.max(pw, ph) * 0.68);
+        rad.addColorStop(0, '#f0f0f0');
+        rad.addColorStop(0.7, '#b8b8b8');
+        rad.addColorStop(1, '#505050');
+        g.fillStyle = rad;
+        g.fillRect(px, py, pw, ph);
+        g.fillStyle = '#404040';
+        g.fillRect(px + pw * 0.5 - 1, py + 8, 2, ph - 16);
+      }
+    }
+    g.fillStyle = '#888888';
+    g.fillRect(0, padAreaH + 6, w, 35);
+    g.fillStyle = '#555555';
+    g.fillRect(0, padAreaH + 41, w, h - (padAreaH + 41));
+  });
+  quiltTex.wrapS = quiltTex.wrapT = THREE.RepeatWrapping;
+  quiltTex.repeat.set(3, 1);
+  quiltTex.colorSpace = THREE.SRGBColorSpace;
+  quiltTex.anisotropy = 4;
+  quiltBumpTex.wrapS = quiltBumpTex.wrapT = THREE.RepeatWrapping;
+  quiltBumpTex.repeat.set(3, 1);
+  sharedQuiltTex = quiltTex;
+  sharedQuiltBumpTex = quiltBumpTex;
+  const cryoWall = new THREE.MeshStandardMaterial({
+    map: quiltTex,
+    bumpMap: quiltBumpTex,
+    bumpScale: 0.04,
+    roughness: 0.66,
+    metalness: 0.06
+  });
   const cryoFloor = repeatedMat(sharedFloorTex, 6, 6, 0.72, 0.15);
-  const cryoCeil = new THREE.MeshStandardMaterial({ color: 0xdedbd2, roughness: 0.55, metalness: 0.08 });
+  const cryoCeil = new THREE.MeshStandardMaterial({ color: 0xbebbb2, roughness: 0.58, metalness: 0.08 });
   const podWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.32, metalness: 0.12 });
   const podPadMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.78, metalness: 0.02 });
   const podTrimMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, metalness: 0.62, roughness: 0.36 });
@@ -3292,16 +3566,11 @@ function buildCryoBay() {
   box(0.16, bayH, 5.56, -bayW / 2 - 0.08, bayH / 2, 20.12, cryoWall, false);
   box(0.16, bayH, 5.10, -bayW / 2 - 0.08, bayH / 2, 27.25, cryoWall, false);
   box(0.16, bayH - 2.34, 1.8, -bayW / 2 - 0.08, 2.34 + (bayH - 2.34) / 2, 23.8, cryoWall, false);
-  l1InfirmaryDoorMesh = box(0.12, 2.34, 1.8, -6.28, 1.17, 23.8, new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 }), true);
+  l1InfirmaryDoorMesh = box(0.12, 2.34, 1.8, -6.28, 1.17, 23.8, new THREE.MeshStandardMaterial({ color: 0x2b3833, metalness: 0.48, roughness: 0.46 }), true);
   l1InfirmaryDoorMesh.userData.kind = 'l1InfirmaryDoor';
   interactables.push(l1InfirmaryDoorMesh);
   dressNostromoDoor(l1InfirmaryDoorMesh, 1.8, 2.34, 0.12, { axis: 'x', icons: ['lifeSupport', 'hazard', 'pressurized'], led: 'cyan' });
-  const infSignTex = makeCanvas(256, 64, (g, w, h) => {
-    g.fillStyle = '#071214'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff'; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#e8fffb'; g.font = '700 28px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('INFIRMARY', w / 2, h / 2);
-  });
+  const infSignTex = makeDoorSignTex('INFIRMARY', '#5fb8b0', { sub: 'MED-BAY // QUARANTINE LEVEL 1', text: '#e8fffb' });
   const infSign = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.28), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: infSignTex, emissiveIntensity: 1.25 }));
   infSign.position.set(-6.19, 2.55, 23.8);
   infSign.rotation.y = Math.PI / 2;
@@ -3340,54 +3609,37 @@ function buildCryoBay() {
   muthStn.position.set(2.35, 0, 18.15);
   muthStn.rotation.y = Math.PI;
   addObj(muthStn);
-  const stnBase = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.86, 0.88), podWhiteMat);
+  const stnPuttyMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a2, roughness: 0.46, metalness: 0.14 });
+  const stnTrimMat = new THREE.MeshStandardMaterial({ color: 0x262b26, roughness: 0.42, metalness: 0.62 });
+  const stnBase = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.86, 0.88), stnPuttyMat);
   stnBase.position.set(0, 0.43, 0.08);
   stnBase.castShadow = true;
   muthStn.add(stnBase);
-  const stnDeck = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.08, 0.96), podTrimMat);
+  const stnDeck = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.08, 0.96), stnTrimMat);
   stnDeck.position.set(0, 0.90, 0.04);
   muthStn.add(stnDeck);
-  const stnHood = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.46), podWhiteMat);
+  const stnHood = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.46), stnPuttyMat);
   stnHood.position.set(0, 1.25, 0.24);
   muthStn.add(stnHood);
   const stnBezel = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.52, 0.06), podTrimMat);
   stnBezel.position.set(0, 1.25, 0.01);
   muthStn.add(stnBezel);
-  const btnColors = [0x4ef0ff, 0x39ff88, 0xffb03a, 0xff3b30];
-  const cryoBtnGeo = new THREE.BoxGeometry(0.06, 0.04, 0.06);
-  const cryoBtnMats = btnColors.map((col, idx) => {
-    const m = new THREE.MeshStandardMaterial({ color: 0x111518, emissive: col, emissiveIntensity: 1.3 });
-    cryoBlinkButtons.push({ mat: m, phase: idx * 1.57, speed: 2.4 + idx * 0.75, thresh: 0.0 });
-    return m;
-  });
-  cryoCrtStandbyTex = makeCanvas(256, 160, (g, w, h) => {
-    g.fillStyle = '#04120c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#7dffa8'; g.font = '700 18px ui-monospace, monospace';
-    g.fillText('MU-TH-UR // STASIS', 14, 34);
-    g.fillStyle = '#ff9a3a'; g.fillText('EARLY THAW ANOMALY', 14, 78);
-    g.fillStyle = '#ffd26a'; g.fillText('[E] INSPECT WAKE LOG', 14, 122);
-  });
-  cryoCrtLogTex = makeCanvas(256, 160, (g, w, h) => {
-    g.fillStyle = '#04120c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#7dffa8'; g.font = '700 18px ui-monospace, monospace';
-    g.fillText('DIVERTED: LV-426', 14, 34);
-    g.fillStyle = '#4ef0ff'; g.fillText('SIGNAL INTERCEPTED', 14, 78);
-    g.fillStyle = '#ffd26a'; g.fillText('GO TO MAIN AIRLOCK', 14, 122);
-  });
+  cryoCrtStandbyTex = makeCrtScreenTex('MU-TH-UR // STASIS', [
+    { text: 'EARLY THAW ANOMALY', color: '#e89d42' },
+    { text: '[E] INSPECT WAKE LOG', color: '#f2d080' }
+  ], '#4fd892', { w: 384, h: 240, code: 'CRYO-01' });
+  cryoCrtLogTex = makeCrtScreenTex('MU-TH-UR // LOG 937', [
+    { text: 'DIVERTED: LV-426', color: '#7ff2b4' },
+    { text: 'SIGNAL INTERCEPTED', color: '#68dce8' },
+    { text: 'GO TO MAIN AIRLOCK', color: '#f2d080' }
+  ], '#48d4e6', { w: 384, h: 240, bg: '#061114', code: 'NAV-426' });
   const crtMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: cryoCrtStandbyTex, emissiveIntensity: 1.15 });
   cryoCrtMats.push(crtMat);
   const mon = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.44), crtMat);
   mon.position.set(0.0, 1.25, -0.025);
   mon.rotation.y = Math.PI;
   muthStn.add(mon);
-  const stnSignTex = makeCanvas(256, 48, (g, w, h) => {
-    g.fillStyle = '#071214'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6);
-    g.fillStyle = '#7dffa8'; g.font = '700 22px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('MU-TH-UR // STASIS', w / 2, h / 2);
-  });
+  const stnSignTex = makeDoorSignTex('MU-TH-UR // STASIS', '#39d988', { w: 512, h: 96, sub: 'CRYOGENIC MONITORING', text: '#e8fff0' });
   const stnSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1, 0.20),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: stnSignTex, emissiveIntensity: 1.1 })
@@ -3404,12 +3656,7 @@ function buildCryoBay() {
   cryoHubHit.userData.kind = 'cryoComputer';
   addObj(cryoHubHit);
   interactables.push(cryoHubHit);
-  for (let b = 0; b < 16; b++) {
-    const bx = -0.95 + b * (1.9 / 15);
-    const btn = new THREE.Mesh(cryoBtnGeo, cryoBtnMats[b % cryoBtnMats.length]);
-    btn.position.set(bx, 0.96, -0.26);
-    muthStn.add(btn);
-  }
+  createDrinkingBird(3.22, 0.94, 18.22, -0.35);
 
   // Central cylindrical MU-TH-UR stasis tower at (0, 0, 23.8)
   const hubX = 0, hubZ = 23.8;
@@ -3432,13 +3679,6 @@ function buildCryoBay() {
     mon.position.set(hubX + Math.sin(ang) * 0.42, 1.56, hubZ + Math.cos(ang) * 0.42);
     mon.rotation.y = ang;
     addObj(mon);
-  }
-  for (let b = 0; b < 16; b++) {
-    const a = (b / 16) * Math.PI * 2;
-    const btn = new THREE.Mesh(cryoBtnGeo, cryoBtnMats[b % cryoBtnMats.length]);
-    btn.position.set(hubX + Math.sin(a) * 0.84, 1.23, hubZ + Math.cos(a) * 0.84);
-    btn.rotation.y = a;
-    addObj(btn);
   }
 
   // Six radial tubes. Ash is a robot and has no pod. Heads point in toward Mother.
@@ -3528,9 +3768,107 @@ function buildLevel1Infirmary() {
   const x0 = -12.6, x1 = -6.2, z0 = 20.5, z1 = 27.1;
   const w = x1 - x0, d = z1 - z0, h = 3.4;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6eae4, roughness: 0.45, metalness: 0.08 });
+  const medWallTex = makeCanvas(512, 512, (g, cw, ch) => {
+    let seed = 19790601;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Upper sickly desaturated seafoam/mint medical panels
+    const up = g.createLinearGradient(0, 0, 0, 316);
+    up.addColorStop(0, '#36443e');
+    up.addColorStop(0.22, '#4a5b54');
+    up.addColorStop(0.84, '#43534c');
+    up.addColorStop(1, '#36443e');
+    g.fillStyle = up;
+    g.fillRect(0, 0, cw, 316);
+
+    for (let i = 0; i < 4; i++) {
+      const x = i * 128;
+      g.fillStyle = (i % 2 === 0) ? 'rgba(215,245,235,0.035)' : 'rgba(0,0,0,0.045)';
+      g.fillRect(x + 6, 18, 116, 286);
+      g.fillStyle = 'rgba(18,24,22,0.52)';
+      g.fillRect(x + 4, 158, 120, 4);
+      g.fillStyle = 'rgba(175,210,196,0.18)';
+      g.fillRect(x + 4, 162, 120, 2);
+      g.fillStyle = '#202925';
+      g.fillRect(x, 0, 5, 316);
+      g.fillStyle = 'rgba(175,210,196,0.16)';
+      g.fillRect(x + 5, 18, 2, 286);
+      // Small clinical rivets
+      g.fillStyle = '#28332e';
+      for (const rx of [x + 14, x + 114]) {
+        for (const ry of [28, 148, 172, 294]) {
+          g.beginPath(); g.arc(rx, ry, 2.2, 0, Math.PI * 2); g.fill();
+        }
+      }
+      // Faint condensation / grime drip under seam
+      const gr = g.createLinearGradient(0, 162, 0, 312);
+      gr.addColorStop(0, 'rgba(18,26,22,0.22)');
+      gr.addColorStop(1, 'rgba(18,26,22,0)');
+      g.fillStyle = gr;
+      g.fillRect(x + 28 + (i * 23) % 44, 162, 14, 130);
+    }
+
+    // Upper cornice shadow strip
+    g.fillStyle = '#1f2824';
+    g.fillRect(0, 0, cw, 16);
+    g.fillStyle = '#33403b';
+    g.fillRect(0, 16, cw, 4);
+
+    // Clinical divider rail
+    g.fillStyle = '#222b28';
+    g.fillRect(0, 310, cw, 10);
+    g.fillStyle = '#6f8f86';
+    g.fillRect(0, 320, cw, 5);
+    g.fillStyle = '#26302c';
+    g.fillRect(0, 325, cw, 7);
+
+    // Pale off-white lower clinical trim / dado
+    const low = g.createLinearGradient(0, 332, 0, 468);
+    low.addColorStop(0, '#c6ccc5');
+    low.addColorStop(0.55, '#b8bfb7');
+    low.addColorStop(1, '#9ca49c');
+    g.fillStyle = low;
+    g.fillRect(0, 332, cw, 136);
+    for (let i = 0; i < 4; i++) {
+      const x = i * 128;
+      g.fillStyle = 'rgba(42,52,48,0.34)';
+      g.fillRect(x, 332, 4, 136);
+      const sc = g.createLinearGradient(0, 424, 0, 468);
+      sc.addColorStop(0, 'rgba(30,36,32,0)');
+      sc.addColorStop(1, 'rgba(30,36,32,0.22)');
+      g.fillStyle = sc;
+      g.fillRect(x + 4, 424, 124, 44);
+    }
+
+    // Dark rubberized hospital baseboard
+    g.fillStyle = '#242a27';
+    g.fillRect(0, 468, cw, 44);
+    g.fillStyle = '#3a433f';
+    g.fillRect(0, 468, cw, 4);
+
+    // Subtle surface grain
+    for (let i = 0; i < 1800; i++) {
+      const gx = Math.floor(rnd() * cw);
+      const gy = Math.floor(rnd() * ch);
+      g.fillStyle = rnd() < 0.55 ? 'rgba(18,24,22,0.05)' : 'rgba(235,245,240,0.04)';
+      g.fillRect(gx, gy, 2, 2);
+    }
+  });
+  medWallTex.wrapS = medWallTex.wrapT = THREE.RepeatWrapping;
+  medWallTex.repeat.set(2, 1);
+  medWallTex.colorSpace = THREE.SRGBColorSpace;
+  medWallTex.anisotropy = 4;
+  const medWallOpts = { map: medWallTex, roughness: 0.52, metalness: 0.14 };
+  if (sharedWallBumpTex) {
+    const medBump = sharedWallBumpTex.clone();
+    medBump.wrapS = medBump.wrapT = THREE.RepeatWrapping;
+    medBump.repeat.set(2, 1);
+    medWallOpts.bumpMap = medBump;
+    medWallOpts.bumpScale = 0.03;
+  }
+  const wallMat = new THREE.MeshStandardMaterial(medWallOpts);
   const floorMat = repeatedMat(sharedFloorTex, 5, 5, 0.72, 0.22);
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f0, roughness: 0.45 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xd4ddd8, roughness: 0.52 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x262e34, metalness: 0.55, roughness: 0.42 });
   const bedMat = new THREE.MeshStandardMaterial({ color: 0xf5f3ed, roughness: 0.35, metalness: 0.08 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0xdce4e0, roughness: 0.72 });
@@ -4261,28 +4599,372 @@ function createJonesyCarrier(x, y, z, rotY) {
   return g;
 }
 
-function addFramedPoster(x, y, z, rotY, title, sub, accent) {
-  const tex = makeCanvas(512, 320, (c, w, h) => {
-    c.fillStyle = '#12161c';
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = accent;
-    c.lineWidth = 10;
-    c.strokeRect(14, 14, w - 28, h - 28);
-    c.fillStyle = accent;
-    c.font = '700 38px ui-monospace, monospace';
-    c.textAlign = 'center';
-    c.fillText(title, w / 2, 125);
-    c.fillStyle = '#e7e1d6';
-    c.font = '600 26px ui-monospace, monospace';
-    c.fillText(sub, w / 2, 205);
+function makeCrtScreenTex(header, lines, accent, opts) {
+  const o = opts || {};
+  const w = o.w || 512, h = o.h || 256;
+  const bgCol = o.bg || '#06110c';
+  const hdrCol = o.headerColor || accent;
+  const code = o.code || 'TERM-1979';
+  const tex = makeCanvas(w, h, (g, cw, ch) => {
+    // Deep dark bezel
+    g.fillStyle = '#0e110f';
+    g.fillRect(0, 0, cw, ch);
+    g.fillStyle = '#1d221f';
+    g.fillRect(4, 4, cw - 8, ch - 8);
+
+    // Phosphor CRT glass background with soft vignette
+    const pad = Math.max(8, Math.round(ch * 0.045));
+    const sw = cw - pad * 2, sh = ch - pad * 2;
+    g.fillStyle = bgCol;
+    g.fillRect(pad, pad, sw, sh);
+    const vig = g.createRadialGradient(cw / 2, ch / 2, Math.min(sw, sh) * 0.18, cw / 2, ch / 2, Math.max(sw, sh) * 0.72);
+    vig.addColorStop(0, 'rgba(255,255,255,0.05)');
+    vig.addColorStop(0.7, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.48)');
+    g.fillStyle = vig;
+    g.fillRect(pad, pad, sw, sh);
+
+    // Inner phosphor frame border
+    g.strokeStyle = accent;
+    g.lineWidth = Math.max(2, Math.round(ch * 0.015));
+    g.globalAlpha = 0.78;
+    g.strokeRect(pad + 3, pad + 3, sw - 6, sh - 6);
+    g.globalAlpha = 1;
+
+    // Header status bar
+    const hh = Math.max(24, Math.round(ch * 0.17));
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect(pad + 4, pad + 4, sw - 8, hh);
+    g.fillStyle = accent;
+    g.globalAlpha = 0.22;
+    g.fillRect(pad + 4, pad + 4, sw - 8, hh);
+    g.globalAlpha = 1;
+    g.fillStyle = accent;
+    g.fillRect(pad + 4, pad + 4 + hh - 2, sw - 8, 2);
+
+    // Small status indicator dot
+    const dotR = Math.max(3, Math.round(hh * 0.16));
+    g.fillStyle = hdrCol;
+    g.beginPath();
+    g.arc(pad + 14 + dotR, pad + 4 + hh / 2, dotR, 0, Math.PI * 2);
+    g.fill();
+
+    // Header text
+    const hFont = Math.max(11, Math.round(hh * 0.44));
+    g.fillStyle = hdrCol;
+    g.font = '700 ' + hFont + 'px ui-monospace, monospace';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(header, pad + 22 + dotR * 2, pad + 4 + hh / 2, sw - 120);
+    g.textAlign = 'right';
+    g.globalAlpha = 0.7;
+    g.fillText(code, cw - pad - 12, pad + 4 + hh / 2);
+    g.globalAlpha = 1;
+
+    // Body readout lines with subtle phosphor glow
+    const bodyTop = pad + 4 + hh + Math.round(ch * 0.08);
+    const bodyBot = ch - pad - Math.max(18, Math.round(ch * 0.13));
+    const step = lines.length > 0 ? (bodyBot - bodyTop) / Math.max(1, lines.length) : 28;
+    const bFont = Math.max(11, Math.round(Math.min(ch * 0.105, step * 0.62)));
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const txt = typeof ln === 'string' ? ln : ln.text;
+      const col = (typeof ln === 'object' && ln.color) ? ln.color : accent;
+      const ly = bodyTop + (i + 0.5) * step;
+      g.save();
+      g.shadowColor = col;
+      g.shadowBlur = 4;
+      g.fillStyle = col;
+      g.font = '700 ' + bFont + 'px ui-monospace, monospace';
+      g.fillText(txt, pad + 14, ly, sw - 28);
+      g.restore();
+    }
+
+    // Bottom command prompt line
+    const footY = ch - pad - Math.max(10, Math.round(ch * 0.065));
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(pad + 4, footY - Math.round(ch * 0.045), sw - 8, Math.round(ch * 0.085));
+    g.fillStyle = accent;
+    g.globalAlpha = 0.78;
+    g.font = '700 ' + Math.max(10, Math.round(ch * 0.055)) + 'px ui-monospace, monospace';
+    g.textBaseline = 'middle';
+    g.fillText('> READY _', pad + 14, footY);
+    g.globalAlpha = 1;
+
+    // Fine horizontal CRT scanlines
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    const scanStep = Math.max(3, Math.round(ch / 70));
+    for (let sy = pad; sy < ch - pad; sy += scanStep) {
+      g.fillRect(pad, sy, sw, 1);
+    }
+
+    // Corner bezel screws
+    for (const [bx, by] of [[10, 10], [cw - 10, 10], [10, ch - 10], [cw - 10, ch - 10]]) {
+      g.fillStyle = '#090b09';
+      g.beginPath(); g.arc(bx, by, 2.2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#4e544d';
+      g.beginPath(); g.arc(bx - 0.5, by - 0.5, 1.0, 0, Math.PI * 2); g.fill();
+    }
   });
-  const m = new THREE.Mesh(
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeDoorSignTex(label, accent, opts) {
+  const o = opts || {};
+  const w = o.w || 512, h = o.h || 128;
+  const textCol = o.text || '#efe8d8';
+  const subTxt = o.sub || 'USCSS NOSTROMO // W-Y STD-1979';
+  const tex = makeCanvas(w, h, (g, cw, ch) => {
+    let seed = 19791001;
+    for (let i = 0; i < label.length; i++) seed = (seed * 31 + label.charCodeAt(i)) >>> 0;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Recessed dark gunmetal bezel
+    g.fillStyle = '#141714';
+    g.fillRect(0, 0, cw, ch);
+    g.fillStyle = '#262b25';
+    g.fillRect(5, 5, cw - 10, ch - 10);
+
+    // Inner backlit charcoal plate
+    const bg = g.createLinearGradient(0, 10, 0, ch - 10);
+    bg.addColorStop(0, '#1d221e');
+    bg.addColorStop(0.5, '#151916');
+    bg.addColorStop(1, '#101310');
+    g.fillStyle = bg;
+    g.fillRect(10, 10, cw - 20, ch - 20);
+
+    // Accent bar on left + top/bottom edge rules
+    g.fillStyle = accent;
+    g.fillRect(10, 10, 16, ch - 20);
+    g.fillRect(10, 10, cw - 20, 4);
+    g.fillRect(10, ch - 14, cw - 20, 4);
+
+    // Diagonal hazard ticks on right side
+    g.save();
+    g.beginPath();
+    g.rect(cw - 88, 14, 78, ch - 28);
+    g.clip();
+    g.fillStyle = accent;
+    g.globalAlpha = 0.85;
+    for (let hx = cw - 105; hx < cw + 30; hx += 22) {
+      g.beginPath();
+      g.moveTo(hx, ch - 14);
+      g.lineTo(hx + 10, ch - 14);
+      g.lineTo(hx + 34, 14);
+      g.lineTo(hx + 24, 14);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+
+    // Subtle divider before hazard ticks
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    g.fillRect(cw - 92, 16, 2, ch - 32);
+
+    // Bold industrial uppercase title
+    const tx = 40;
+    const maxW = cw - tx - 104;
+    const fontSize = Math.round(ch * 0.42);
+    g.fillStyle = textCol;
+    g.font = '800 ' + fontSize + 'px "Helvetica Neue", Arial, sans-serif';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(label, tx, ch * 0.44, maxW);
+
+    // Tiny technical footer rule + code
+    g.fillStyle = accent;
+    g.globalAlpha = 0.8;
+    g.fillRect(tx, Math.round(ch * 0.71), Math.min(72, maxW * 0.28), 3);
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(225,220,206,0.68)';
+    g.font = '700 ' + Math.max(10, Math.round(ch * 0.115)) + 'px ui-monospace, monospace';
+    g.textBaseline = 'middle';
+    g.fillText(subTxt, tx, ch * 0.83, maxW);
+
+    // Faint weathering / grime specks
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = rnd() < 0.55 ? 'rgba(0,0,0,0.18)' : 'rgba(255,250,235,0.06)';
+      g.fillRect(Math.floor(rnd() * cw), Math.floor(rnd() * ch), 2, 2);
+    }
+
+    // Corner rivets
+    for (const [bx, by] of [[18, 18], [cw - 18, 18], [18, ch - 18], [cw - 18, ch - 18]]) {
+      g.fillStyle = '#0a0c0a';
+      g.beginPath(); g.arc(bx, by, 3.2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#6c7268';
+      g.beginPath(); g.arc(bx - 0.6, by - 0.6, 1.8, 0, Math.PI * 2); g.fill();
+    }
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function addFramedPoster(x, y, z, rotY, title, sub, accent) {
+  const tex = makeCanvas(640, 400, (c, w, h) => {
+    let seed = 19790913;
+    for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Outer recessed gunmetal bezel
+    c.fillStyle = '#1b1e1a';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#2d322c';
+    c.fillRect(8, 8, w - 16, h - 16);
+
+    // Aged Sevastopol enamel face (warm muted bone/putty)
+    const bg = c.createLinearGradient(0, 20, 0, h - 20);
+    bg.addColorStop(0, '#cfc9ba');
+    bg.addColorStop(0.55, '#c2bba9');
+    bg.addColorStop(1, '#a9a290');
+    c.fillStyle = bg;
+    c.fillRect(16, 16, w - 32, h - 32);
+
+    // Top color-coded header bar (Semiotic / Sevastopol style)
+    const barH = 74;
+    c.fillStyle = '#1d201c';
+    c.fillRect(16, 16, w - 32, barH);
+    c.fillStyle = accent;
+    c.fillRect(16, 16, 22, barH);
+    c.fillRect(16, 16 + barH - 8, w - 32, 8);
+
+    // Diagonal hazard ticks on top-right of header bar
+    c.save();
+    c.beginPath();
+    c.rect(w - 138, 16, 122, barH - 8);
+    c.clip();
+    c.fillStyle = accent;
+    for (let hx = w - 150; hx < w + 20; hx += 24) {
+      c.beginPath();
+      c.moveTo(hx, 16 + barH);
+      c.lineTo(hx + 10, 16 + barH);
+      c.lineTo(hx + 34, 16);
+      c.lineTo(hx + 24, 16);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+
+    // Small Semiotic geometric pictogram on the left side of header
+    c.fillStyle = '#e8e2d5';
+    c.font = '700 18px ui-monospace, monospace';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    const isDanger = /survivor|basement|authorized|muthur|mu-th-ur|decontam/i.test(title + ' ' + sub);
+    const codeTxt = isDanger ? 'NOTICE // PRIORITY' : 'FACILITY // STANDARD';
+    c.fillText(codeTxt, 56, 16 + (barH - 8) / 2);
+
+    // Left vertical icon box (Ron Cobb inspired rounded badge)
+    const ix = 44, iy = 122, iw = 108, ih = 152;
+    c.fillStyle = '#1c1f1b';
+    c.fillRect(ix, iy, iw, ih);
+    c.strokeStyle = accent;
+    c.lineWidth = 6;
+    c.strokeRect(ix + 6, iy + 6, iw - 12, ih - 12);
+    c.fillStyle = accent;
+    if (isDanger) {
+      c.beginPath();
+      c.moveTo(ix + iw / 2, iy + 32);
+      c.lineTo(ix + iw - 24, iy + 114);
+      c.lineTo(ix + 24, iy + 114);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#1c1f1b';
+      c.fillRect(ix + iw / 2 - 5, iy + 58, 10, 28);
+      c.beginPath();
+      c.arc(ix + iw / 2, iy + 99, 6, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      c.strokeStyle = '#e8e2d5';
+      c.lineWidth = 7;
+      c.strokeRect(ix + 26, iy + 32, iw - 52, 42);
+      c.fillRect(ix + 26, iy + 88, iw - 52, 10);
+      c.fillStyle = '#e8e2d5';
+      c.fillRect(ix + 26, iy + 108, iw - 68, 10);
+    }
+
+    // Bold left-aligned industrial title & subtitle
+    const tx = 178;
+    const maxTw = w - tx - 44;
+    c.fillStyle = '#181a17';
+    c.font = '800 44px "Helvetica Neue", Arial, sans-serif';
+    c.textAlign = 'left';
+    c.textBaseline = 'alphabetic';
+    c.fillText(title, tx, 178, maxTw);
+
+    // Thin divider rule
+    c.fillStyle = '#252924';
+    c.fillRect(tx, 198, maxTw, 5);
+    c.fillStyle = accent;
+    c.fillRect(tx, 198, Math.min(120, maxTw * 0.35), 5);
+
+    c.fillStyle = '#2b2f29';
+    c.font = '700 24px ui-monospace, monospace';
+    c.fillText(sub, tx, 240, maxTw);
+
+    c.fillStyle = '#53574e';
+    c.font = '600 16px ui-monospace, monospace';
+    c.fillText('DIRECTIVE: MAINTAIN SEALED BULKHEADS', tx, 270, maxTw);
+
+    // Footer technical strip
+    c.fillStyle = '#222621';
+    c.fillRect(16, h - 58, w - 32, 42);
+    c.fillStyle = '#c8c2b2';
+    c.font = '700 16px ui-monospace, monospace';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText('USCSS NOSTROMO  //  W-Y STD-1979', 36, h - 37);
+    c.textAlign = 'right';
+    c.fillStyle = accent;
+    c.fillText('REF ' + String((seed % 899) + 100) + '-B', w - 36, h - 37);
+
+    // Subtle weathering, scuffs & grime streaks
+    for (let i = 0; i < 6; i++) {
+      const sx = 24 + Math.floor(rnd() * (w - 48));
+      const sw = 6 + Math.floor(rnd() * 14);
+      const gr = c.createLinearGradient(0, 16, 0, 16 + 70 + rnd() * 120);
+      gr.addColorStop(0, 'rgba(26,22,16,0.22)');
+      gr.addColorStop(1, 'rgba(26,22,16,0)');
+      c.fillStyle = gr;
+      c.fillRect(sx, 16, sw, 190);
+    }
+    for (let i = 0; i < 700; i++) {
+      const gx = Math.floor(rnd() * w);
+      const gy = Math.floor(rnd() * h);
+      c.fillStyle = rnd() < 0.6 ? 'rgba(20,18,14,0.08)' : 'rgba(245,240,228,0.08)';
+      c.fillRect(gx, gy, 2, 2);
+    }
+
+    // Corner mounting bolts
+    for (const [bx, by] of [[30, 30], [w - 30, 30], [30, h - 30], [w - 30, h - 30]]) {
+      c.fillStyle = '#0e100d';
+      c.beginPath(); c.arc(bx, by, 6, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#6c7268';
+      c.beginPath(); c.arc(bx - 1, by - 1, 3.8, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#1d201c';
+      c.lineWidth = 2;
+      c.beginPath(); c.moveTo(bx - 3, by - 2); c.lineTo(bx + 2, by + 2); c.stroke();
+    }
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const grp = new THREE.Group();
+  grp.position.set(x, y, z);
+  grp.rotation.y = rotY;
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x20241f, roughness: 0.58, metalness: 0.52 });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.96, 0.04), frameMat);
+  back.position.z = -0.022;
+  grp.add(back);
+  const face = new THREE.Mesh(
     new THREE.PlaneGeometry(1.4, 0.88),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1 })
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.18 })
   );
-  m.position.set(x, y, z);
-  m.rotation.y = rotY;
-  addObj(m);
+  grp.add(face);
+  addObj(grp);
 }
 
 function createAlienRig() {
@@ -5097,7 +5779,134 @@ function buildUpperDeck() {
 function buildBridge(y0) {
   const brH = 4.6;
   const brFloor = repeatedMat(sharedFloorTex, 6, 7, 0.78, 0.22);
-  const brWall = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.55, metalness: 0.35 });
+  const brWallTex = makeCanvas(512, 512, (g, w, h) => {
+    let seed = 19790812;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Deep dark slate-teal / charcoal command bulkhead
+    const up = g.createLinearGradient(0, 0, 0, 290);
+    up.addColorStop(0, '#181e20');
+    up.addColorStop(0.22, '#2a3335');
+    up.addColorStop(0.84, '#22292b');
+    up.addColorStop(1, '#181d1f');
+    g.fillStyle = up;
+    g.fillRect(0, 0, w, 290);
+
+    // Tall vertical instrument-bay panels with padded acoustic inserts
+    for (let i = 0; i < 4; i++) {
+      const x = i * 128;
+      g.fillStyle = (i % 2 === 0) ? 'rgba(180,220,225,0.03)' : 'rgba(0,0,0,0.06)';
+      g.fillRect(x + 6, 18, 116, 256);
+
+      // Horizontal acoustic ribs
+      for (let ry = 42; ry < 138; ry += 16) {
+        g.fillStyle = 'rgba(10,14,16,0.45)';
+        g.fillRect(x + 14, ry, 100, 3);
+        g.fillStyle = 'rgba(145,175,180,0.08)';
+        g.fillRect(x + 14, ry + 3, 100, 1);
+      }
+
+      // Recessed center horizontal seam
+      g.fillStyle = 'rgba(10,12,14,0.65)';
+      g.fillRect(x + 4, 152, 120, 4);
+      g.fillStyle = 'rgba(145,175,180,0.14)';
+      g.fillRect(x + 4, 156, 120, 2);
+
+      // Subtle vertical seam & bevel
+      g.fillStyle = '#101416';
+      g.fillRect(x, 0, 5, 290);
+      g.fillStyle = 'rgba(155,185,190,0.12)';
+      g.fillRect(x + 5, 18, 2, 256);
+
+      // Small corner rivets
+      g.fillStyle = '#15191b';
+      for (const rx of [x + 14, x + 114]) {
+        for (const ry of [28, 142, 166, 268]) {
+          g.beginPath(); g.arc(rx, ry, 2.2, 0, Math.PI * 2); g.fill();
+          g.fillStyle = 'rgba(180,205,210,0.20)';
+          g.beginPath(); g.arc(rx - 0.7, ry - 0.7, 0.8, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#15191b';
+        }
+      }
+
+      // Subtle vertical grime drip
+      const gr = g.createLinearGradient(0, 156, 0, 286);
+      gr.addColorStop(0, 'rgba(12,16,18,0.28)');
+      gr.addColorStop(1, 'rgba(12,16,18,0)');
+      g.fillStyle = gr;
+      g.fillRect(x + 24 + (i * 21) % 46, 156, 14, 118);
+    }
+
+    // Upper cornice shadow strip
+    g.fillStyle = '#101416';
+    g.fillRect(0, 0, w, 16);
+    g.fillStyle = '#263032';
+    g.fillRect(0, 16, w, 4);
+
+    // Mid-height command bumper rail: thin teal + muted amber telemetry stripes
+    g.fillStyle = '#0e1214';
+    g.fillRect(0, 284, w, 6);
+    g.fillStyle = '#429ca6';
+    g.fillRect(0, 290, w, 5);
+    g.fillStyle = '#1a2022';
+    g.fillRect(0, 295, w, 4);
+    g.fillStyle = '#b57a2e';
+    g.fillRect(0, 299, w, 7);
+    g.fillStyle = 'rgba(255,220,165,0.22)';
+    g.fillRect(0, 299, w, 1.5);
+    g.fillStyle = '#161b1d';
+    g.fillRect(0, 306, w, 10);
+
+    // Lower dark charcoal-slate dado with subtle horizontal ribs
+    const low = g.createLinearGradient(0, 316, 0, 456);
+    low.addColorStop(0, '#1f2527');
+    low.addColorStop(0.55, '#191e20');
+    low.addColorStop(1, '#121618');
+    g.fillStyle = low;
+    g.fillRect(0, 316, w, 140);
+    for (let i = 0; i < 4; i++) {
+      const x = i * 128;
+      g.fillStyle = '#0d1012';
+      g.fillRect(x, 316, 5, 140);
+      g.fillStyle = 'rgba(130,160,165,0.08)';
+      g.fillRect(x + 5, 316, 2, 140);
+    }
+    for (let y = 344; y < 448; y += 26) {
+      g.fillStyle = 'rgba(6,8,10,0.42)';
+      g.fillRect(0, y, w, 2);
+      g.fillStyle = 'rgba(120,150,155,0.07)';
+      g.fillRect(0, y + 2, w, 1);
+    }
+
+    // Heavy rubberized kickplate with faint teal status ticks
+    g.fillStyle = '#0f1214';
+    g.fillRect(0, 456, w, 56);
+    g.fillStyle = '#242c2e';
+    g.fillRect(0, 456, w, 4);
+    g.fillStyle = 'rgba(66,156,166,0.42)';
+    for (let x = 0; x < w; x += 48) g.fillRect(x + 6, 490, 14, 5);
+
+    // Subtle metallic mottling
+    for (let i = 0; i < 2000; i++) {
+      const gx = Math.floor(rnd() * w);
+      const gy = Math.floor(rnd() * h);
+      g.fillStyle = rnd() < 0.55 ? 'rgba(8,10,12,0.08)' : 'rgba(180,205,210,0.04)';
+      g.fillRect(gx, gy, 2, 2);
+    }
+  });
+  brWallTex.wrapS = brWallTex.wrapT = THREE.RepeatWrapping;
+  brWallTex.repeat.set(3, 1);
+  brWallTex.colorSpace = THREE.SRGBColorSpace;
+  brWallTex.anisotropy = 4;
+  const brWallOpts = { map: brWallTex, roughness: 0.48, metalness: 0.36 };
+  if (sharedWallBumpTex) {
+    const brBump = sharedWallBumpTex.clone();
+    brBump.wrapS = brBump.wrapT = THREE.RepeatWrapping;
+    brBump.repeat.set(3, 1);
+    brWallOpts.bumpMap = brBump;
+    brWallOpts.bumpScale = 0.032;
+  }
+  const brWall = new THREE.MeshStandardMaterial(brWallOpts);
   const brCeil = repeatedMat(sharedCeilTex, 6, 7, 0.85, 0.12);
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x1a1f26, metalness: 0.72, roughness: 0.36 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.68, metalness: 0.1 });
@@ -6067,25 +6876,14 @@ function buildBridge(y0) {
 }
 
 function buildLv426() {
-  const airWall = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.65, metalness: 0.35 });
+  const airWall = repeatedMat(sharedIndWallTex, 2, 1, 0.62, 0.38);
   const airDark = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.55, metalness: 0.5 });
-  const airFloor = new THREE.MeshStandardMaterial({ color: 0x2a2f34, roughness: 0.72, metalness: 0.38 });
+  const airFloor = repeatedMat(sharedFloorTex, 3, 3, 0.72, 0.35);
   const hazardMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.5, metalness: 0.2 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x454e56, roughness: 0.42, metalness: 0.65 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x363a33, roughness: 0.46, metalness: 0.62 });
 
   // MAIN AIRLOCK sign on east wall of Hypersleep Bay
-  const airSignTex = makeCanvas(256, 64, (g, w, h) => {
-    g.fillStyle = '#120a04';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 4;
-    g.strokeRect(3, 3, w - 6, h - 6);
-    g.fillStyle = '#ffd69a';
-    g.font = '700 32px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('MAIN AIRLOCK', w / 2, h / 2);
-  });
+  const airSignTex = makeDoorSignTex('MAIN AIRLOCK', '#d98a32', { sub: 'EVA SEAL // DEPRESSURIZATION HAZARD', text: '#f6ebd2' });
   const airSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.4, 0.34),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: airSignTex, emissiveIntensity: 1.3 })
@@ -6158,7 +6956,8 @@ function buildLv426() {
   const visorMat = new THREE.MeshStandardMaterial({ color: 0x88d4ff, roughness: 0.15, metalness: 0.55, transparent: true, opacity: 0.72 });
 
   // Ripley's Airlock Control & Kane Helmet-Cam CRT Console (in front of her window at x=11.35, z=25.5, facing West)
-  box(0.56, 1.05, 0.86, 11.35, 0.525, 25.5, airDark, false);
+  const airTermMat = new THREE.MeshStandardMaterial({ color: 0x2a2f29, roughness: 0.48, metalness: 0.48 });
+  box(0.56, 1.05, 0.86, 11.35, 0.525, 25.5, airTermMat, false);
   const kcCanvas = document.createElement('canvas');
   kcCanvas.width = 192;
   kcCanvas.height = 128;
@@ -6190,18 +6989,11 @@ function buildLv426() {
   interactables.push(kcHit);
 
   // Ash's Quarantine Override Console (mirroring Ripley's station at x=11.35, z=22.1, facing West)
-  box(0.56, 1.05, 0.86, 11.35, 0.525, 22.1, airDark, false);
-  const ashConTex = makeCanvas(192, 128, (g, w, h) => {
-    g.fillStyle = '#180908';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff5a3a';
-    g.lineWidth = 3;
-    g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#ff8a6a';
-    g.font = '700 16px ui-monospace, monospace';
-    g.fillText('QUARANTINE', 16, 40);
-    g.fillText('OVERRIDE', 16, 68);
-  });
+  box(0.56, 1.05, 0.86, 11.35, 0.525, 22.1, airTermMat, false);
+  const ashConTex = makeCrtScreenTex('SECURITY ALERT', [
+    { text: 'QUARANTINE', color: '#ff8a6a' },
+    { text: 'OVERRIDE: ACTIVE', color: '#f2d080' }
+  ], '#d9533f', { w: 320, h: 214, bg: '#160908', code: 'SEC-02' });
   const ashScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.56, 0.36),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: ashConTex, emissiveIntensity: 1.05 })
@@ -6551,10 +7343,10 @@ function buildMessHall(y0) {
     box(0.12, 0.74, 0.9, lx, y0 + 0.37, 8.65, chromeMat, true);
   }
 
-  // Industrial utilitarian mess hall chairs (gunmetal gray, dark olive, brushed steel)
-  const chairGunmetalMat = new THREE.MeshStandardMaterial({ color: 0x3e444a, roughness: 0.62, metalness: 0.45 });
-  const chairOliveMat = new THREE.MeshStandardMaterial({ color: 0x464e3e, roughness: 0.72, metalness: 0.14 });
-  const chairBrushedSteelMat = new THREE.MeshStandardMaterial({ color: 0x828b92, roughness: 0.38, metalness: 0.78 });
+  // 1979 Nostromo retro vinyl mess hall chairs (muted burnt orange cushions, dark charcoal legs)
+  const chairGunmetalMat = new THREE.MeshStandardMaterial({ color: 0x9e4f28, roughness: 0.58, metalness: 0.08 });
+  const chairOliveMat = new THREE.MeshStandardMaterial({ color: 0x9e4f28, roughness: 0.62, metalness: 0.06 });
+  const chairBrushedSteelMat = new THREE.MeshStandardMaterial({ color: 0x2c3034, roughness: 0.48, metalness: 0.62 });
   function makeMessChair(cx, cz, rotY) {
     const cg = new THREE.Group();
     cg.rotation.order = 'YXZ';
@@ -7208,18 +8000,7 @@ function buildScienceLab(y0) {
   addFramedPoster(-12.0, y0 + 2.2, -9.55, 0, 'MU-TH-UR 6000 // INTERFACE 2037', 'AUTHORIZED PERSONNEL ONLY', '#ff9a3a');
 
   // --- 2nd MU/TH/ER 6000 Computer Room Station on West wall ---
-  const ashMuthurSignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#06120c';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd27a';
-    g.font = '700 42px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('MU-TH-UR 6000', w / 2, h / 2);
-  });
+  const ashMuthurSignTex = makeDoorSignTex('MU-TH-UR 6000', '#d98a32', { sub: 'SCIENCE ANNEX // SPECIAL ORDER', text: '#f6ebd2' });
   const ashMuthurSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.75, 0.44),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: ashMuthurSignTex, emissiveIntensity: 1.3 })
@@ -8297,7 +9078,7 @@ function buildEngineRoom(y0) {
   const erH = 6.4;
   const erDx = 14.5;
   const erFloor = repeatedMat(sharedFloorTex, 8, 8, 0.82, 0.25);
-  const erWall = repeatedMat(sharedWallTex, 8, 4, 0.80, 0.22);
+  const erWall = repeatedMat(sharedIndWallTex, 8, 4, 0.74, 0.36);
   const erCeil = repeatedMat(sharedCeilTex, 8, 8, 0.88, 0.10);
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.72, roughness: 0.36 });
   const copperMat = new THREE.MeshStandardMaterial({ color: 0x8c5a3c, metalness: 0.78, roughness: 0.34 });
@@ -8308,7 +9089,7 @@ function buildEngineRoom(y0) {
   const steamMat = new THREE.MeshStandardMaterial({ color: 0xd8e8f0, transparent: true, opacity: 0.28, roughness: 0.9, depthWrite: false });
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x9ee8ff, transparent: true, opacity: 0.75, roughness: 0.1 });
   const yellowMat = new THREE.MeshStandardMaterial({ color: 0xd99a26, roughness: 0.45, metalness: 0.25 });
-  const opDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const opDoorMat = new THREE.MeshStandardMaterial({ color: 0x262925, metalness: 0.58, roughness: 0.46 });
 
   // Main Engine Room + connected Engineering/Garage Bay: x in [-7.5, 5.7], z in [-12.5, -0.5]
   box(13.2, 0.24, 12.0, -0.9, y0 - 0.12, -6.5, erFloor, false);
@@ -8324,13 +9105,7 @@ function buildEngineRoom(y0) {
   engDoorMesh.userData.kind = 'engDoor';
   interactables.push(engDoorMesh);
   dressNostromoDoor(engDoorMesh, 1.6, 2.34, 0.08, { axis: 'z', icons: ['exhaust', 'radiation', 'bulkhead'], led: 'amber' });
-  const engTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#0a1214'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd69a'; g.font = '700 44px ui-monospace, monospace';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('ENGINE ROOM', w / 2, h / 2);
-  });
+  const engTex = makeDoorSignTex('ENGINE ROOM', '#d98a32', { sub: 'REACTOR & PROPULSION // DECK C', text: '#f6ebd2' });
   const engSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.4, 0.34),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: engTex, emissiveIntensity: 1.25 })
@@ -8352,13 +9127,7 @@ function buildEngineRoom(y0) {
   upperExitDoorMesh.userData.kind = 'upperExit';
   interactables.push(upperExitDoorMesh);
   dressNostromoDoor(upperExitDoorMesh, 1.52, 2.34, 0.1, { axis: 'z', iris: true, icons: ['exhaust', 'airlock', 'hazard'], led: 'red' });
-  const uExitTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#05120a'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8'; g.font = '700 68px ui-monospace, monospace';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('EXIT', w / 2, h / 2);
-  });
+  const uExitTex = makeDoorSignTex('EXIT', '#39d988', { sub: 'ESCAPE TUNNEL // ACCESS', text: '#e8fff0' });
   const uExitSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.3, 0.36),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveMap: uExitTex, emissiveIntensity: 1.35 })
@@ -8609,18 +9378,7 @@ function buildEscapeTunnel(y0) {
   addObj(steamBtnMesh);
   interactables.push(steamBtnMesh);
 
-  const steamTex = makeCanvas(512, 160, (g, w, h) => {
-    g.fillStyle = '#180606';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff4433';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd2b8';
-    g.font = '700 42px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('STEAM EMERGENCY', w / 2, h / 2);
-  });
+  const steamTex = makeDoorSignTex('STEAM EMERGENCY', '#d94c3a', { w: 512, h: 160, sub: 'HIGH PRESSURE // CLEAR AREA', text: '#ffe8de' });
   const steamSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.35, 0.42),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff4433, emissiveMap: steamTex, emissiveIntensity: 1.3 })
@@ -8669,18 +9427,7 @@ function buildEscapeTunnel(y0) {
   c2Lamp.position.set(0, 2.38, 0);
   elev2Group.add(c2Lamp);
 
-  const lv3Tex = makeCanvas(512, 160, (g, w, h) => {
-    g.fillStyle = '#05120a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88';
-    g.lineWidth = 6;
-    g.strokeRect(10, 10, w - 20, h - 20);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 54px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('LEVEL 3', w / 2, h / 2);
-  });
+  const lv3Tex = makeDoorSignTex('LEVEL 3', '#39d988', { w: 512, h: 160, sub: 'TRANSIT PLATFORM // CONCOURSE', text: '#e8fff0' });
   const lv3Sign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.6, 0.48),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveMap: lv3Tex, emissiveIntensity: 1.4 })
@@ -8942,12 +9689,7 @@ function buildLevel3Station(y3) {
   const mlDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.82, 0.06), new THREE.MeshStandardMaterial({ color: 0x2d3640, metalness: 0.7, roughness: 0.35 }));
   mlDoorPanel.position.set(0.38, 0, 0);
   l3MaintDoor.add(mlDoorPanel);
-  const mlTex = makeCanvas(256, 128, (g, w, ch) => {
-    g.fillStyle = '#0e161e'; g.fillRect(0, 0, w, ch);
-    g.strokeStyle = '#ff9a3a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, ch - 12);
-    g.fillStyle = '#ffd27a'; g.font = '700 22px ui-monospace, monospace'; g.fillText('MAINT LOCKER', 16, 48);
-    g.fillStyle = '#8ef5ff'; g.font = '600 18px ui-monospace, monospace'; g.fillText('SPARE HV FUSES', 16, 92);
-  });
+  const mlTex = makeDoorSignTex('MAINT LOCKER', '#d98a32', { w: 512, h: 256, sub: 'SPARE HV FUSES // DECK C', text: '#f6ebd2' });
   const mlSign = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: mlTex, emissiveIntensity: 1.0 }));
   mlSign.position.set(0.38, 0.35, -0.035); mlSign.rotation.y = Math.PI;
   l3MaintDoor.add(mlSign);
@@ -9201,10 +9943,11 @@ function buildLevel3Station(y3) {
   addObj(subwayGroup);
   const prevTarget = buildTarget;
   buildTarget = subwayGroup;
-  const carHullMat = new THREE.MeshStandardMaterial({ color: 0x2b333d, metalness: 0.72, roughness: 0.32 });
-  const carInnerMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, metalness: 0.25, roughness: 0.55 });
-  const carFloorMat = repeatedMat(sharedFloorTex, 2, 6, 0.8, 0.2);
-  const carSeatMat = new THREE.MeshStandardMaterial({ color: 0x1e4a6b, roughness: 0.65, metalness: 0.15 });
+  const carHullMat = new THREE.MeshStandardMaterial({ color: 0x2d322b, metalness: 0.62, roughness: 0.42 });
+  const carInnerMat = repeatedMat(sharedWallTex, 3, 1, 0.72, 0.16);
+  const carFloorMat = repeatedMat(sharedFloorTex, 2, 6, 0.78, 0.22);
+  carFloorMat.color.setHex(0x2c302c);
+  const carSeatMat = new THREE.MeshStandardMaterial({ color: 0x8e6f2c, roughness: 0.64, metalness: 0.08 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e6, metalness: 0.9, roughness: 0.16 });
   const carX0 = -35.8;
   const carX1 = -32.2;
@@ -9486,18 +10229,7 @@ function buildLevel4Muthur(y3) {
   box(0.22, l4H, 3.8, -24.9, y3 + l4H / 2, -83.9, vWall, false);
   box(0.22, l4H - 2.6, 2.4, -24.9, y3 + 2.6 + (l4H - 2.6) / 2, -87.0, vWall, false);
 
-  const muthurSignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#06120c';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff9a3a';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ffd27a';
-    g.font = '700 44px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('MU-TH-UR 6000', w / 2, h / 2);
-  });
+  const muthurSignTex = makeDoorSignTex('MU-TH-UR 6000', '#d98a32', { sub: 'LEVEL 4 MAINFRAME // ACCESS', text: '#f6ebd2' });
   const muthurSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 0.45),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff9a3a, emissiveMap: muthurSignTex, emissiveIntensity: 1.25 })
@@ -9507,7 +10239,7 @@ function buildLevel4Muthur(y3) {
   addObj(muthurSign);
 
   // Windowed bulkhead door in MU-TH-UR archway (like Bridge door, 2.4m x 2.6m)
-  const mDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const mDoorMat = new THREE.MeshStandardMaterial({ color: 0x2e312a, metalness: 0.52, roughness: 0.44 });
   const mFrameMat = new THREE.MeshStandardMaterial({ color: 0x171c22, metalness: 0.72, roughness: 0.34 });
   const mGlassMat = new THREE.MeshStandardMaterial({ color: 0x163442, transparent: true, opacity: 0.20, roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false });
   l4MuthurDoorMesh = new THREE.Group();
@@ -9621,20 +10353,10 @@ function buildLevel4Muthur(y3) {
   box(4.4, l4H, 0.18, -22.6, y3 + l4H / 2, -81.5 + 0.09, l4WallBlinkMat, false);
   box(4.4, l4H, 0.18, -16.2, y3 + l4H / 2, -81.5 + 0.09, l4WallBlinkMat, false);
   box(2.0, l4H - 2.6, 0.18, -19.4, y3 + 2.6 + (l4H - 2.6) / 2, -81.5 + 0.09, l4WallBlinkMat, false);
-  l4EvaDoorMesh = box(1.94, 2.56, 0.08, -19.4, y3 + 1.28, -81.5 + 0.28, trimMat, true);
+  const l4IndDoorMat = new THREE.MeshStandardMaterial({ color: 0x262925, metalness: 0.62, roughness: 0.44 });
+  l4EvaDoorMesh = box(1.94, 2.56, 0.08, -19.4, y3 + 1.28, -81.5 + 0.28, l4IndDoorMat, true);
   dressNostromoDoor(l4EvaDoorMesh, 1.94, 2.56, 0.08, { axis: 'z', iris: true, icons: ['airlock', 'nonPressurized', 'radiation'], led: 'cyan' });
-  const evaSignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#041218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#8ef5ff';
-    g.font = '700 42px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('EVA SPACEWALK', w / 2, h / 2);
-  });
+  const evaSignTex = makeDoorSignTex('EVA SPACEWALK', '#48d4e6', { sub: 'EXTERIOR AIRLOCK // VACUUM SEAL', text: '#e6fbff' });
   const evaSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.6, 0.4),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: evaSignTex, emissiveIntensity: 1.3 })
@@ -9647,23 +10369,12 @@ function buildLevel4Muthur(y3) {
   box(0.18, l4H, 4.5, -14.0 + 0.09, y3 + l4H / 2, -90.25, whiteMat, false);
   box(0.18, l4H, 4.5, -14.0 + 0.09, y3 + l4H / 2, -83.75, whiteMat, false);
   box(0.18, l4H - 2.4, 2.0, -14.0 + 0.09, y3 + 2.4 + (l4H - 2.4) / 2, -87.0, whiteMat, false);
-  l4ExitDoorMesh = box(0.08, 2.36, 1.96, -13.74, y3 + 1.18, -87.0, trimMat, true);
+  l4ExitDoorMesh = box(0.08, 2.36, 1.96, -13.74, y3 + 1.18, -87.0, l4IndDoorMat, true);
   l4ExitDoorMesh.userData.kind = 'l4ExitDoor';
   interactables.push(l4ExitDoorMesh);
   dressNostromoDoor(l4ExitDoorMesh, 1.96, 2.36, 0.08, { axis: 'x', iris: true, icons: ['airlock', 'exhaust', 'hazard'], led: 'amber' });
 
-  const podTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#05120a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 40px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('CONTAINMENT BAY', w / 2, h / 2);
-  });
+  const podTex = makeDoorSignTex('CONTAINMENT BAY', '#39d988', { sub: 'BIOHAZARD // QUARANTINE BREACH', text: '#e8fff0' });
   const podSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.75, 0.4),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveMap: podTex, emissiveIntensity: 1.3 })
@@ -9674,10 +10385,149 @@ function buildLevel4Muthur(y3) {
 
   // Dark Egg Maze Chamber between MU-TH-UR (x=-13.82) and Main Shuttle Bay Door (x=-1.5)
   const mazeH = 3.6;
-  const mazeFloorMat = repeatedMat(sharedFloorTex, 6, 5, 0.92, 0.08);
-  mazeFloorMat.color.setHex(0x282d30);
-  const mazeWallMat = repeatedMat(sharedWallTex, 6, 3, 0.92, 0.08);
-  mazeWallMat.color.setHex(0x2c3236);
+  const mazeFloorMat = repeatedMat(sharedFloorTex, 6, 5, 0.38, 0.28);
+  mazeFloorMat.color.setHex(0x1b201b);
+  const hiveTex = makeCanvas(512, 512, (g, w, h) => {
+    let seed = 19791031;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // Base near-black obsidian charcoal-olive resin
+    g.fillStyle = '#111512';
+    g.fillRect(0, 0, w, h);
+
+    // Subtle glimpses of buried industrial gunmetal bulkhead & faded hazard yellow
+    for (let i = 0; i < 4; i++) {
+      const px = i * 128 + 18;
+      g.fillStyle = 'rgba(42,46,40,0.48)';
+      g.fillRect(px, 24, 92, 464);
+      g.fillStyle = 'rgba(138,108,32,0.28)';
+      g.fillRect(px, 286, 92, 12);
+      g.strokeStyle = 'rgba(20,22,18,0.6)';
+      g.lineWidth = 3;
+      g.strokeRect(px, 24, 92, 464);
+    }
+
+    // Organic dark resin webbing blobs covering most of the bulkhead
+    for (let i = 0; i < 55; i++) {
+      const bx = rnd() * w;
+      const by = rnd() * h;
+      const rx = 28 + rnd() * 72;
+      const ry = 22 + rnd() * 64;
+      const rg = g.createRadialGradient(bx, by, rx * 0.1, bx, by, Math.max(rx, ry));
+      rg.addColorStop(0, rnd() < 0.5 ? 'rgba(24,29,23,0.92)' : 'rgba(14,17,15,0.95)');
+      rg.addColorStop(1, 'rgba(14,17,15,0)');
+      g.fillStyle = rg;
+      g.beginPath();
+      g.ellipse(bx, by, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Curved Giger-style biomechanical skeletal ribs
+    for (let r = 0; r < 6; r++) {
+      const cx = (r + 0.5) * (w / 6);
+      const sway = (r % 2 === 0 ? 1 : -1) * 26;
+      // Dark shadow groove
+      g.strokeStyle = '#070907';
+      g.lineWidth = 22;
+      g.beginPath();
+      g.moveTo(cx - sway * 0.5, -10);
+      g.bezierCurveTo(cx + sway, h * 0.3, cx - sway, h * 0.7, cx + sway * 0.4, h + 10);
+      g.stroke();
+      // Main chitin rib
+      g.strokeStyle = '#252b24';
+      g.lineWidth = 14;
+      g.stroke();
+      // Wet specular ridge highlight
+      g.strokeStyle = 'rgba(110,128,108,0.34)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(cx - sway * 0.5 - 2, -10);
+      g.bezierCurveTo(cx + sway - 2, h * 0.3, cx - sway - 2, h * 0.7, cx + sway * 0.4 - 2, h + 10);
+      g.stroke();
+      // Rib vertebra notches
+      for (let y = 18; y < h; y += 28) {
+        g.strokeStyle = 'rgba(8,10,8,0.65)';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(cx - 10, y);
+        g.lineTo(cx + 10, y + 4);
+        g.stroke();
+      }
+    }
+
+    // Stretched vertical/diagonal resin tendrils
+    for (let t = 0; t < 26; t++) {
+      const x0 = rnd() * w, y0 = rnd() * h;
+      const x1 = x0 + (rnd() - 0.5) * 90, y1 = y0 + 60 + rnd() * 140;
+      g.strokeStyle = t % 3 === 0 ? 'rgba(42,50,38,0.68)' : 'rgba(18,22,18,0.85)';
+      g.lineWidth = 2 + rnd() * 5;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.quadraticCurveTo((x0 + x1) * 0.5 + (rnd() - 0.5) * 40, (y0 + y1) * 0.5, x1, y1);
+      g.stroke();
+    }
+
+    // Subtle slimy vertical sheen & sickly olive mottling
+    for (let s = 0; s < 14; s++) {
+      const sx = rnd() * w;
+      const sg = g.createLinearGradient(0, 0, 0, h);
+      sg.addColorStop(0, 'rgba(65,86,58,0.16)');
+      sg.addColorStop(0.5, 'rgba(20,26,18,0.06)');
+      sg.addColorStop(1, 'rgba(40,56,34,0.22)');
+      g.fillStyle = sg;
+      g.fillRect(sx, 0, 4 + rnd() * 10, h);
+    }
+  });
+  const hiveBumpTex = makeCanvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#202020';
+    g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 6; r++) {
+      const cx = (r + 0.5) * (w / 6);
+      const sway = (r % 2 === 0 ? 1 : -1) * 26;
+      g.strokeStyle = '#9a9a9a';
+      g.lineWidth = 18;
+      g.beginPath();
+      g.moveTo(cx - sway * 0.5, -10);
+      g.bezierCurveTo(cx + sway, h * 0.3, cx - sway, h * 0.7, cx + sway * 0.4, h + 10);
+      g.stroke();
+      g.strokeStyle = '#f2f2f2';
+      g.lineWidth = 6;
+      g.stroke();
+      for (let y = 18; y < h; y += 28) {
+        g.strokeStyle = '#303030';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.moveTo(cx - 10, y);
+        g.lineTo(cx + 10, y + 4);
+        g.stroke();
+      }
+    }
+    let seed = 19791032;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let t = 0; t < 26; t++) {
+      const x0 = rnd() * w, y0 = rnd() * h;
+      const x1 = x0 + (rnd() - 0.5) * 90, y1 = y0 + 60 + rnd() * 140;
+      g.strokeStyle = '#c8c8c8';
+      g.lineWidth = 3 + rnd() * 4;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.quadraticCurveTo((x0 + x1) * 0.5 + (rnd() - 0.5) * 40, (y0 + y1) * 0.5, x1, y1);
+      g.stroke();
+    }
+  });
+  hiveTex.wrapS = hiveTex.wrapT = THREE.RepeatWrapping;
+  hiveTex.repeat.set(3, 1);
+  hiveTex.colorSpace = THREE.SRGBColorSpace;
+  hiveTex.anisotropy = 4;
+  hiveBumpTex.wrapS = hiveBumpTex.wrapT = THREE.RepeatWrapping;
+  hiveBumpTex.repeat.set(3, 1);
+  const mazeWallMat = new THREE.MeshStandardMaterial({
+    map: hiveTex,
+    bumpMap: hiveBumpTex,
+    bumpScale: 0.06,
+    roughness: 0.32,
+    metalness: 0.42
+  });
   box(12.4, 0.24, 11.0, -7.65, y3 - 0.12, -87.0, mazeFloorMat, false);
   box(12.4, 0.18, 11.0, -7.65, y3 + mazeH + 0.09, -87.0, vCeil, false);
   box(12.4, mazeH, 0.18, -7.65, y3 + mazeH / 2, -92.5 - 0.09, mazeWallMat, false);
@@ -9689,22 +10539,11 @@ function buildLevel4Muthur(y3) {
   box(0.18, mazeH, 4.3, -1.5 - 0.09, y3 + mazeH / 2, -90.35, mazeWallMat, false);
   box(0.18, mazeH, 4.3, -1.5 - 0.09, y3 + mazeH / 2, -83.65, mazeWallMat, false);
   box(0.18, mazeH - 2.4, 2.4, -1.5 - 0.09, y3 + 2.4 + (mazeH - 2.4) / 2, -87.0, mazeWallMat, false);
-  l4BayDoorMesh = box(0.08, 2.36, 1.96, -1.42, y3 + 1.18, -87.0, trimMat, true);
+  l4BayDoorMesh = box(0.08, 2.36, 1.96, -1.42, y3 + 1.18, -87.0, l4IndDoorMat, true);
   l4BayDoorMesh.userData.kind = 'l4BayDoor';
   interactables.push(l4BayDoorMesh);
   dressNostromoDoor(l4BayDoorMesh, 1.96, 2.36, 0.08, { axis: 'x', iris: true, icons: ['airlock', 'pressurized', 'hazard'], led: 'green' });
-  const baySignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#05120a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 36px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('SHUTTLE BAY // NARCISSUS', w / 2, h / 2);
-  });
+  const baySignTex = makeDoorSignTex('SHUTTLE BAY // NARCISSUS', '#39d988', { sub: 'EMERGENCY ESCAPE CRAFT // DECK C', text: '#e8fff0' });
   const baySign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.9, 0.42),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x39ff88, emissiveMap: baySignTex, emissiveIntensity: 1.3 })
@@ -9839,55 +10678,22 @@ function buildLevel4Muthur(y3) {
   }
 
   // Central MU-TH-UR 6000 Terminal Desk at (-18.5, y3, -87.0)
-  box(1.3, 0.92, 1.5, -18.5, y3 + 0.46, -87.0, chromeMat, true);
-  box(0.42, 0.65, 1.2, -18.2, y3 + 1.24, -87.0, trimMat, true);
-  l4MuthurLockTex = makeCanvas(512, 256, (g, w, h) => {
-    g.fillStyle = '#04140a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#39ff88';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 26px ui-monospace, monospace';
-    g.fillText('MU-TH-UR 6000 // INTERFACE 2037', 22, 46);
-    g.fillStyle = '#ff5248';
-    g.font = '700 28px ui-monospace, monospace';
-    g.fillText('DESTRUCT SEQUENCE — OFFLINE', 22, 108);
-    g.fillStyle = '#ffd26a';
-    g.font = '600 24px ui-monospace, monospace';
-    g.fillText('AUTHORIZATION REQUIRED. [E]', 22, 166);
-  });
-  l4MuthurOverrideTex = makeCanvas(512, 256, (g, w, h) => {
-    g.fillStyle = '#041218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#7dffa8';
-    g.font = '700 26px ui-monospace, monospace';
-    g.fillText('DESTRUCT PREP AUTHORIZED', 22, 56);
-    g.fillStyle = '#4ef0ff';
-    g.font = '700 28px ui-monospace, monospace';
-    g.fillText('EVA SPACEWALK UNLOCKED', 22, 122);
-    g.fillStyle = '#ffd26a';
-    g.font = '600 22px ui-monospace, monospace';
-    g.fillText('PULL 4 CANISTERS & SELF-DESTRUCT', 22, 184);
-  });
-  l4MuthurArmedTex = makeCanvas(512, 256, (g, w, h) => {
-    g.fillStyle = '#180406';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff3830';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#ff6a56';
-    g.font = '700 30px ui-monospace, monospace';
-    g.fillText('SELF-DESTRUCT ARMED', 22, 58);
-    g.fillStyle = '#ffd26a';
-    g.font = '600 24px ui-monospace, monospace';
-    g.fillText('CORE DETONATION IMMINENT', 22, 122);
-    g.fillStyle = '#7dffa8';
-    g.fillText('PROCEED TO SHUTTLE BAY ->', 22, 184);
-  });
+  const muthurPuttyMat = new THREE.MeshStandardMaterial({ color: 0xb6b0a0, roughness: 0.46, metalness: 0.16 });
+  const muthurTrimMat = new THREE.MeshStandardMaterial({ color: 0x262b26, roughness: 0.44, metalness: 0.62 });
+  box(1.3, 0.92, 1.5, -18.5, y3 + 0.46, -87.0, muthurPuttyMat, true);
+  box(0.42, 0.65, 1.2, -18.2, y3 + 1.24, -87.0, muthurTrimMat, true);
+  l4MuthurLockTex = makeCrtScreenTex('MU-TH-UR 6000 // IF-2037', [
+    { text: 'DESTRUCT SEQUENCE — OFFLINE', color: '#ff6e62' },
+    { text: 'AUTHORIZATION REQUIRED. [E]', color: '#f2d080' }
+  ], '#4fd892', { code: 'CORE-01' });
+  l4MuthurOverrideTex = makeCrtScreenTex('DESTRUCT PREP AUTHORIZED', [
+    { text: 'EVA SPACEWALK UNLOCKED', color: '#68dce8' },
+    { text: 'PULL 4 CANISTERS & SELF-DESTRUCT', color: '#f2d080' }
+  ], '#48d4e6', { bg: '#061114', code: 'CORE-01' });
+  l4MuthurArmedTex = makeCrtScreenTex('SELF-DESTRUCT ARMED', [
+    { text: 'CORE DETONATION IMMINENT', color: '#f2d080' },
+    { text: 'PROCEED TO SHUTTLE BAY ->', color: '#7ff2b4' }
+  ], '#e0483c', { bg: '#180506', code: 'ALERT' });
   l4MuthurScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(1.06, 0.52),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: l4MuthurLockTex, emissiveIntensity: 1.15 })
@@ -10115,11 +10921,29 @@ function buildLevel4Spacewalk(y3) {
 function buildLevel5Narcissus(y3) {
   const bayH = 5.2;
   const bayFloor = repeatedMat(sharedFloorTex, 8, 8, 0.8, 0.22);
-  const bayWall = repeatedMat(sharedWallTex, 6, 3, 0.8, 0.2);
+  const bayWall = repeatedMat(sharedIndWallTex, 6, 3, 0.76, 0.34);
   const bayCeil = repeatedMat(sharedCeilTex, 8, 8, 0.88, 0.08);
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3a424a, metalness: 0.72, roughness: 0.36 });
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xa4acb4, roughness: 0.38, metalness: 0.58 });
-  const innerWallMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.45, metalness: 0.15 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x2c3029, metalness: 0.62, roughness: 0.44 });
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x9e9a8e, roughness: 0.44, metalness: 0.46 });
+  const innerWallOpts = { roughness: 0.62, metalness: 0.06 };
+  if (sharedQuiltTex) {
+    const qMap = sharedQuiltTex.clone();
+    qMap.wrapS = qMap.wrapT = THREE.RepeatWrapping;
+    qMap.repeat.set(2, 1);
+    qMap.colorSpace = THREE.SRGBColorSpace;
+    qMap.anisotropy = 4;
+    innerWallOpts.map = qMap;
+  } else {
+    innerWallOpts.color = 0xc8c3b5;
+  }
+  if (sharedQuiltBumpTex) {
+    const qBump = sharedQuiltBumpTex.clone();
+    qBump.wrapS = qBump.wrapT = THREE.RepeatWrapping;
+    qBump.repeat.set(2, 1);
+    innerWallOpts.bumpMap = qBump;
+    innerWallOpts.bumpScale = 0.036;
+  }
+  const innerWallMat = new THREE.MeshStandardMaterial(innerWallOpts);
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e6, metalness: 0.9, roughness: 0.16 });
   const spaceGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0e1c26, transparent: true, opacity: 0.2, roughness: 0.06, metalness: 0.65, side: THREE.DoubleSide, depthWrite: false
@@ -10262,18 +11086,7 @@ function buildLevel5Narcissus(y3) {
   l5LockerInnerHit.userData.kind = 'l5Locker';
   addObj(l5LockerInnerHit);
   interactables.push(l5LockerInnerHit);
-  const lockerSignTex = makeCanvas(256, 64, (g, w, h) => {
-    g.fillStyle = '#061218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 4;
-    g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#8ef5ff';
-    g.font = '700 28px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('LOCKER', w / 2, h / 2);
-  });
+  const lockerSignTex = makeDoorSignTex('EVA LOCKER', '#48d4e6', { sub: 'PRESSURE SUIT // STOWAGE', text: '#e6fbff' });
   const lockerSign = new THREE.Mesh(
     new THREE.PlaneGeometry(0.95, 0.24),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: lockerSignTex, emissiveIntensity: 1.15 })
@@ -10321,18 +11134,7 @@ function buildLevel5Narcissus(y3) {
   l5SDPart(0.03, 1.06, 1.6, 0, 0.25, 0, spaceGlassMat);
   l5ShuttleDoorMesh.visible = false;
 
-  const narcSignTex = makeCanvas(512, 128, (g, w, h) => {
-    g.fillStyle = '#061218';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4ef0ff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#8ef5ff';
-    g.font = '700 44px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('NARCISSUS SHUTTLE', w / 2, h / 2);
-  });
+  const narcSignTex = makeDoorSignTex('NARCISSUS SHUTTLE', '#48d4e6', { sub: 'LIFEBOAT 01 // W-Y STD-1979', text: '#e6fbff' });
   const narcSign = new THREE.Mesh(
     new THREE.PlaneGeometry(2.1, 0.48),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x4ef0ff, emissiveMap: narcSignTex, emissiveIntensity: 1.25 })
@@ -10572,18 +11374,7 @@ function buildLevel5Narcissus(y3) {
   interactables.push(l5ConHit);
 
   box(0.45, 0.96, 0.36, -2.7, y3 + 0.48, -84.8, trimMat, true);
-  const blowLabelTex = makeCanvas(256, 96, (g, w, h) => {
-    g.fillStyle = '#180606';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#ff4433';
-    g.lineWidth = 4;
-    g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#ffd27a';
-    g.font = '700 24px ui-monospace, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('AIRLOCK BLOWOUT', w / 2, h / 2);
-  });
+  const blowLabelTex = makeDoorSignTex('AIRLOCK BLOWOUT', '#d94c3a', { w: 512, h: 192, sub: 'EMERGENCY DECOMPRESSION', text: '#ffe8de' });
   const blowLabel = new THREE.Mesh(
     new THREE.PlaneGeometry(0.4, 0.14),
     new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: blowLabelTex, emissiveIntensity: 0.95 })
@@ -15579,7 +16370,7 @@ function loadShuttleDoorAndHull(y3) {
   l5MorrisDoorRoot = doorRoot;
   doorRoot.position.set(-3.55, y3 + 1.44, -87.0);
   doorRoot.userData.baseY = y3 + 1.44;
-  const shDoorMat = new THREE.MeshStandardMaterial({ color: 0x262d34, metalness: 0.55, roughness: 0.4 });
+  const shDoorMat = new THREE.MeshStandardMaterial({ color: 0x2e312a, metalness: 0.52, roughness: 0.44 });
   const shFrameMat = new THREE.MeshStandardMaterial({ color: 0x171c22, metalness: 0.72, roughness: 0.34 });
   const shGlassMat = new THREE.MeshStandardMaterial({ color: 0x163442, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false });
   function addShDoorPart(w, h, d, py, pz, mat) {
@@ -20306,14 +21097,27 @@ function startKlaxonAlarm() {
   if (playing && playing.catch) playing.catch(() => {});
 }
 
+let motionBlipPool = null;
+let motionBlipIdx = 0;
 function playMotionBlip(isRed, volOverride) {
   if (shot || params.has('selftest')) return;
-  if (!motionBlipSnd) motionBlipSnd = new Audio('assets/audio/motion%20tracker%20blip.mp3');
-  motionBlipSnd.volume = volOverride != null ? clamp(volOverride, 0.1, 1.0) : (isRed ? 0.85 : 0.55);
-  motionBlipSnd.playbackRate = isRed ? 1.18 : 1.0;
-  try { motionBlipSnd.currentTime = 0; } catch (e) {}
-  const playing = motionBlipSnd.play();
-  if (playing && playing.catch) playing.catch(() => {});
+  if (!motionBlipPool) {
+    motionBlipPool = [0, 1, 2, 3].map(() => {
+      const a = new Audio('assets/audio/motion%20tracker%20blip.mp3');
+      a.preload = 'auto';
+      return a;
+    });
+    motionBlipSnd = motionBlipPool[0];
+  }
+  const snd = motionBlipPool[motionBlipIdx];
+  motionBlipIdx = (motionBlipIdx + 1) % motionBlipPool.length;
+  snd.volume = volOverride != null ? clamp(volOverride, 0.1, 1.0) : (isRed ? 0.85 : 0.55);
+  snd.playbackRate = isRed ? 1.18 : 1.0;
+  try { snd.currentTime = 0; } catch (e) {}
+  const playing = snd.play();
+  if (playing && playing.catch) playing.catch(() => {
+    blip(isRed ? 1480 : 1080, 0.045, 'sine', isRed ? 0.11 : 0.07);
+  });
 }
 
 function playMassiveExplosion() {
@@ -21599,6 +22403,8 @@ function boot() {
   scene.add(globalHemiLight);
 
   sharedWallTex = wallPaint();
+  sharedIndWallTex = indWallPaint();
+  sharedWallBumpTex = wallBumpPaint();
   sharedFloorTex = floorPaint();
   sharedCeilTex = ceilPaint();
   sharedClosetTex = closetPaint();
@@ -22862,7 +23668,7 @@ function buildSurvivorBasement() {
   const y2 = SURV_Y2;
   const h = 3.2;
   const flMat = repeatedMat(sharedFloorTex, 6, 6, 0.84, 0.18);
-  const wlMat = repeatedMat(sharedWallTex, 5, 2, 0.82, 0.18);
+  const wlMat = repeatedMat(sharedIndWallTex, 5, 2, 0.76, 0.34);
   const clMat = repeatedMat(sharedCeilTex, 6, 6, 0.88, 0.08);
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, metalness: 0.7, roughness: 0.35 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, metalness: 0.88, roughness: 0.2 });
@@ -22877,7 +23683,8 @@ function buildSurvivorBasement() {
   box(1.35, h, 0.18, sx - 1.525, y1 + h / 2, 10.0, wlMat, false);
   box(1.35, h, 0.18, sx + 1.525, y1 + h / 2, 10.0, wlMat, false);
   box(1.7, h - 2.4, 0.18, sx, y1 + 2.4 + (h - 2.4) / 2, 10.0, wlMat, false);
-  survReadyDoorMesh = box(1.66, 2.38, 0.1, sx, y1 + 1.19, 9.96, trimMat, true);
+  const survIndDoorMat = new THREE.MeshStandardMaterial({ color: 0x262925, metalness: 0.62, roughness: 0.44 });
+  survReadyDoorMesh = box(1.66, 2.38, 0.1, sx, y1 + 1.19, 9.96, survIndDoorMat, true);
   survReadyDoorMesh.userData.kind = 'survReadyDoor';
   interactables.push(survReadyDoorMesh);
   dressNostromoDoor(survReadyDoorMesh, 1.66, 2.38, 0.1, { axis: 'z', icons: ['bulkhead', 'lifeSupport', 'hazard'], led: 'amber' });
@@ -23399,7 +24206,7 @@ function buildSurvivorBasement() {
   box(northLen, h, 0.18, linkX0 + northLen / 2, y1 + h / 2, SURV_LINK_Z0 - 0.09, wlMat, false);
   box(linkLen, h, 0.18, sx + SURV_WING_X * 0.5, y1 + h / 2, 8.59, wlMat, false);
   const doorX = survLinkDoorX();
-  survStairDoorMesh = box(linkD + 0.12, h, 0.12, doorX, y1 + h / 2, linkZ, trimMat, true);
+  survStairDoorMesh = box(linkD + 0.12, h, 0.12, doorX, y1 + h / 2, linkZ, survIndDoorMat, true);
   survStairDoorMesh.rotation.y = Math.PI / 2;
   dressNostromoDoor(survStairDoorMesh, linkD + 0.12, h, 0.12, { axis: 'z', icons: ['bulkhead', 'hazard', 'nonPressurized'], led: 'red' });
   const padX = doorX - 1.35;
@@ -23756,7 +24563,7 @@ function buildSurvivorBasement() {
   box(2.8, h, 0.18, sx, y2 + h / 2, 12.6 + 0.09, wlMat, false);
   box(0.18, h, 3.01, sx - 1.4 - 0.09, y2 + h / 2, 11.095, wlMat, false);
   box(0.18, h, 3.01, sx + 1.4 + 0.09, y2 + h / 2, 11.095, wlMat, false);
-  survElevDoorMesh = box(2.0, 2.4, 0.1, sx, y2 + 1.2, 9.59, trimMat, true);
+  survElevDoorMesh = box(2.0, 2.4, 0.1, sx, y2 + 1.2, 9.59, survIndDoorMat, true);
   survElevDoorMesh.userData.kind = 'survElev';
   interactables.push(survElevDoorMesh);
   dressNostromoDoor(survElevDoorMesh, 2.0, 2.4, 0.1, { axis: 'z', iris: true, icons: ['airlock', 'lifeSupport', 'hazard'], led: 'red' });
@@ -23914,7 +24721,7 @@ function buildSurvivorBasement() {
     const ledIn = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), ventLedMat);
     ledIn.position.set(0, 0.56, -0.14);
     gg.add(ledIn);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide }));
     hit.layers.set(1);
     hit.userData.kind = 'survVent' + n;
     gg.add(hit);
@@ -25816,7 +26623,7 @@ function updateSurvivor(dt) {
     }
   }
   const ventHearDist = survAlienState === 'search' ? 10.5 : (survAlienState === 'patrol' ? 8.5 : 0);
-  if (ventHearDist > 0 && isPlayerHiddenInSurvVent() && sameFloor && distToPlayer < ventHearDist && (ventMoving || survTrackerOut || running)) {
+  if (ventHearDist > 0 && isPlayerHiddenInSurvVent() && sameFloor && distToPlayer < ventHearDist && (survVentMoveT > 0 || survTrackerOut || running)) {
     survAlienState = 'vent_approach';
     survAlienVentId = survVentId || 1;
     survAlienVentT = 0;
@@ -26895,7 +27702,7 @@ function updateMotionTracker(dt) {
 
   const aRig = survAlien;
   const pFootY = player.pos.y - survEyeCur;
-  const floorTol = 1.8;
+  const floorTol = survInVent ? 3.2 : 1.8;
   const j1Ok = survStarted && survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && Math.abs(pFootY - survJoeGroup.position.y) < floorTol;
   const j2Ok = survStarted && survJoe2Group && survJoe2Group.visible && survJoe2State !== 'stunned' && Math.abs(pFootY - survJoe2Group.position.y) < floorTol;
   const jGrp = j1Ok ? survJoeGroup : (j2Ok ? survJoe2Group : survJoeGroup);
@@ -26967,7 +27774,7 @@ function updateMotionTracker(dt) {
   }
 
   survPingT -= dt;
-  if (survPingT <= 0 && nearestDist < 22) {
+  if (survPingT <= 0 && nearestDist < maxR) {
     const isRed = nearestDist < 8;
     survPingT = isRed ? clamp(nearestDist / 24, 0.14, 0.36) : clamp(nearestDist / 14, 0.45, 1.35);
     playMotionBlip(isRed);
