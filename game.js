@@ -4976,9 +4976,10 @@ function updateAllGlbAlienMixers(dt) {
     if (rig.inner && rig.inner.visible) rig.inner.visible = false;
     if (rig._stareHold) {
       if (rig.glbCurAction) rig.glbCurAction.paused = true;
-      rig.glbMixer.update(0);
+      if (!rig._stareSettled) { rig.glbMixer.update(0); rig._stareSettled = true; }
       continue;
     }
+    rig._stareSettled = false;
     if (rig.glbCurAction && rig.glbCurAction.paused && !rig.isDead) rig.glbCurAction.paused = false;
     if (rig._animCooldown > 0) rig._animCooldown = Math.max(0, rig._animCooldown - dt);
     if (rig === bridgeXenoRig && bridgeSceneState === 'playing') {
@@ -4991,10 +4992,12 @@ function updateAllGlbAlienMixers(dt) {
         playGlbRigAnim(rig, 'die', 0.01, true);
         rig.glbCurAction.time = rig.glbCurAction.getClip().duration;
         rig.glbCurAction.paused = true;
+        rig._deadSettled = false;
       }
-      rig.glbMixer.update(0);
+      if (!rig._deadSettled) { rig.glbMixer.update(0); rig._deadSettled = true; }
       continue;
     }
+    rig._deadSettled = false;
     let instSpeed = 0;
     if (rig._prevPos && dt > 0.0001) {
       const dx = rig.root.position.x - rig._prevPos.x;
@@ -13772,7 +13775,7 @@ function runDoomedBrettStep(dt) {
       doomedRunPhase = 'leap';
       doomedRunT = 0;
       if (victimCamWho === 'brett' && victimCamPhase === 'eyes') endVictimEyes();
-      stopLockerBreathing();
+      stopClip(lockerBreathingSnd);
       if (engAlien) engAlien._animCooldown = 0;
     }
     return;
