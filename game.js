@@ -3790,8 +3790,8 @@ function buildLevel1Infirmary() {
     g.add(hit); interactables.push(hit);
     return g;
   }
-  l1DallasGroup = makeMedCrew(-9.4, 22.8, Math.PI, CRYO_LOOK.DALLAS, false);
-  l1AshGroup = makeMedCrew(-9.8, 24.8, 0, CRYO_LOOK.ASH, true);
+  l1DallasGroup = null;
+  l1AshGroup = null;
 
   // Infirmary Working Joe & storage case removed
   l1JoeGroup = null; l1JoeGlassDoor = null; l1JoeCaseLedMat = null;
@@ -11062,7 +11062,7 @@ function tryInteract() {
     startVictimEyes('kane');
     showCharBanner('KANE', 'MESS HALL');
     messSceneState = 'playing';
-    messSceneT = 4.9;
+    messSceneT = 2.0;
   } else if (target.type === 'opdoor') {
     if (!opDoorOpen) {
       opDoorOpen = true;
@@ -11432,6 +11432,7 @@ function tryInteract() {
   } else if (target.type === 'lvOuterDoor') {
     if (lvState === 'return_walk') {
       if (lvDallas && lvDallas.grp.position.x <= 18.5 && lvLambert && lvLambert.grp.position.x <= 18.5) {
+        stopClip(spaceSuitSnd);
         lvState = 'quarantine';
         lvT = 0;
         lvOuterDoorOpen = false;
@@ -12444,6 +12445,12 @@ function restartLevel() {
   stopClip(facehuggerScreech2Snd);
   stopClip(facehuggerScreechSnd);
   stopClip(lockerBreathingSnd);
+  stopClip(bridgeAmbienceSnd);
+  stopClip(spookyDiscoverySnd);
+  stopClip(spaceWhiteNoiseSnd);
+  stopClip(airplaneWhiteNoiseSnd);
+  stopClip(suddenPanicSnd);
+  stopClip(ominousBassSnd);
   stopClip(ashCanYouHearMeSnd);
   facehuggerPlayCount = 0;
   facehuggerInOpRoom = false;
@@ -13084,7 +13091,16 @@ function applyVictimCam() {
   if (victimCamWho === 'kane') {
     const t = messSceneT;
     let ex, ey, ez, lx, ly, lz, shake = 0;
-    if (t < 7.0) {
+    if (t < 5.0) {
+      // Calm seated moment at the table with the crew before choking begins
+      shake = 0;
+      ex = 0.8 + Math.sin(t * 0.9) * 0.01;
+      ey = 1.18 + Math.sin(t * 1.8) * 0.01;
+      ez = 7.66;
+      lx = 0.25 + Math.sin(t * 0.7) * 0.35;
+      ly = 1.06;
+      lz = 9.25;
+    } else if (t < 7.0) {
       // Choking at the table looking down toward chest & across the table
       shake = 0.045;
       ex = 0.8 + Math.sin(t * 48) * 0.025;
@@ -14424,6 +14440,7 @@ function openMuthurTerminal(ctx = 'l4') {
         { cls: 'warn', text: 'WARNING: SPECIAL ORDER 937 — SCIENCE OFFICER EYES ONLY.' }
       ];
     }
+    playSpookyDiscovery();
   } else if (l4MuthurLogLines.length === 0) {
     l4MuthurLogLines = [
       { cls: 'sys', text: 'MU-TH-UR 6000 // INTERFACE 2037 READY.' },
@@ -16740,6 +16757,7 @@ function exitKaneCam(msg) {
 
 function resetLv426() {
   exitKaneCam();
+  stopClip(spaceSuitSnd);
   lvState = 'locked';
   lvT = 0;
   lvSuited = false;
@@ -16926,6 +16944,7 @@ function updateLv426(dt) {
       roll = 0;
       lvState = 'eva_walk';
       lvT = 0;
+      startSpaceSuitAudio();
       toast('OUTER HATCH OPEN — CREW EXITING TO LV-426');
     }
   } else if (lvState === 'eva_walk') {
@@ -17029,6 +17048,7 @@ function updateLv426(dt) {
         (!lvDallas || lvDallas.grp.position.x <= 18.0) &&
         (!lvLambert || lvLambert.grp.position.x <= 18.0)) {
       if (lvKaneCamActive) exitKaneCam('SIGNAL LOST — SWITCHING TO AIRLOCK VIEW');
+      stopClip(spaceSuitSnd);
       lvState = 'quarantine';
       lvT = 0;
     }
@@ -17130,6 +17150,7 @@ function updateLv426(dt) {
       lvAsh.grp.rotation.y = lerpAngle(lvAsh.grp.rotation.y, toPlayerYaw, Math.min(1, dt * 4));
     }
     if (!lvAshDialogActive && ((lvDallas && lvDallas.grp.position.x <= -7.3) || lvT >= 18.0)) {
+      stopClip(spaceSuitSnd);
       lvState = 'done';
       lvOuterDoorOpen = false;
       hydraulic();
@@ -17345,6 +17366,10 @@ function updateLevel1Infirmary(dt) {
     l1InfirmaryDoorLift += (1 - l1InfirmaryDoorLift) * (1 - Math.exp(-dt * 5));
     l1InfirmaryDoorMesh.position.y = 1.17 + l1InfirmaryDoorLift * 2.5;
   }
+  const inL1InfNow = !upperActive && !level3Active && !bayActive && !survivorActive && state === 'play' &&
+    player.pos.x < -5.0 && player.pos.z > 19.5 && player.pos.z < 28.0;
+  if (inL1InfNow) startOminousBass();
+  else stopClip(ominousBassSnd);
   const nowT = performance.now() * 0.001;
   if (l1JoeState !== 'idle' && l1JoeState !== 'done' && l1JoeGroup) {
     // Ash & Dallas step back and just watch the Working Joe work
@@ -17723,6 +17748,20 @@ function drawBridgeTrackerScreen(distM, isRed, label, sweepAngle) {
 }
 
 function updateBridge(dt) {
+  const onBridgeNow = !upperActive && !level3Active && !bayActive && !survivorActive && state === 'play' &&
+    ((player.pos.x > 6.1 && player.pos.z >= -2.5 && player.pos.z <= 7.6) || (victimCamWho === 'dallas' && victimCamPhase === 'eyes'));
+  if (onBridgeNow) startBridgeAmbience();
+  else stopClip(bridgeAmbienceSnd);
+  const inCryoBayNow = !upperActive && !level3Active && !bayActive && !survivorActive && state === 'play' &&
+    player.pos.z > Z_BACK && player.pos.x <= 6.2;
+  if (inCryoBayNow) startSpaceWhiteNoise();
+  else stopClip(spaceWhiteNoiseSnd);
+  const inL1InfNow = !upperActive && !level3Active && !bayActive && !survivorActive && state === 'play' &&
+    player.pos.x < -5.0 && player.pos.z > 19.5 && player.pos.z < 28.0;
+  const inL1HallNow = !upperActive && !level3Active && !bayActive && !survivorActive && state === 'play' &&
+    !onBridgeNow && !inCryoBayNow && !inL1InfNow && ashSceneState !== 'sneaking' && ashSceneState !== 'speaking' && ashSceneState !== 'playing';
+  if (inL1HallNow) startAirplaneWhiteNoise();
+  else stopClip(airplaneWhiteNoiseSnd);
   if (bridgeDoorOpen && bridgeDoorMesh) {
     bridgeDoorLift += (1 - bridgeDoorLift) * (1 - Math.exp(-dt * 5));
     bridgeDoorMesh.position.y = 1.17 + bridgeDoorLift * 2.5;
@@ -18129,6 +18168,7 @@ function updateScienceLab(dt) {
       if (ashAliveBrowL) { ashAliveBrowL.rotation.z = lerp(0, -0.35, u); ashAliveBrowL.position.y = 0.116; }
       if (ashAliveBrowR) { ashAliveBrowR.rotation.z = lerp(0, 0.35, u); ashAliveBrowR.position.y = 0.116; }
     }
+    if (t >= 0.55 && t - dt < 0.55) startSuddenPanic();
     if (t >= 1.55) {
       const turnU = smooth(t, 1.55, 2.45);
       const targetYaw = yawForForward(new THREE.Vector3((ashAliveGroup.position.x + SCI_OX) - player.pos.x, 0, (ashAliveGroup.position.z + SCI_OZ) - player.pos.z));
@@ -18142,6 +18182,7 @@ function updateScienceLab(dt) {
     }
   } else if (ashSceneState === 'speaking') {
     ashSceneT += dt;
+    if (ashSceneT >= 0.6 && ashSceneT - dt < 0.6) startSuddenPanic();
     if (ashAliveGroup) {
       ashAliveGroup.position.set(-12.0, 0, -6.3);
       ashAliveGroup.rotation.y = yawForForward(new THREE.Vector3(player.pos.x - (-12.0 + 2.79), 0, player.pos.z - (-6.3 + 4.1)));
@@ -18174,7 +18215,6 @@ function updateScienceLab(dt) {
       const u = smooth(t, 0, 0.5);
       if (t - dt <= 0) {
         toast('ASH IS ATTACKING YOU!');
-        playAshDie1();
       }
       if (ashAliveGroup) {
         ashAliveGroup.visible = true;
@@ -18233,16 +18273,8 @@ function updateScienceLab(dt) {
       }
       if (localT >= 0.45 && prevLocalT < 0.45) {
         if (hitIdx < 4) {
-          playAshDie1();
-          noiseBurst(0.24, 0.38, 120);
-          blip(145, 0.12, 'sawtooth', 0.08);
-          blip(980, 0.08, 'sawtooth', 0.09);
           if (ashRigLight) { ashRigLight.color.setHex(0x4ef0ff); ashRigLight.intensity = 3.2; }
         } else {
-          playAshDie2();
-          noiseBurst(0.32, 0.48, 85);
-          blip(980, 0.12, 'sawtooth', 0.11);
-          playSharpButton();
           toast('PARKER: "ASH IS A GODDAMN ROBOT!"');
           if (ashRigLight) { ashRigLight.color.setHex(0x4ef0ff); ashRigLight.intensity = 3.8; }
           if (ashAliveHead) ashAliveHead.visible = false;
@@ -20089,6 +20121,13 @@ let facehuggerScreech2Snd = null;
 let facehuggerScreechSnd = null;
 let flameWasFiring = false;
 let lockerBreathingSnd = null;
+let spaceSuitSnd = null;
+let bridgeAmbienceSnd = null;
+let spookyDiscoverySnd = null;
+let spaceWhiteNoiseSnd = null;
+let airplaneWhiteNoiseSnd = null;
+let suddenPanicSnd = null;
+let ominousBassSnd = null;
 let ventMoveSnd = null;
 let ventClimbIdx = -1;
 const VENT_CLIMB_CLIPS = [
@@ -20403,6 +20442,93 @@ function playFacehuggerScreech() {
   facehuggerScreechSnd.volume = 0.90;
   try { facehuggerScreechSnd.currentTime = 0; } catch (e) {}
   const playing = facehuggerScreechSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startOminousBass() {
+  if (shot || params.has('selftest')) return;
+  if (!ominousBassSnd) {
+    ominousBassSnd = new Audio('assets/audio/ominous%20bass-groans.mp3');
+    ominousBassSnd.loop = true;
+  }
+  if (!ominousBassSnd.paused && !ominousBassSnd.ended) return;
+  ominousBassSnd.volume = 0.72;
+  ominousBassSnd.currentTime = 0;
+  const playing = ominousBassSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startSuddenPanic() {
+  if (shot || params.has('selftest')) return;
+  if (!suddenPanicSnd) {
+    suddenPanicSnd = new Audio('assets/audio/sudden%20panic,%20medium.mp3');
+    suddenPanicSnd.loop = false;
+  }
+  if (!suddenPanicSnd.paused && !suddenPanicSnd.ended) return;
+  suddenPanicSnd.volume = 0.85;
+  suddenPanicSnd.currentTime = 0;
+  const playing = suddenPanicSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function playSpookyDiscovery() {
+  if (shot || params.has('selftest')) return;
+  if (!spookyDiscoverySnd) spookyDiscoverySnd = new Audio('assets/audio/spooky%20discovery.mp3');
+  spookyDiscoverySnd.volume = 0.85;
+  spookyDiscoverySnd.currentTime = 0;
+  const playing = spookyDiscoverySnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startSpaceWhiteNoise() {
+  if (shot || params.has('selftest')) return;
+  if (!spaceWhiteNoiseSnd) {
+    spaceWhiteNoiseSnd = new Audio('assets/audio/space%20white%20noise.mp3');
+    spaceWhiteNoiseSnd.loop = true;
+  }
+  if (!spaceWhiteNoiseSnd.paused && !spaceWhiteNoiseSnd.ended) return;
+  spaceWhiteNoiseSnd.volume = 0.55;
+  spaceWhiteNoiseSnd.currentTime = 0;
+  const playing = spaceWhiteNoiseSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startAirplaneWhiteNoise() {
+  if (shot || params.has('selftest')) return;
+  if (!airplaneWhiteNoiseSnd) {
+    airplaneWhiteNoiseSnd = new Audio('assets/audio/airplane%20white%20noise.mp3');
+    airplaneWhiteNoiseSnd.loop = true;
+  }
+  if (!airplaneWhiteNoiseSnd.paused && !airplaneWhiteNoiseSnd.ended) return;
+  airplaneWhiteNoiseSnd.volume = 0.5;
+  airplaneWhiteNoiseSnd.currentTime = 0;
+  const playing = airplaneWhiteNoiseSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startBridgeAmbience() {
+  if (shot || params.has('selftest')) return;
+  if (!bridgeAmbienceSnd) {
+    bridgeAmbienceSnd = new Audio('assets/audio/command%20bridge%20ambience.mp3');
+    bridgeAmbienceSnd.loop = true;
+  }
+  if (!bridgeAmbienceSnd.paused && !bridgeAmbienceSnd.ended) return;
+  bridgeAmbienceSnd.volume = 0.65;
+  bridgeAmbienceSnd.currentTime = 0;
+  const playing = bridgeAmbienceSnd.play();
+  if (playing && playing.catch) playing.catch(() => {});
+}
+
+function startSpaceSuitAudio() {
+  if (shot || params.has('selftest')) return;
+  if (!spaceSuitSnd) {
+    spaceSuitSnd = new Audio('assets/audio/inside%20space%20suit.mp3');
+    spaceSuitSnd.loop = true;
+  }
+  if (!spaceSuitSnd.paused && !spaceSuitSnd.ended) return;
+  spaceSuitSnd.volume = 0.75;
+  spaceSuitSnd.currentTime = 0;
+  const playing = spaceSuitSnd.play();
   if (playing && playing.catch) playing.catch(() => {});
 }
 
