@@ -824,9 +824,9 @@
     <p class="rules">You wake early from hypersleep aboard the USCSS Nostromo, ten months out from Earth.</p>
     <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK INTERACTS · SHIFT RUNS</p>
     <p class="mobile-notice"><b>DESKTOP REQUIRED</b><br>This game uses keyboard &amp; mouse controls (WASD + Mouse Look). Please open on a computer to play.</p>
-    <button id="play" class="play-primary" type="button">WAKE UP</button>
+    <button id="play" class="play-primary" type="button" disabled aria-disabled="true" style="opacity:0.42;cursor:not-allowed;filter:grayscale(0.85);">WAKE UP — OFFLINE FOR MAINTENANCE</button>
     <div class="level-jump">
-      <p class="jump-label">BONUS // SURVIVOR MODE</p>
+      <p class="jump-label">ACTIVE MODE // SURVIVOR</p>
       <div class="jump-grid">
         <button id="play-basement" class="jump-btn accent-red" type="button"><b>THE BASEMENT</b> EVADE ALIEN VS CLOCK</button>
       </div>
@@ -950,7 +950,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_308"></script>
+<script src="game.js?v=alien_glb_309"></script>
 <script src="mp.js?v=3"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">

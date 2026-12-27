@@ -30544,7 +30544,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.code === 'Enter' && state === 'menu') startGame();
+  if (e.code === 'Enter' && state === 'menu') startSurvivor();
   if (state === 'play' && !cryoLogOpen) {
     if (e.code === 'Digit1') switchWeapon(0);
     else if (e.code === 'Digit2') switchWeapon(1);
