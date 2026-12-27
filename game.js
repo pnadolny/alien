@@ -651,62 +651,6 @@ function attachGlbDrinkingBird(root, entry) {
   });
 }
 
-let glbBoomboxBuffer = null;
-let glbBoomboxShared = null;
-let glbBoomboxPromise = null;
-function loadGlbBoomboxBuffer() {
-  if (glbBoomboxBuffer) return Promise.resolve(glbBoomboxBuffer);
-  if (!glbBoomboxPromise) {
-    glbBoomboxPromise = fetch('assets/models/generic_electric_boombox.glb')
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then((buf) => { glbBoomboxBuffer = buf; return buf; })
-      .catch((err) => { glbBoomboxPromise = null; throw err; });
-  }
-  return glbBoomboxPromise;
-}
-
-function attachGlbBoombox(root, targetW = 0.48) {
-  return loadGlbBoomboxBuffer().then((buf) => {
-    if (!glbBoomboxShared) glbBoomboxShared = {};
-    const glb = parseGLBToGroup(buf, glbBoomboxShared);
-    glb.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-        o.frustumCulled = true;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) {
-          if (m && m.color && m.color.g > 0.85 && m.color.r < 0.25 && m.color.b < 0.1) {
-            m.emissive.setRGB(0.08, 0.95, 0.05);
-            m.emissiveIntensity = 1.1;
-          }
-        }
-      }
-    });
-    const wrap = new THREE.Group();
-    wrap.add(glb);
-    wrap.updateMatrixWorld(true);
-    const b0 = new THREE.Box3().setFromObject(wrap);
-    const s0 = new THREE.Vector3();
-    b0.getSize(s0);
-    const sc = s0.x > 0.001 ? (targetW / s0.x) : 1;
-    glb.scale.setScalar(sc);
-    wrap.updateMatrixWorld(true);
-    const b1 = new THREE.Box3().setFromObject(wrap);
-    const c1 = new THREE.Vector3();
-    b1.getCenter(c1);
-    glb.position.set(-c1.x, -b1.min.y, -c1.z);
-    root.add(wrap);
-    for (const c of root.children) {
-      if (c !== wrap && c.userData && c.userData.isProcTape) c.visible = false;
-    }
-    return wrap;
-  }).catch((err) => {
-    console.warn('[boombox-glb] failed to load generic_electric_boombox.glb:', err);
-    return null;
-  });
-}
-
 let glbPodBuffer = null;
 let glbPodShared = null;
 let glbPodPromise = null;
@@ -3058,7 +3002,7 @@ function buildCargoBay() {
   cldPool.position.set(0, 0.008, -0.05);
   cargoLambertDeadGroup.add(cldPool);
 
-  // Extra maintenance lighting on Parker (overhead spotlight + portable yellow worklight)
+  // Extra maintenance lighting on Parker (overhead spotlight)
   const pSpot = new THREE.PointLight(0xffe8c2, 2.8, 7.5, 1.5);
   pSpot.position.set(0.0, 2.6, -5.85);
   addObj(pSpot);
@@ -3068,17 +3012,6 @@ function buildCargoBay() {
   );
   pLampHousing.position.set(0.0, BAY_H - 0.03, -5.85);
   addObj(pLampHousing);
-  box(0.18, 0.52, 0.18, -0.95, 0.26, -5.7, maintYellowMat, true);
-  const workLens = new THREE.Mesh(
-    new THREE.BoxGeometry(0.20, 0.16, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb84d, emissiveIntensity: 1.8 })
-  );
-  workLens.position.set(-0.95, 0.55, -5.7);
-  workLens.rotation.y = 0.7;
-  addObj(workLens);
-  const pWorkLight = new THREE.PointLight(0xffb84d, 1.8, 4.5, 1.8);
-  pWorkLight.position.set(-0.95, 0.55, -5.7);
-  addObj(pWorkLight);
 
   // P-5000 Power Loader removed to keep the cargo bay chase lane clear
   loaderGroup = null;
@@ -3421,6 +3354,12 @@ function buildCryoBay() {
   stnBezel.position.set(0, 1.25, 0.01);
   muthStn.add(stnBezel);
   const btnColors = [0x4ef0ff, 0x39ff88, 0xffb03a, 0xff3b30];
+  const cryoBtnGeo = new THREE.BoxGeometry(0.06, 0.04, 0.06);
+  const cryoBtnMats = btnColors.map((col, idx) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x111518, emissive: col, emissiveIntensity: 1.3 });
+    cryoBlinkButtons.push({ mat: m, phase: idx * 1.57, speed: 2.4 + idx * 0.75, thresh: 0.0 });
+    return m;
+  });
   cryoCrtStandbyTex = makeCanvas(256, 160, (g, w, h) => {
     g.fillStyle = '#04120c'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#39ff88'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
@@ -3467,11 +3406,9 @@ function buildCryoBay() {
   interactables.push(cryoHubHit);
   for (let b = 0; b < 16; b++) {
     const bx = -0.95 + b * (1.9 / 15);
-    const bMat = new THREE.MeshStandardMaterial({ color: 0x111518, emissive: btnColors[b % btnColors.length], emissiveIntensity: 1.3 });
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.06), bMat);
+    const btn = new THREE.Mesh(cryoBtnGeo, cryoBtnMats[b % cryoBtnMats.length]);
     btn.position.set(bx, 0.96, -0.26);
     muthStn.add(btn);
-    cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 4.5, thresh: 0.0 });
   }
 
   // Central cylindrical MU-TH-UR stasis tower at (0, 0, 23.8)
@@ -3498,12 +3435,10 @@ function buildCryoBay() {
   }
   for (let b = 0; b < 16; b++) {
     const a = (b / 16) * Math.PI * 2;
-    const bMat = new THREE.MeshStandardMaterial({ color: 0x111518, emissive: btnColors[b % btnColors.length], emissiveIntensity: 1.3 });
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.06), bMat);
+    const btn = new THREE.Mesh(cryoBtnGeo, cryoBtnMats[b % cryoBtnMats.length]);
     btn.position.set(hubX + Math.sin(a) * 0.84, 1.23, hubZ + Math.cos(a) * 0.84);
     btn.rotation.y = a;
     addObj(btn);
-    cryoBlinkButtons.push({ mat: bMat, phase: Math.random() * Math.PI * 2, speed: 2.0 + Math.random() * 4.5, thresh: 0.0 });
   }
 
   // Six radial tubes. Ash is a robot and has no pod. Heads point in toward Mother.
@@ -3517,7 +3452,7 @@ function buildCryoBay() {
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.48, 1.85), podWhiteMat);
     base.position.set(0, 0.24, 0);
-    base.castShadow = true;
+    base.castShadow = false;
     pg.add(base);
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.08, 1.66), podPadMat);
     pad.position.set(0, 0.51, 0);
@@ -4121,7 +4056,6 @@ function createTapeDeck(x, y, z, rotY, useGlb = true) {
   g.add(led);
   recLeds.push(ledMat);
   for (const c of g.children) c.userData.isProcTape = true;
-  if (useGlb) attachGlbBoombox(g, 0.48);
 }
 
 function createNewtonsCradle(x, y, z, rotY) {
@@ -11251,7 +11185,7 @@ function tryInteract() {
       hydraulic();
       playDoorSound();
       if (parkerChaseState === 'idle') startCargoWorking();
-      toast('CARGO BAY — PARKER & LAMBERT ARE WORKING AHEAD');
+      toast(parkerChaseState === 'working' ? 'CARGO BAY — PARKER & LAMBERT ARE WORKING AHEAD' : 'CARGO BAY');
     }
   } else if (target.type === 'parkerAlive') {
     if (parkerChaseState === 'working' && !parkerTalked) {
@@ -12856,13 +12790,17 @@ function endVictimEyes() {
   if (victimCamPhase !== 'eyes') return;
   const who = victimCamWho;
   setVictimHeadVisible(who, true);
-  if (who === 'parker' || who === 'lambert') {
-    player.pos.set(0, EYE, AIR_END + 1.15);
+  if (who === 'parker') {
+    player.pos.set(0, EYE, -5.8);
+    yaw = yawForForward(new THREE.Vector3(0, 0, -1));
+    pitch = 0;
+  } else if (who === 'lambert') {
+    player.pos.set(0, EYE, AIR_END + 2.4);
     yaw = yawForForward(new THREE.Vector3(0, 0, -1));
     pitch = 0;
   } else if (who === 'brett') {
-    brettCamStart.set(0, ELEV_RISE + EYE, -13.6);
-    player.pos.set(0, ELEV_RISE + EYE, -13.6);
+    brettCamStart.set(0, ELEV_RISE + EYE, -10.8);
+    player.pos.set(0, ELEV_RISE + EYE, -10.8);
     yaw = yawForForward(new THREE.Vector3(0, 0, 1));
     pitch = 0;
   } else {
@@ -13587,8 +13525,12 @@ function runDoomedCargoStep(who, dt) {
       stopClip(lockerBreathingSnd);
       hideRunBanner();
       baySealed = doomedRunSavedBaySealed;
+      if (!isParker) {
+        cargoDoorOpen = false;
+        if (airlockDoorMesh) airlockDoorMesh.position.y = 1.1;
+      }
       if (victimCamWho === who && victimCamPhase === 'eyes') endVictimEyes();
-      player.pos.set(0, EYE, AIR_END + 1.15);
+      player.pos.set(0, EYE, isParker ? -5.8 : AIR_END + 2.4);
       yaw = yawForForward(new THREE.Vector3(0, 0, -1));
       pitch = 0;
       roll = 0;
@@ -13597,6 +13539,7 @@ function runDoomedCargoStep(who, dt) {
       hideCharBanner();
       if (isParker) {
         parkerChaseState = 'done';
+        parkerInspected = true;
         lambertChaseState = 'waiting';
         lambertChaseT = 0;
         lambertInspectT = 0;
@@ -13801,8 +13744,8 @@ function runDoomedBrettStep(dt) {
       engDoorOpen = true;
       playDoorSound();
       hydraulic();
-      brettCamStart.set(0, y0 + EYE, -13.6);
-      player.pos.set(0, y0 + EYE, -13.6);
+      brettCamStart.set(0, y0 + EYE, -10.8);
+      player.pos.set(0, y0 + EYE, -10.8);
       yaw = yawForForward(new THREE.Vector3(0, 0, 1));
       pitch = 0;
       roll = 0;
@@ -15448,7 +15391,7 @@ function updateFlamethrower(dt) {
         }
       }
     }
-    if (level4Active && !level5Active) {
+    if (level4Active && !level5Active && l4ExitDoorOpen && (player.pos.x > -13.8 || l4ExitLift > 0.85)) {
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
       for (const e of l4MazeEggs) {
@@ -17178,15 +17121,13 @@ function updateLv426(dt) {
       toast('RIPLEY: "When Dallas and Kane are off the ship, I\'m Senior Officer."', 3500);
     }
     if (lvAsh && !lvAshDialogActive) {
-      const ax = lvAsh.grp.position.x;
-      const az = lvAsh.grp.position.z;
-      let tax = -7.2, taz = 23.8;
-      if (ax > 6.5) { tax = 6.2; taz = 23.8; }
-      else if (ax > 4.6) { tax = 4.55; taz = 20.5; }
-      else if (ax > -4.6 && az > 20.2) { tax = 4.3; taz = 19.65; }
-      else if (ax > -4.6) { tax = -4.8; taz = 19.65; }
-      else if (ax > -6.0) { tax = -6.2; taz = 23.8; }
-      walkCrewToward(lvAsh, tax, taz, 1.95);
+      lvAsh.grp.visible = true;
+      lvAsh.grp.position.set(10.80, 0, 22.1);
+      lvAsh.armR.rotation.x = lerp(lvAsh.armR.rotation.x, 0, Math.min(1, dt * 6));
+      if (lvAsh.legL) lvAsh.legL.rotation.x = 0;
+      if (lvAsh.legR) lvAsh.legR.rotation.x = 0;
+      const toPlayerYaw = yawForForward(new THREE.Vector3(player.pos.x - 10.80, 0, player.pos.z - 22.1));
+      lvAsh.grp.rotation.y = lerpAngle(lvAsh.grp.rotation.y, toPlayerYaw, Math.min(1, dt * 4));
     }
     if (!lvAshDialogActive && ((lvDallas && lvDallas.grp.position.x <= -7.3) || lvT >= 18.0)) {
       lvState = 'done';
@@ -17196,7 +17137,6 @@ function updateLv426(dt) {
       if (lvKane) lvKane.grp.visible = false;
       if (lvLambert) lvLambert.grp.visible = false;
       if (lvFacehugger) lvFacehugger.visible = false;
-      if (lvAsh) lvAsh.grp.visible = false;
       toast('KANE BROUGHT TO INFIRMARY — CHECK WEST CRYO DOOR');
     }
   }
