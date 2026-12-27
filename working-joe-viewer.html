@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seegson Working Joe — Three.js Study</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #07090b; color: #d6dde3; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      pointer-events: none;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+    .hud-tag {
+      font-size: 10px;
+      color: #d96b27;
+      margin-bottom: 4px;
+    }
+    .hud-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #e6ecf0;
+    }
+    .hud-sub {
+      font-size: 10px;
+      color: #7c8994;
+      margin-top: 3px;
+    }
+
+    .controls {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 224px;
+      background: rgba(10, 14, 18, 0.82);
+      border: 1px solid rgba(130, 150, 165, 0.25);
+      border-radius: 6px;
+      padding: 12px;
+      backdrop-filter: blur(8px);
+      font-size: 11px;
+    }
+    .controls h2 {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: #8fa0ad;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(130, 150, 165, 0.18);
+      padding-bottom: 6px;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    button {
+      flex: 1;
+      background: rgba(25, 33, 40, 0.9);
+      color: #c7d1d8;
+      border: 1px solid rgba(130, 150, 165, 0.28);
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    button:hover {
+      background: rgba(40, 52, 62, 0.95);
+      border-color: rgba(160, 190, 210, 0.5);
+    }
+    button.active {
+      background: rgba(217, 107, 39, 0.22);
+      border-color: #d96b27;
+      color: #ffd7bd;
+    }
+    button.active-cool {
+      background: rgba(88, 190, 210, 0.18);
+      border-color: #58bed2;
+      color: #d5f6ff;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      color: #b5c1ca;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input {
+      accent-color: #58bed2;
+      cursor: pointer;
+    }
+    .hint {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      font-size: 10px;
+      color: #66737d;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+    .status-line {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(130, 150, 165, 0.16);
+      font-size: 10px;
+      color: #8896a2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: #48c9a8;
+      box-shadow: 0 0 8px #48c9a8;
+    }
+    .dot.alert {
+      background: #ff9a2e;
+      box-shadow: 0 0 10px #ff9a2e;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-tag">Seegson Synthetics // Sevastopol Transit</div>
+    <div class="hud-title">Working Joe — Utility Unit</div>
+    <div class="hud-sub">"You are becoming hysterical."</div>
+  </div>
+
+  <div class="controls">
+    <h2>Unit Diagnostics</h2>
+    <div class="row">
+      <button id="btnIdle" class="active-cool">Idle</button>
+      <button id="btnAlert">Alert / Stalk</button>
+    </div>
+    <div class="row">
+      <button id="camHero">3/4 Hero</button>
+      <button id="camFace">Face</button>
+      <button id="camFull">Full</button>
+    </div>
+    <label class="toggle">
+      <span>Eye Tracking</span>
+      <input type="checkbox" id="chkEyeTrack" checked />
+    </label>
+    <label class="toggle">
+      <span>Auto-Rotate</span>
+      <input type="checkbox" id="chkAutoRotate" />
+    </label>
+    <div class="status-line">
+      <span><span class="dot" id="statusDot"></span><span id="statusText">STANDBY</span></span>
+      <span id="heightLabel">1.84m</span>
+    </div>
+  </div>
+
+  <div class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // -------------------------------------------------------------------------
+    // Renderer, Scene, PMREM Environment
+    // -------------------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090c10);
+    scene.fog = new THREE.FogExp2(0x090c10, 0.088);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.28;
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.05, 60);
+    camera.position.set(1.08, 1.34, 2.55);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.12, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.55;
+    controls.maxDistance = 8.5;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
+
+    // -------------------------------------------------------------------------
+    // Procedural Canvas Texture Helpers
+    // -------------------------------------------------------------------------
+    function makeCanvasTex(w, h, draw, { repeat = [1, 1], colorSpace = THREE.SRGBColorSpace } = {}) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+      draw(g, w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeat[0], repeat[1]);
+      tex.colorSpace = colorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function pseudoNoise(g, w, h, count, minA, maxA, bright = true) {
+      for (let i = 0; i < count; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 0.6 + Math.random() * 2.2;
+        const a = minA + Math.random() * (maxA - minA);
+        g.fillStyle = bright ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        g.fillRect(x, y, r, r);
+      }
+    }
+
+    // Pale bluish-grey / lavender matte synthetic skin
+    const skinColorMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#aeb3c0';
+      g.fillRect(0, 0, w, h);
+      // Subtle blotchy molded rubber variation
+      for (let i = 0; i < 90; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 18 + Math.random() * 52;
+        const grad = g.createRadialGradient(x, y, 0, x, y, r);
+        const shade = Math.random() > 0.5 ? '186,192,208' : '142,148,162';
+        grad.addColorStop(0, `rgba(${shade},0.16)`);
+        grad.addColorStop(1, `rgba(${shade},0)`);
+        g.fillStyle = grad;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // Faint panel/mold seam lines
+      g.strokeStyle = 'rgba(72,76,88,0.22)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(0, h * 0.68);
+      g.lineTo(w, h * 0.68);
+      g.stroke();
+      // Fine scuffs
+      g.strokeStyle = 'rgba(220,226,238,0.16)';
+      for (let i = 0; i < 36; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        g.lineWidth = 0.8 + Math.random() * 1.1;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 14);
+        g.stroke();
+      }
+      pseudoNoise(g, w, h, 3600, 0.015, 0.05, false);
+      pseudoNoise(g, w, h, 2400, 0.015, 0.045, true);
+    });
+
+    const skinBumpMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#808080';
+      g.fillRect(0, 0, w, h);
+      pseudoNoise(g, w, h, 6500, 0.05, 0.22, false);
+      pseudoNoise(g, w, h, 4500, 0.04, 0.16, true);
+      g.strokeStyle = '#404040';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, h * 0.68);
+      g.lineTo(w, h * 0.68);
+      g.stroke();
+    }, { colorSpace: THREE.NoColorSpace });
+
+    const skinRoughMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#c4c4c4'; // ~0.77 roughness matte baseline
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 120; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 10 + Math.random() * 34;
+        const v = Math.random() > 0.5 ? 168 : 212;
+        const grad = g.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, `rgba(${v},${v},${v},0.28)`);
+        grad.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        g.fillStyle = grad;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    }, { colorSpace: THREE.NoColorSpace });
+
+    // Drab olive/brown-charcoal Seegson industrial twill fabric
+    function makeFabricTextures(baseHex, grimeHex, repeat = [2, 2]) {
+      const color = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = baseHex;
+        g.fillRect(0, 0, w, h);
+        // Twill weave lines
+        g.strokeStyle = 'rgba(0,0,0,0.14)';
+        g.lineWidth = 1;
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath();
+          g.moveTo(i, 0);
+          g.lineTo(i + h, h);
+          g.stroke();
+        }
+        g.strokeStyle = 'rgba(255,255,255,0.04)';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath();
+          g.moveTo(i, h);
+          g.lineTo(i + h, 0);
+          g.stroke();
+        }
+        // Subtle oil/dirt smudges
+        for (let i = 0; i < 28; i++) {
+          const x = Math.random() * w;
+          const y = Math.random() * h;
+          const r = 14 + Math.random() * 36;
+          const grad = g.createRadialGradient(x, y, 0, x, y, r);
+          grad.addColorStop(0, grimeHex);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = grad;
+          g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        pseudoNoise(g, w, h, 2400, 0.02, 0.06, false);
+      }, { repeat });
+
+      const bump = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = '#808080';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#606060';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath();
+          g.moveTo(i, 0);
+          g.lineTo(i + h, h);
+          g.stroke();
+        }
+        g.strokeStyle = '#9a9a9a';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath();
+          g.moveTo(i, h);
+          g.lineTo(i + h, 0);
+          g.stroke();
+        }
+        pseudoNoise(g, w, h, 1800, 0.05, 0.14, false);
+      }, { repeat, colorSpace: THREE.NoColorSpace });
+
+      return { color, bump };
+    }
+
+    const jacketTex = makeFabricTextures('#3b332b', 'rgba(18,15,12,0.34)', [2, 2]);
+    const pantsTex = makeFabricTextures('#2c2a27', 'rgba(14,13,12,0.38)', [2, 2]);
+    const orangeTex = makeFabricTextures('#a84d1e', 'rgba(42,16,8,0.28)', [1.5, 1.5]);
+
+    const badgeTex = makeCanvasTex(256, 80, (g, w, h) => {
+      g.fillStyle = '#14171b';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d95a1e';
+      g.fillRect(0, 0, w, 12);
+      g.strokeStyle = '#3f474e';
+      g.lineWidth = 4;
+      g.strokeRect(2, 2, w - 4, h - 4);
+      g.fillStyle = '#e7edf2';
+      g.font = '700 34px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('SEEGSON', w / 2, h * 0.56);
+    });
+
+    const floorTex = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#1b1f23';
+      g.fillRect(0, 0, w, h);
+      // Tile borders
+      g.strokeStyle = '#0c0f12';
+      g.lineWidth = 10;
+      g.strokeRect(0, 0, w, h);
+      // Inner industrial tread plate / grating
+      g.fillStyle = '#14181b';
+      g.fillRect(28, 28, w - 56, h - 56);
+      g.strokeStyle = '#252c32';
+      g.lineWidth = 4;
+      for (let x = 44; x < w - 44; x += 24) {
+        g.beginPath(); g.moveTo(x, 36); g.lineTo(x, h - 36); g.stroke();
+      }
+      for (let y = 44; y < h - 44; y += 32) {
+        g.beginPath(); g.moveTo(36, y); g.lineTo(w - 36, y); g.stroke();
+      }
+      // Subtle grime/scratches
+      for (let i = 0; i < 35; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 20 + Math.random() * 60;
+        const grad = g.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, 'rgba(8,10,12,0.4)');
+        grad.addColorStop(1, 'rgba(8,10,12,0)');
+        g.fillStyle = grad;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      pseudoNoise(g, w, h, 3500, 0.02, 0.07, true);
+    }, { repeat: [6, 12] });
+
+    const floorRoughMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#a0a0a0';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 40; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 22 + Math.random() * 65;
+        const v = Math.random() > 0.5 ? 70 : 190;
+        const grad = g.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, `rgba(${v},${v},${v},0.45)`);
+        grad.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        g.fillStyle = grad;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    }, { repeat: [6, 12], colorSpace: THREE.NoColorSpace });
+
+    // -------------------------------------------------------------------------
+    // Shared Materials
+    // -------------------------------------------------------------------------
+    const skinMat = new THREE.MeshStandardMaterial({
+      map: skinColorMap,
+      bumpMap: skinBumpMap,
+      bumpScale: 0.0028,
+      roughnessMap: skinRoughMap,
+      roughness: 0.75,
+      metalness: 0.05,
+    });
+
+    const jacketMat = new THREE.MeshStandardMaterial({
+      map: jacketTex.color,
+      bumpMap: jacketTex.bump,
+      bumpScale: 0.005,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+
+    const pantsMat = new THREE.MeshStandardMaterial({
+      map: pantsTex.color,
+      bumpMap: pantsTex.bump,
+      bumpScale: 0.0045,
+      roughness: 0.90,
+      metalness: 0.04,
+    });
+
+    const orangeMat = new THREE.MeshStandardMaterial({
+      map: orangeTex.color,
+      bumpMap: orangeTex.bump,
+      bumpScale: 0.004,
+      roughness: 0.78,
+      metalness: 0.05,
+    });
+
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: 0x22262b,
+      roughness: 0.42,
+      metalness: 0.78,
+    });
+
+    const rubberMat = new THREE.MeshStandardMaterial({
+      color: 0x17191c,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
+
+    const socketMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1116,
+      roughness: 0.88,
+      metalness: 0.05,
+    });
+
+    const irisMat = new THREE.MeshStandardMaterial({
+      color: 0xdff6ff,
+      emissive: 0xaee8ff,
+      emissiveIntensity: 1.55,
+      roughness: 0.15,
+      metalness: 0.2,
+    });
+
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0x102822,
+      emissive: 0x48c9a8,
+      emissiveIntensity: 2.2,
+      roughness: 0.25,
+    });
+
+    // -------------------------------------------------------------------------
+    // Industrial Corridor Environment
+    // -------------------------------------------------------------------------
+    const corridor = new THREE.Group();
+    corridor.name = 'corridor';
+    scene.add(corridor);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 16),
+      new THREE.MeshStandardMaterial({
+        map: floorTex,
+        roughnessMap: floorRoughMap,
+        roughness: 0.78,
+        metalness: 0.32,
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    corridor.add(floor);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x1f252b,
+      roughness: 0.82,
+      metalness: 0.22,
+    });
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: 0x2a3138,
+      roughness: 0.62,
+      metalness: 0.45,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      color: 0x9e5e1f,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
+
+    // Side walls & back bulkhead
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.8, 16), wallMat);
+      wall.position.set(side * 2.45, 1.9, -1.5);
+      wall.receiveShadow = true;
+      corridor.add(wall);
+
+      // Baseboard trim
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 16), ribMat);
+      baseboard.position.set(side * 2.26, 0.14, -1.5);
+      corridor.add(baseboard);
+
+      // Horizontal stripe
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 16), hazardMat);
+      stripe.position.set(side * 2.31, 0.96, -1.5);
+      corridor.add(stripe);
+
+      // Overhead side conduits
+      for (const py of [2.92, 3.12]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 16, 10), gunmetalMat);
+        pipe.rotation.x = Math.PI / 2;
+        pipe.position.set(side * 2.08, py, -1.5);
+        corridor.add(pipe);
+      }
+    }
+
+    // Back bulkhead wall
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.8, 0.35), wallMat);
+    backWall.position.set(0, 1.9, -7.2);
+    backWall.receiveShadow = true;
+    corridor.add(backWall);
+
+    // Ceiling slab
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.2, 16), new THREE.MeshStandardMaterial({ color: 0x12161a, roughness: 0.9 }));
+    ceiling.position.set(0, 3.65, -1.5);
+    corridor.add(ceiling);
+
+    // Ribbed structural bulkhead arches / pillars for depth
+    const ribZs = [2.2, -0.4, -3.0, -5.6];
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xdff2ff,
+      emissive: 0xc2e6ff,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    });
+    for (const z of ribZs) {
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.6, 0.34), ribMat);
+        pillar.position.set(side * 2.18, 1.8, z);
+        pillar.castShadow = true;
+        pillar.receiveShadow = true;
+        corridor.add(pillar);
+
+        const knee = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.38), gunmetalMat);
+        knee.position.set(side * 2.08, 3.25, z);
+        knee.rotation.z = side * -0.48;
+        corridor.add(knee);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.34), ribMat);
+      beam.position.set(0, 3.45, z);
+      corridor.add(beam);
+
+      // Overhead fluorescent bar
+      if (z <= 0.0) {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.06, 0.22), gunmetalMat);
+        housing.position.set(0, 3.31, z - 1.25);
+        corridor.add(housing);
+        const tube = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.035, 0.09), lampMat);
+        tube.position.set(0, 3.275, z - 1.25);
+        corridor.add(tube);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Lighting (Overhead industrial + cool rim + subtle back depth)
+    // -------------------------------------------------------------------------
+    scene.add(new THREE.HemisphereLight(0x6e8599, 0x161412, 0.38));
+
+    const overheadSpot = new THREE.SpotLight(0xd9edff, 12.5, 11, Math.PI * 0.34, 0.65, 1.5);
+    overheadSpot.position.set(0.22, 3.22, 0.85);
+    overheadSpot.target.position.set(0, 1.0, 0);
+    overheadSpot.castShadow = true;
+    overheadSpot.shadow.mapSize.set(1024, 1024);
+    overheadSpot.shadow.bias = -0.0005;
+    overheadSpot.shadow.radius = 3.0;
+    scene.add(overheadSpot);
+    scene.add(overheadSpot.target);
+
+    // Cool cyan rim light separating pale synthetic skin & jacket edges
+    const rimLight = new THREE.DirectionalLight(0x7fd4ff, 1.85);
+    rimLight.position.set(-2.2, 2.35, -2.5);
+    scene.add(rimLight);
+
+    // Faint warm industrial bounce from right-back for subtle color contrast
+    const backWarm = new THREE.PointLight(0xff9b4a, 2.2, 9.0, 1.8);
+    backWarm.position.set(1.6, 1.6, -4.4);
+    scene.add(backWarm);
+
+    // Subtle front fill so face planes remain readable without losing eeriness
+    const faceFill = new THREE.PointLight(0x9fb8cc, 0.85, 4.5, 2.0);
+    faceFill.position.set(0.85, 1.68, 1.85);
+    scene.add(faceFill);
+
+    // -------------------------------------------------------------------------
+    // Seegson Working Joe Articulated Hierarchy (~1.84m tall, facing +Z)
+    // -------------------------------------------------------------------------
+    const joe = new THREE.Group();
+    joe.name = 'workingJoe';
+    scene.add(joe);
+
+    const hips = new THREE.Group();
+    hips.name = 'hips';
+    hips.position.set(0, 0.94, 0);
+    joe.add(hips);
+
+    // Pelvis / hip block (Lathe tapered silhouette)
+    const pelvisPts = [
+      new THREE.Vector2(0.115, -0.09),
+      new THREE.Vector2(0.155, -0.02),
+      new THREE.Vector2(0.165, 0.05),
+      new THREE.Vector2(0.152, 0.09),
+    ];
+    const pelvis = new THREE.Mesh(new THREE.LatheGeometry(pelvisPts, 20), pantsMat);
+    pelvis.scale.set(1.06, 1, 0.72);
+    pelvis.castShadow = true;
+    pelvis.receiveShadow = true;
+    hips.add(pelvis);
+
+    // Utility belt
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.164, 0.168, 0.048, 24), rubberMat);
+    belt.scale.set(1.05, 1, 0.73);
+    belt.position.set(0, 0.088, 0);
+    hips.add(belt);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.024), gunmetalMat);
+    buckle.position.set(0, 0.088, 0.12);
+    hips.add(buckle);
+
+    // Spine -> Chest -> Neck -> Head
+    const spine = new THREE.Group();
+    spine.name = 'spine';
+    spine.position.set(0, 0.10, 0);
+    hips.add(spine);
+
+    const abdomen = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.150, 0.0),
+        new THREE.Vector2(0.156, 0.09),
+        new THREE.Vector2(0.168, 0.18),
+      ], 22),
+      jacketMat
+    );
+    abdomen.scale.set(1.06, 1, 0.72);
+    abdomen.castShadow = true;
+    spine.add(abdomen);
+
+    const chest = new THREE.Group();
+    chest.name = 'chest';
+    chest.position.set(0, 0.17, 0);
+    spine.add(chest);
+
+    const ribcage = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.166, 0.0),
+        new THREE.Vector2(0.186, 0.12),
+        new THREE.Vector2(0.205, 0.25),
+        new THREE.Vector2(0.188, 0.305),
+        new THREE.Vector2(0.102, 0.325),
+      ], 24),
+      jacketMat
+    );
+    ribcage.scale.set(1.08, 1, 0.68);
+    ribcage.castShadow = true;
+    ribcage.receiveShadow = true;
+    chest.add(ribcage);
+
+    // Orange Seegson reinforced shoulder yoke
+    const yoke = new THREE.Mesh(
+      new THREE.BoxGeometry(0.455, 0.095, 0.265),
+      orangeMat
+    );
+    yoke.position.set(0, 0.268, 0);
+    yoke.castShadow = true;
+    chest.add(yoke);
+
+    const yokeTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.448, 0.022, 0.272),
+      rubberMat
+    );
+    yokeTrim.position.set(0, 0.214, 0);
+    chest.add(yokeTrim);
+
+    // Zippered front placket
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.45, 0.016), rubberMat);
+    placket.position.set(0, 0.09, 0.141);
+    chest.add(placket);
+    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.44, 0.018), gunmetalMat);
+    zipper.position.set(0, 0.09, 0.143);
+    chest.add(zipper);
+
+    // Chest pockets & lower jacket pockets
+    for (const [px, py, pw, ph, pz] of [
+      [-0.105, 0.145, 0.098, 0.092, 0.138],
+      [ 0.105, 0.145, 0.098, 0.092, 0.138],
+      [-0.108, -0.045, 0.102, 0.10, 0.126],
+      [ 0.108, -0.045, 0.102, 0.10, 0.126],
+    ]) {
+      const pkt = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.024), jacketMat);
+      pkt.position.set(px, py, pz);
+      chest.add(pkt);
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.004, 0.022, 0.028), rubberMat);
+      flap.position.set(px, py + ph * 0.42, pz + 0.002);
+      chest.add(flap);
+    }
+
+    // SEEGSON chest badge plate
+    const badge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.102, 0.032, 0.008),
+      [gunmetalMat, gunmetalMat, gunmetalMat, gunmetalMat, new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.45 }), gunmetalMat]
+    );
+    badge.position.set(0.105, 0.215, 0.143);
+    chest.add(badge);
+
+    // Subtle chest/collar status LED
+    const ledHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.012, 12), gunmetalMat);
+    ledHousing.rotation.x = Math.PI / 2;
+    ledHousing.position.set(-0.072, 0.278, 0.135);
+    chest.add(ledHousing);
+    const ledLens = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 10, 8), ledMat);
+    ledLens.position.set(-0.072, 0.278, 0.142);
+    chest.add(ledLens);
+
+    // Collared neck opening
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.108, 0.068, 20), rubberMat);
+    collar.position.set(0, 0.34, 0.004);
+    chest.add(collar);
+
+    const neck = new THREE.Group();
+    neck.name = 'neck';
+    neck.position.set(0, 0.365, 0.005);
+    chest.add(neck);
+
+    const neckCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.066, 0.105, 18), skinMat);
+    neckCyl.position.set(0, 0.045, 0);
+    neckCyl.castShadow = true;
+    neck.add(neckCyl);
+
+    // Gunmetal neck seam ring (mechanical pivot hint)
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.0055, 8, 24), gunmetalMat);
+    neckRing.rotation.x = Math.PI / 2;
+    neckRing.position.set(0, 0.018, 0);
+    neck.add(neckRing);
+
+    // -------------------------------------------------------------------------
+    // Head & Uncanny Face
+    // -------------------------------------------------------------------------
+    const head = new THREE.Group();
+    head.name = 'head';
+    head.position.set(0, 0.092, 0.01);
+    neck.add(head);
+
+    // Elongated sculpted synthetic cranium
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.112, 28, 24), skinMat);
+    skull.scale.set(0.86, 1.16, 0.96);
+    skull.position.set(0, 0.095, -0.004);
+    skull.castShadow = true;
+    head.add(skull);
+
+    // Squared synthetic jaw
+    const jaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.048, 8, 16), skinMat);
+    jaw.scale.set(1.02, 0.88, 0.92);
+    jaw.position.set(0, 0.036, 0.030);
+    jaw.castShadow = true;
+    head.add(jaw);
+
+    // Brow ridge (heavy, uncanny shelf)
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.022, 0.046), skinMat);
+    brow.position.set(0, 0.125, 0.088);
+    brow.rotation.x = 0.12;
+    head.add(brow);
+
+    // Cheekbones
+    for (const side of [-1, 1]) {
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 12), skinMat);
+      cheek.scale.set(1.12, 0.65, 0.72);
+      cheek.position.set(side * 0.054, 0.072, 0.078);
+      head.add(cheek);
+
+      // Molded ear plates
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.016, 14), skinMat);
+      ear.rotation.z = Math.PI / 2;
+      ear.scale.set(1.15, 1, 0.75);
+      ear.position.set(side * 0.098, 0.092, -0.008);
+      head.add(ear);
+    }
+
+    // Nose bridge & tip
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.054, 0.034), skinMat);
+    noseBridge.position.set(0, 0.088, 0.098);
+    noseBridge.rotation.x = -0.18;
+    head.add(noseBridge);
+    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), skinMat);
+    noseTip.scale.set(1.1, 0.85, 1.0);
+    noseTip.position.set(0, 0.062, 0.109);
+    head.add(noseTip);
+
+    // Flat, expressionless mouth seam
+    const mouthSeam = new THREE.Mesh(
+      new THREE.BoxGeometry(0.058, 0.0045, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x3b4049, roughness: 0.82 })
+    );
+    mouthSeam.position.set(0, 0.029, 0.096);
+    head.add(mouthSeam);
+
+    // Recessed eye sockets & cold emissive irises
+    const eyePivots = [];
+    for (const side of [-1, 1]) {
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 12), socketMat);
+      socket.scale.set(1.18, 0.76, 0.65);
+      socket.position.set(side * 0.037, 0.103, 0.086);
+      head.add(socket);
+
+      const eyePivot = new THREE.Group();
+      eyePivot.name = side < 0 ? 'leftEye' : 'rightEye';
+      eyePivot.position.set(side * 0.037, 0.103, 0.093);
+      head.add(eyePivot);
+
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0108, 14, 12), irisMat);
+      iris.scale.set(1, 1, 0.65);
+      eyePivot.add(iris);
+
+      const catchlight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0028, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      catchlight.position.set(0.003, 0.003, 0.0068);
+      eyePivot.add(catchlight);
+
+      eyePivots.push(eyePivot);
+    }
+
+    // -------------------------------------------------------------------------
+    // Arms (Shoulders -> Elbows -> Wrists)
+    // -------------------------------------------------------------------------
+    function makeArm(side) {
+      const shoulder = new THREE.Group();
+      shoulder.name = side < 0 ? 'leftShoulder' : 'rightShoulder';
+      shoulder.position.set(side * 0.252, 0.258, 0);
+      chest.add(shoulder);
+
+      // Squared mechanical shoulder cap + gunmetal joint collar
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 12), orangeMat);
+      cap.scale.set(1.05, 0.92, 0.96);
+      cap.castShadow = true;
+      shoulder.add(cap);
+
+      const jointRing = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.024, 14), gunmetalMat);
+      jointRing.position.set(0, -0.052, 0);
+      shoulder.add(jointRing);
+
+      // Upper arm
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.051, 0.21, 8, 14), orangeMat);
+      upper.position.set(0, -0.175, 0);
+      upper.castShadow = true;
+      shoulder.add(upper);
+
+      // Elbow pivot
+      const elbow = new THREE.Group();
+      elbow.name = side < 0 ? 'leftElbow' : 'rightElbow';
+      elbow.position.set(0, -0.305, 0);
+      shoulder.add(elbow);
+
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.047, 12, 10), gunmetalMat);
+      elbow.add(elbowJoint);
+
+      // Forearm
+      const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.195, 8, 14), jacketMat);
+      lower.position.set(0, -0.145, 0);
+      lower.castShadow = true;
+      elbow.add(lower);
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.046, 0.042, 14), rubberMat);
+      cuff.position.set(0, -0.252, 0);
+      elbow.add(cuff);
+
+      // Wrist + synthetic palm & rigid fingers
+      const wrist = new THREE.Group();
+      wrist.name = side < 0 ? 'leftWrist' : 'rightWrist';
+      wrist.position.set(0, -0.285, 0);
+      elbow.add(wrist);
+
+      const wristPin = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.024, 12), gunmetalMat);
+      wrist.add(wristPin);
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.082, 0.068), skinMat);
+      palm.position.set(0, -0.048, 0.002);
+      palm.castShadow = true;
+      wrist.add(palm);
+
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.034, 4, 8), skinMat);
+      thumb.position.set(-side * 0.012, -0.042, 0.036);
+      thumb.rotation.x = 0.45;
+      wrist.add(thumb);
+
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0072, 0.042, 4, 8), skinMat);
+        finger.position.set(0, -0.105, -0.022 + i * 0.016);
+        finger.rotation.z = side * -0.10;
+        wrist.add(finger);
+      }
+
+      return { shoulder, elbow, wrist };
+    }
+
+    const leftArm = makeArm(-1);
+    const rightArm = makeArm(1);
+
+    // -------------------------------------------------------------------------
+    // Legs (Hips -> Knees -> Ankles, heavy boots planted flush at y = 0)
+    // -------------------------------------------------------------------------
+    function makeLeg(side) {
+      const hip = new THREE.Group();
+      hip.name = side < 0 ? 'leftHip' : 'rightHip';
+      hip.position.set(side * 0.112, -0.04, 0);
+      hips.add(hip);
+
+      const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), gunmetalMat);
+      hip.add(hipJoint);
+
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.30, 8, 16), pantsMat);
+      thigh.position.set(0, -0.21, 0);
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      // Side safety stripe
+      const thighStripe = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.32, 0.030), orangeMat);
+      thighStripe.position.set(side * 0.071, -0.21, 0);
+      hip.add(thighStripe);
+
+      const knee = new THREE.Group();
+      knee.name = side < 0 ? 'leftKnee' : 'rightKnee';
+      knee.position.set(0, -0.41, 0);
+      hip.add(knee);
+
+      const kneeJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.060, 0.068, 14), gunmetalMat);
+      kneeJoint.rotation.z = Math.PI / 2;
+      knee.add(kneeJoint);
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.27, 8, 16), pantsMat);
+      shin.position.set(0, -0.205, 0);
+      shin.castShadow = true;
+      knee.add(shin);
+
+      const shinStripe = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.28, 0.026), orangeMat);
+      shinStripe.position.set(side * 0.061, -0.20, 0);
+      knee.add(shinStripe);
+
+      const ankle = new THREE.Group();
+      ankle.name = side < 0 ? 'leftAnkle' : 'rightAnkle';
+      ankle.position.set(0, -0.40, 0);
+      knee.add(ankle);
+
+      // Heavy industrial boot: bottom of sole sits exactly at y = -0.09 (total: 0.94 - 0.04 - 0.41 - 0.40 - 0.09 = 0.00)
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.070, 0.075, 16), rubberMat);
+      cuff.position.set(0, -0.005, 0);
+      ankle.add(cuff);
+
+      const upperBoot = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.056, 0.225), rubberMat);
+      upperBoot.position.set(0, -0.045, 0.042);
+      upperBoot.castShadow = true;
+      ankle.add(upperBoot);
+
+      const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.059, 14, 10), gunmetalMat);
+      toeCap.scale.set(1.0, 0.56, 0.85);
+      toeCap.position.set(0, -0.048, 0.132);
+      ankle.add(toeCap);
+
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.126, 0.024, 0.262), new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.9 }));
+      sole.position.set(0, -0.078, 0.048);
+      sole.receiveShadow = true;
+      ankle.add(sole);
+
+      return { hip, knee, ankle };
+    }
+
+    const leftLeg = makeLeg(-1);
+    const rightLeg = makeLeg(1);
+
+    // -------------------------------------------------------------------------
+    // State & UI Wiring
+    // -------------------------------------------------------------------------
+    let mode = 'idle'; // 'idle' | 'alert'
+    let alertBlend = 0;
+    let eyeTracking = true;
+    const headWorldPos = new THREE.Vector3();
+    const camLocal = new THREE.Vector3();
+
+    const btnIdle = document.getElementById('btnIdle');
+    const btnAlert = document.getElementById('btnAlert');
+    const chkEyeTrack = document.getElementById('chkEyeTrack');
+    const chkAutoRotate = document.getElementById('chkAutoRotate');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    function setMode(next) {
+      mode = next;
+      const isAlert = mode === 'alert';
+      btnIdle.className = isAlert ? '' : 'active-cool';
+      btnAlert.className = isAlert ? 'active' : '';
+      statusDot.className = isAlert ? 'dot alert' : 'dot';
+      statusText.textContent = isAlert ? 'ALERT / STALK' : 'STANDBY';
+    }
+
+    btnIdle.addEventListener('click', () => setMode('idle'));
+    btnAlert.addEventListener('click', () => setMode('alert'));
+    chkEyeTrack.addEventListener('change', (e) => { eyeTracking = e.target.checked; });
+    chkAutoRotate.addEventListener('change', (e) => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 0.7; });
+
+    function setCamera(pos, target) {
+      camera.position.set(...pos);
+      controls.target.set(...target);
+      controls.update();
+    }
+    document.getElementById('camHero').addEventListener('click', () => setCamera([1.08, 1.34, 2.55], [0, 1.12, 0]));
+    document.getElementById('camFace').addEventListener('click', () => setCamera([0.38, 1.66, 0.92], [0, 1.62, 0.04]));
+    document.getElementById('camFull').addEventListener('click', () => setCamera([1.45, 1.12, 3.65], [0, 0.92, 0]));
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -------------------------------------------------------------------------
+    // Animation Loop (Uncanny stiff idle + Alert/Stalking snap)
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    const idleColor = new THREE.Color(0x48c9a8);
+    const alertColor = new THREE.Color(0xff8e24);
+    const tmpColor = new THREE.Color();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      const targetBlend = mode === 'alert' ? 1 : 0;
+      alertBlend += (targetBlend - alertBlend) * Math.min(1, dt * 6.5);
+
+      // Minimal rigid breathing shift + tiny uncanny weight shift
+      const breath = Math.sin(t * 1.4) * 0.008;
+      const sway = Math.sin(t * 0.65) * 0.014 * (1 - alertBlend * 0.6);
+
+      hips.position.y = 0.94 + breath * 0.25 - alertBlend * 0.025;
+      hips.position.x = sway;
+      hips.rotation.y = Math.sin(t * 0.45) * 0.018 * (1 - alertBlend);
+
+      // Stiff spine, subtle forward lean in Alert / Stalking
+      spine.rotation.x = alertBlend * 0.11;
+      chest.rotation.x = breath * 0.55 + alertBlend * 0.04;
+      chest.position.y = 0.17 + breath * 0.3;
+
+      // Squared shoulders, arms hanging close with minimal rigid bend
+      leftArm.shoulder.rotation.z = -0.065 - alertBlend * 0.065;
+      rightArm.shoulder.rotation.z = 0.065 + alertBlend * 0.065;
+      leftArm.shoulder.rotation.x = -0.04 - alertBlend * 0.22 + Math.sin(t * 0.9) * 0.012;
+      rightArm.shoulder.rotation.x = -0.04 - alertBlend * 0.16 - Math.sin(t * 0.9) * 0.012;
+      leftArm.elbow.rotation.x = -0.14 - alertBlend * 0.26;
+      rightArm.elbow.rotation.x = -0.14 - alertBlend * 0.22;
+
+      // Slightly wider stance in Alert/Stalking while keeping feet grounded
+      leftLeg.hip.rotation.z = -0.018 - alertBlend * 0.075;
+      rightLeg.hip.rotation.z = 0.018 + alertBlend * 0.075;
+      leftLeg.hip.rotation.x = -alertBlend * 0.06;
+      rightLeg.hip.rotation.x = alertBlend * 0.05;
+      leftLeg.knee.rotation.x = alertBlend * 0.08;
+      rightLeg.knee.rotation.x = alertBlend * 0.04;
+      leftLeg.ankle.rotation.z = -leftLeg.hip.rotation.z;
+      rightLeg.ankle.rotation.z = -rightLeg.hip.rotation.z;
+
+      // Head tilt / uncanny tracking toward camera in Alert mode
+      head.getWorldPosition(headWorldPos);
+      camLocal.copy(camera.position).sub(headWorldPos);
+      const yawToCam = THREE.MathUtils.clamp(Math.atan2(camLocal.x, camLocal.z), -0.68, 0.68);
+      const pitchToCam = THREE.MathUtils.clamp(-Math.atan2(camLocal.y, Math.hypot(camLocal.x, camLocal.z)), -0.35, 0.35);
+
+      const idleHeadYaw = Math.sin(t * 0.38) * 0.09;
+      const idleHeadTilt = Math.sin(t * 0.27) * 0.045;
+      head.rotation.y = THREE.MathUtils.lerp(idleHeadYaw, yawToCam, alertBlend);
+      head.rotation.x = THREE.MathUtils.lerp(Math.sin(t * 0.5) * 0.02, pitchToCam * 0.65 - 0.04, alertBlend);
+      head.rotation.z = THREE.MathUtils.lerp(idleHeadTilt, -yawToCam * 0.14, alertBlend);
+
+      // Subtle eye-tracking toward the viewer
+      const eyeYaw = eyeTracking ? THREE.MathUtils.clamp(yawToCam * 0.32, -0.22, 0.22) : 0;
+      const eyePitch = eyeTracking ? THREE.MathUtils.clamp(pitchToCam * 0.25, -0.14, 0.14) : 0;
+      for (const ep of eyePivots) {
+        ep.rotation.y += (eyeYaw - ep.rotation.y) * Math.min(1, dt * 10);
+        ep.rotation.x += (eyePitch - ep.rotation.x) * Math.min(1, dt * 10);
+      }
+
+      // Status LED & cold iris intensity shift
+      tmpColor.copy(idleColor).lerp(alertColor, alertBlend);
+      ledMat.emissive.copy(tmpColor);
+      ledMat.emissiveIntensity = alertBlend > 0.3 ? 1.8 + Math.sin(t * 5.2) * 0.9 : 1.7;
+      irisMat.emissiveIntensity = 1.45 + alertBlend * 0.9;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

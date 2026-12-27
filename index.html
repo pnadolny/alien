@@ -235,62 +235,138 @@
   .id-fields b { color: #ffd26a; }
   .id-status { color: #ff5248; font-weight: 700; margin-top: 4px; }
   .id-close { margin-top: 14px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #8ef5ff; opacity: 0.85; }
+  @keyframes isoCursorBlink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0.12; }
+  }
   #cryo-log-card {
     position: fixed; inset: 0; z-index: 15; display: none; place-items: center;
-    background: rgba(2, 6, 4, 0.78); cursor: pointer;
+    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.72) 0%, rgba(1, 3, 2, 0.90) 100%);
+    backdrop-filter: blur(2px); cursor: pointer;
   }
   #cryo-log-card.show { display: grid; }
-  .cryo-term {
-    width: min(560px, calc(100% - 36px));
-    background: radial-gradient(ellipse at center, #061b10 0%, #020a06 100%);
-    border: 2px solid #39ff88; border-radius: 10px; padding: 24px 28px;
-    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.9), 0 0 32px rgba(57, 255, 136, 0.22);
-    font-family: ui-monospace, monospace; color: #b8ffd2;
+  .cryo-term, .muthur-crt {
+    position: relative;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0px, rgba(0, 0, 0, 0.22) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at 50% 42%, #0a2015 0%, #05110b 68%, #020805 100%);
+    border: 10px solid #1b1f1b;
+    outline: 1px solid #3c423b;
+    outline-offset: -1px;
+    border-radius: 3px;
+    padding: 20px 24px 16px;
+    box-shadow:
+      0 26px 80px rgba(0, 0, 0, 0.95),
+      0 0 0 2px #0a0c0a,
+      inset 0 0 0 2px #2c332b,
+      inset 0 0 0 4px rgba(57, 217, 136, 0.24),
+      inset 0 0 42px rgba(0, 0, 0, 0.78);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    color: #c2f0d4;
+  }
+  .cryo-term { width: min(600px, calc(100% - 36px)); }
+  .muthur-crt { width: min(660px, calc(100% - 28px)); }
+  .cryo-term::before, .muthur-crt::before {
+    content: ''; position: absolute; inset: 3px; pointer-events: none;
+    border: 1px solid rgba(57, 217, 136, 0.16);
+    background:
+      linear-gradient(90deg, #d98a32 0 18px, transparent 18px) top left / 100% 3px no-repeat,
+      linear-gradient(270deg, #39d988 0 42px, transparent 42px) top right / 100% 3px no-repeat,
+      linear-gradient(90deg, #39d988 0 42px, transparent 42px) bottom left / 100% 2px no-repeat,
+      linear-gradient(270deg, #d98a32 0 18px, transparent 18px) bottom right / 100% 2px no-repeat;
   }
   .cryo-term-head {
-    display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid rgba(57, 255, 136, 0.45); padding-bottom: 10px; margin-bottom: 16px;
-    font-size: 13px; letter-spacing: 0.2em; color: #39ff88; font-weight: 700;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    background: rgba(57, 217, 136, 0.08);
+    border-top: 2px solid #39d988;
+    border-bottom: 1px solid rgba(57, 217, 136, 0.42);
+    border-left: 5px solid #d98a32;
+    padding: 9px 12px; margin-bottom: 15px;
+    font-size: 12px; letter-spacing: 0.18em; color: #e8fff0; font-weight: 700;
+    text-shadow: 0 0 8px rgba(57, 217, 136, 0.35);
   }
-  .cryo-term-body { font-size: 14px; line-height: 1.7; letter-spacing: 0.04em; }
-  .cryo-term-body b { color: #ffd26a; }
-  .cryo-term-alert { color: #ff9a3a; font-weight: 700; margin: 10px 0; }
-  .cryo-term-dir { color: #7dffa8; font-weight: 700; margin-top: 12px; }
-  .cryo-term-close { margin-top: 16px; text-align: center; font-size: 11px; letter-spacing: 0.22em; color: #7dffa8; opacity: 0.85; }
+  .cryo-term-head span:last-child {
+    font-size: 10.5px; letter-spacing: 0.2em; color: #d98a32;
+    padding: 2px 7px; border: 1px solid rgba(217, 138, 50, 0.55);
+    background: rgba(217, 138, 50, 0.10);
+    text-shadow: none;
+  }
+  .cryo-term-body { font-size: 13px; line-height: 1.62; letter-spacing: 0.04em; }
+  .cryo-term-row {
+    display: grid; grid-template-columns: 112px 1fr; gap: 10px;
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(57, 217, 136, 0.16);
+    background: rgba(4, 18, 11, 0.52);
+  }
+  .cryo-term-row b {
+    color: #d98a32; font-size: 11.5px; letter-spacing: 0.12em; align-self: baseline;
+  }
+  .cryo-term-alert {
+    color: #f2b15c; font-weight: 700; margin: 12px 0;
+    padding: 9px 12px;
+    background: rgba(217, 138, 50, 0.11);
+    border-left: 4px solid #d98a32;
+    border-top: 1px solid rgba(217, 138, 50, 0.35);
+    border-bottom: 1px solid rgba(217, 138, 50, 0.35);
+    letter-spacing: 0.06em;
+    text-shadow: 0 0 8px rgba(217, 138, 50, 0.22);
+  }
+  .cryo-term-desc {
+    padding: 4px 10px 6px; color: #b7e4c8; font-size: 12.8px; line-height: 1.58;
+  }
+  .cryo-term-dir {
+    color: #e8fff0; font-weight: 700; margin-top: 10px;
+    padding: 9px 12px;
+    background: rgba(57, 217, 136, 0.10);
+    border-left: 4px solid #39d988;
+    border-top: 1px solid rgba(57, 217, 136, 0.32);
+    border-bottom: 1px solid rgba(57, 217, 136, 0.32);
+    letter-spacing: 0.05em;
+    text-shadow: 0 0 8px rgba(57, 217, 136, 0.25);
+  }
+  .cryo-term-close {
+    margin-top: 14px; padding-top: 10px;
+    border-top: 1px dashed rgba(57, 217, 136, 0.28);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; letter-spacing: 0.18em; color: #7cd9a4; opacity: 0.9;
+  }
+  .cryo-term-close::after {
+    content: '▮'; color: #39d988; font-size: 12px;
+    animation: isoCursorBlink 1.05s steps(1) infinite;
+  }
   #muthur-terminal {
     position: fixed; inset: 0; z-index: 15; display: none;
     align-items: center; justify-content: center;
-    background: rgba(2, 6, 4, 0.82); backdrop-filter: blur(2px);
+    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.76) 0%, rgba(1, 3, 2, 0.92) 100%);
+    backdrop-filter: blur(2px);
   }
   #muthur-terminal.show { display: flex; }
-  .muthur-crt {
-    width: min(640px, calc(100% - 28px));
-    background: radial-gradient(ellipse at center, #061b10 0%, #020a06 100%);
-    border: 2px solid #39ff88; border-radius: 10px; padding: 22px 26px 18px;
-    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.92), 0 0 34px rgba(57, 255, 136, 0.22);
-    font-family: ui-monospace, monospace; color: #b8ffd2;
-  }
   .muthur-log {
-    background: rgba(1, 10, 5, 0.85); border: 1px solid rgba(57, 255, 136, 0.35);
-    border-radius: 6px; padding: 14px 16px; min-height: 210px; max-height: 300px;
+    background: rgba(1, 10, 5, 0.85);
+    border: 1px solid rgba(57, 217, 136, 0.32);
+    border-left: 3px solid rgba(57, 217, 136, 0.6);
+    border-radius: 2px; padding: 14px 16px; min-height: 210px; max-height: 300px;
     overflow-y: auto; font-size: 13px; line-height: 1.6; letter-spacing: 0.04em;
     margin-bottom: 14px;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65);
   }
   .muthur-line { margin-bottom: 6px; white-space: pre-wrap; }
-  .muthur-line.cmd { color: #ffd26a; }
+  .muthur-line.cmd { color: #f2b15c; }
   .muthur-line.warn { color: #ff6a4d; font-weight: 700; }
-  .muthur-line.sys { color: #39ff88; }
+  .muthur-line.sys { color: #4fd892; }
   .muthur-cmd-btn {
     width: 100%; text-align: left; cursor: pointer;
-    background: rgba(57, 255, 136, 0.12); color: #b8ffd2;
-    border: 1px solid #39ff88; border-radius: 6px; padding: 11px 14px;
-    font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 700;
+    background: rgba(57, 217, 136, 0.10); color: #e8fff0;
+    border: 1px solid rgba(57, 217, 136, 0.65);
+    border-left: 4px solid #d98a32;
+    border-radius: 2px; padding: 11px 14px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; font-weight: 700;
     letter-spacing: 0.06em; display: flex; justify-content: space-between; align-items: center; gap: 12px;
     transition: background 0.14s, box-shadow 0.14s;
   }
-  .muthur-cmd-btn:hover { background: rgba(57, 255, 136, 0.24); box-shadow: 0 0 16px rgba(57, 255, 136, 0.25); }
-  .muthur-cmd-badge { color: #ffd26a; font-size: 11px; letter-spacing: 0.14em; white-space: nowrap; }
-  .muthur-foot { margin-top: 12px; text-align: center; font-size: 11px; letter-spacing: 0.18em; color: #7dffa8; opacity: 0.85; }
+  .muthur-cmd-btn:hover { background: rgba(57, 217, 136, 0.22); box-shadow: 0 0 16px rgba(57, 217, 136, 0.20); }
+  .muthur-cmd-badge { color: #f2b15c; font-size: 10.5px; letter-spacing: 0.14em; white-space: nowrap; }
+  .muthur-foot { margin-top: 12px; text-align: center; font-size: 10.5px; letter-spacing: 0.18em; color: #7cd9a4; opacity: 0.85; }
   #final-report {
     position: fixed; inset: 0; z-index: 16; display: none;
     flex-direction: column; align-items: center; justify-content: center; gap: 22px;
@@ -836,13 +912,13 @@
   <div class="cryo-term">
     <div class="cryo-term-head"><span>MU-TH-UR 6000 // INTERFACE 2037</span><span>USCSS NOSTROMO</span></div>
     <div class="cryo-term-body">
-      <div><b>WAKE STATUS:</b> EARLY TERMINATION — 10 MONTHS FROM EARTH</div>
-      <div><b>LOCATION:</b> ZETA² RETICULI SYSTEM // NEAR LV-426</div>
+      <div class="cryo-term-row"><b>WAKE STATUS</b><span>EARLY TERMINATION — 10 MONTHS FROM EARTH</span></div>
+      <div class="cryo-term-row"><b>LOCATION</b><span>ZETA² RETICULI SYSTEM // NEAR LV-426</span></div>
       <div class="cryo-term-alert">CAUSE: UNIDENTIFIED ACOUSTIC BEACON INTERCEPTED</div>
-      <div>MU-TH-UR has diverted the Nostromo from its commercial return trajectory to investigate the signal's origin.</div>
+      <div class="cryo-term-desc">MU-TH-UR has diverted the Nostromo from its commercial return trajectory to investigate the signal's origin.</div>
       <div class="cryo-term-dir">DIRECTIVE: PROCEED TO MAIN AIRLOCK (EAST) &amp; INVESTIGATE LV-426.</div>
     </div>
-    <div class="cryo-term-close">PRESS E, ESC, OR CLICK TO CLOSE</div>
+    <div class="cryo-term-close"><span>W-Y STD-1979 // PRESS E, ESC, OR CLICK TO CLOSE</span></div>
   </div>
 </div>
 <div id="muthur-terminal" aria-hidden="true">
@@ -874,7 +950,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_289"></script>
+<script src="game.js?v=alien_glb_308"></script>
 <script src="mp.js?v=3"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">

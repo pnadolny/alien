@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joan Lambert — Nostromo Navigator (1979)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b0d;
+      --panel: rgba(11, 16, 19, 0.80);
+      --border: rgba(145, 190, 178, 0.22);
+      --accent: #7ed9b4;
+      --amber: #e8b058;
+      --text: #dde8e4;
+      --muted: #8ea39d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hud {
+      position: fixed; top: 18px; left: 18px; z-index: 10;
+      width: 268px; padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      user-select: none;
+    }
+    .tag {
+      font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 4px;
+    }
+    h1 { font-size: 17px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 2px; }
+    .sub { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+
+    .section { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .label {
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      flex: 1 1 auto;
+      appearance: none; cursor: pointer;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11.5px; font-weight: 500;
+      padding: 6px 8px;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    button:hover { background: rgba(126,217,180,0.12); border-color: rgba(126,217,180,0.38); }
+    button.active {
+      background: rgba(126,217,180,0.20);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.amber.active {
+      background: rgba(232,176,88,0.22);
+      border-color: var(--amber);
+      color: #fff4df;
+    }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; margin-top: 2px;
+    }
+    .switch {
+      position: relative; width: 36px; height: 20px; cursor: pointer;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; border-radius: 20px;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.18);
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #cfd9d6; transition: 0.2s;
+    }
+    .switch input:checked + .slider {
+      background: rgba(126,217,180,0.36); border-color: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px); background: #fff;
+    }
+
+    #hint {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      font-size: 11px; color: rgba(220,235,230,0.58);
+      background: rgba(8,12,14,0.62); border: 1px solid rgba(255,255,255,0.08);
+      padding: 5px 12px; border-radius: 999px; backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="tag">USCSS Nostromo · Nav Deck</div>
+    <h1>Joan Lambert</h1>
+    <div class="sub">Navigator · ~1.68 m articulated rig</div>
+
+    <div class="section">
+      <div class="label">Pose</div>
+      <div class="row">
+        <button id="poseIdle" class="active">Idle</button>
+        <button id="poseAnxious">Anxious / Tracker</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">Lighting Mood</div>
+      <div class="row">
+        <button id="moodCool" class="active">Cool Sensor</button>
+        <button id="moodAmber" class="amber">Amber Alert</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">Camera Preset</div>
+      <div class="row">
+        <button id="camHero" class="active">3/4 Hero</button>
+        <button id="camFace">Face</button>
+        <button id="camFull">Full</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="toggle-row">
+        <span>Auto-Rotate</span>
+        <label class="switch">
+          <input type="checkbox" id="autoRotateToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // ─── Deterministic PRNG for procedural canvas textures ───────────────────
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // ─── Renderer, Scene & PMREM Environment ─────────────────────────────────
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d10);
+    scene.fog = new THREE.FogExp2(0x0a1013, 0.14);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.28;
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(1.18, 1.38, 2.38);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0.0, 1.06, 0.0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 6.5;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
+
+    // ─── Procedural Canvas Textures ──────────────────────────────────────────
+    function makeSkinTextures() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const rghC = document.createElement('canvas'); rghC.width = rghC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rCtx = rghC.getContext('2d');
+      const rand = mulberry32(4109);
+
+      // Fair-to-neutral warm skin base
+      const grad = cCtx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0.0, '#d7b4a0');
+      grad.addColorStop(0.45, '#cfa691');
+      grad.addColorStop(0.8, '#c89e89');
+      grad.addColorStop(1.0, '#bd937e');
+      cCtx.fillStyle = grad;
+      cCtx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, size, size);
+
+      rCtx.fillStyle = '#9c9c9c';
+      rCtx.fillRect(0, 0, size, size);
+
+      // Subtle rose/cheek blush & light forehead sheen
+      const blush = cCtx.createRadialGradient(size * 0.5, size * 0.48, 20, size * 0.5, size * 0.48, 175);
+      blush.addColorStop(0, 'rgba(195,120,108,0.16)');
+      blush.addColorStop(1, 'rgba(195,120,108,0)');
+      cCtx.fillStyle = blush;
+      cCtx.fillRect(0, 0, size, size);
+
+      // Light under-eye fatigue tint
+      cCtx.fillStyle = 'rgba(110,88,96,0.16)';
+      cCtx.beginPath(); cCtx.ellipse(size * 0.36, size * 0.42, 42, 16, 0, 0, Math.PI * 2); cCtx.fill();
+      cCtx.beginPath(); cCtx.ellipse(size * 0.64, size * 0.42, 42, 16, 0, 0, Math.PI * 2); cCtx.fill();
+
+      // Pores, light dust & micro-variation
+      for (let i = 0; i < 6500; i++) {
+        const x = rand() * size, y = rand() * size;
+        const r = 0.6 + rand() * 1.6;
+        const shade = rand() > 0.5 ? 255 : 40;
+        cCtx.fillStyle = `rgba(${shade},${shade - 10},${shade - 15},${0.025 + rand() * 0.03})`;
+        cCtx.fillRect(x, y, r, r);
+
+        const bv = Math.floor(108 + rand() * 44);
+        bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bCtx.fillRect(x, y, r, r);
+
+        const rv = Math.floor(132 + rand() * 58);
+        rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rCtx.fillRect(x, y, r, r);
+      }
+
+      // Faint sweat sheen patches (smoother roughness)
+      for (let i = 0; i < 18; i++) {
+        const x = rand() * size, y = size * 0.15 + rand() * size * 0.5;
+        const rad = 18 + rand() * 40;
+        const rg = rCtx.createRadialGradient(x, y, 2, x, y, rad);
+        rg.addColorStop(0, 'rgba(95,95,95,0.28)');
+        rg.addColorStop(1, 'rgba(95,95,95,0)');
+        rCtx.fillStyle = rg;
+        rCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      const rough = new THREE.CanvasTexture(rghC);
+      [color, bump, rough].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+      return { color, bump, rough };
+    }
+
+    function makeFabricTextures() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const rghC = document.createElement('canvas'); rghC.width = rghC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rCtx = rghC.getContext('2d');
+      const rand = mulberry32(7231);
+
+      // Faded slate-grey / washed olive-drab jumpsuit base
+      cCtx.fillStyle = '#535b57';
+      cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#7e7e7e';
+      bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#d8d8d8';
+      rCtx.fillRect(0, 0, size, size);
+
+      // Woven twill pattern
+      for (let y = 0; y < size; y += 3) {
+        cCtx.fillStyle = (y % 6 === 0) ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.04)';
+        cCtx.fillRect(0, y, size, 1.5);
+        bCtx.fillStyle = (y % 6 === 0) ? 'rgba(170,170,170,0.22)' : 'rgba(90,90,90,0.22)';
+        bCtx.fillRect(0, y, size, 1.5);
+      }
+      for (let x = 0; x < size; x += 4) {
+        cCtx.fillStyle = (x % 8 === 0) ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.03)';
+        cCtx.fillRect(x, 0, 1, size);
+      }
+
+      // Soft creases & wear mottling
+      for (let i = 0; i < 60; i++) {
+        const x = rand() * size, y = rand() * size;
+        const rx = 18 + rand() * 56, ry = 8 + rand() * 24;
+        cCtx.save(); cCtx.translate(x, y); cCtx.rotate((rand() - 0.5) * 1.4);
+        const dark = rand() > 0.45;
+        cCtx.fillStyle = dark ? 'rgba(26,30,28,0.09)' : 'rgba(130,138,132,0.07)';
+        cCtx.beginPath(); cCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); cCtx.fill();
+        cCtx.restore();
+
+        bCtx.save(); bCtx.translate(x, y); bCtx.rotate((rand() - 0.5) * 1.4);
+        bCtx.fillStyle = dark ? 'rgba(70,70,70,0.14)' : 'rgba(195,195,195,0.14)';
+        bCtx.beginPath(); bCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); bCtx.fill();
+        bCtx.restore();
+      }
+
+      // Seam stitching lines
+      cCtx.strokeStyle = 'rgba(28,32,30,0.45)';
+      cCtx.lineWidth = 2;
+      cCtx.setLineDash([7, 5]);
+      [size * 0.25, size * 0.75].forEach(x => {
+        cCtx.beginPath(); cCtx.moveTo(x, 0); cCtx.lineTo(x, size); cCtx.stroke();
+      });
+      cCtx.setLineDash([]);
+
+      // Light grime speckles
+      for (let i = 0; i < 1800; i++) {
+        const x = rand() * size, y = rand() * size;
+        cCtx.fillStyle = `rgba(38,36,30,${rand() * 0.09})`;
+        cCtx.fillRect(x, y, 1 + rand() * 2.5, 1 + rand() * 2.5);
+      }
+
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      const rough = new THREE.CanvasTexture(rghC);
+      [color, bump, rough].forEach(t => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(2, 2);
+      });
+      return { color, bump, rough };
+    }
+
+    function makeHairTexture() {
+      const size = 256;
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      const rand = mulberry32(9912);
+      ctx.fillStyle = '#5c4632';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 700; i++) {
+        const x = rand() * size;
+        const tone = rand();
+        ctx.strokeStyle = tone > 0.65 ? 'rgba(155,126,86,0.34)' : tone > 0.3 ? 'rgba(98,74,50,0.38)' : 'rgba(54,39,27,0.45)';
+        ctx.lineWidth = 1 + rand() * 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.bezierCurveTo(x + (rand() - 0.5) * 18, size * 0.33, x + (rand() - 0.5) * 18, size * 0.66, x + (rand() - 0.5) * 12, size);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makePatchTexture(label, sublabel, bg = '#27312e', border = '#a8b5ab', fg = '#e4ece8') {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 96);
+      ctx.strokeStyle = border; ctx.lineWidth = 6; ctx.strokeRect(5, 5, 246, 86);
+      ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (sublabel) {
+        ctx.font = '700 32px monospace'; ctx.fillText(label, 128, 38);
+        ctx.font = '600 20px monospace'; ctx.fillStyle = '#b9c8c0'; ctx.fillText(sublabel, 128, 69);
+      } else {
+        ctx.font = '700 38px monospace'; ctx.fillText(label, 128, 50);
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeFloorGrateTexture() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const rghC = document.createElement('canvas'); rghC.width = rghC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rCtx = rghC.getContext('2d');
+      const rand = mulberry32(3117);
+
+      cCtx.fillStyle = '#14191c'; cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#242424'; bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#585858'; rCtx.fillRect(0, 0, size, size);
+
+      // Raised steel grating grid
+      const step = 32;
+      cCtx.strokeStyle = '#333b3f'; cCtx.lineWidth = 9;
+      bCtx.strokeStyle = '#c8c8c8'; bCtx.lineWidth = 9;
+      rCtx.strokeStyle = '#9a9a9a'; rCtx.lineWidth = 9;
+      for (let i = 0; i <= size; i += step) {
+        cCtx.beginPath(); cCtx.moveTo(i, 0); cCtx.lineTo(i, size); cCtx.stroke();
+        cCtx.beginPath(); cCtx.moveTo(0, i); cCtx.lineTo(size, i); cCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i, size); bCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(0, i); bCtx.lineTo(size, i); bCtx.stroke();
+        rCtx.beginPath(); rCtx.moveTo(i, 0); rCtx.lineTo(i, size); rCtx.stroke();
+        rCtx.beginPath(); rCtx.moveTo(0, i); rCtx.lineTo(size, i); rCtx.stroke();
+      }
+      // Subtle scuff/reflection variation
+      for (let i = 0; i < 650; i++) {
+        const x = rand() * size, y = rand() * size;
+        cCtx.fillStyle = `rgba(120,138,142,${rand() * 0.05})`;
+        cCtx.fillRect(x, y, 2 + rand() * 8, 2 + rand() * 4);
+      }
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      const rough = new THREE.CanvasTexture(rghC);
+      [color, bump, rough].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); });
+      return { color, bump, rough };
+    }
+
+    function makeTrackerScreen() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      function update(time, anxious) {
+        ctx.fillStyle = '#041410';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = 'rgba(72,220,160,0.35)';
+        ctx.lineWidth = 2;
+        [20, 38, 56].forEach(r => {
+          ctx.beginPath(); ctx.arc(64, 92, r, Math.PI, Math.PI * 2); ctx.stroke();
+        });
+        ctx.beginPath(); ctx.moveTo(64, 92); ctx.lineTo(14, 38); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(64, 92); ctx.lineTo(114, 38); ctx.stroke();
+
+        // Sweep pulse
+        const phase = (time * (anxious ? 1.85 : 0.9)) % 1;
+        ctx.strokeStyle = anxious ? `rgba(255,190,85,${0.9 - phase * 0.7})` : `rgba(110,255,190,${0.85 - phase * 0.65})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(64, 92, 10 + phase * 54, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+
+        // Contact blip
+        const pulse = 0.5 + 0.5 * Math.sin(time * (anxious ? 8 : 3));
+        ctx.fillStyle = anxious ? `rgba(255,195,90,${0.55 + pulse * 0.45})` : `rgba(140,255,205,${0.35 + pulse * 0.5})`;
+        ctx.beginPath(); ctx.arc(78, 56 - (anxious ? 4 : 0), anxious ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+
+        // Grid frame
+        ctx.strokeStyle = 'rgba(120,235,185,0.5)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, 120, 120);
+        tex.needsUpdate = true;
+      }
+      update(0, false);
+      return { tex, update };
+    }
+
+    // ─── Shared Materials ────────────────────────────────────────────────────
+    const skinTex = makeSkinTextures();
+    const fabricTex = makeFabricTextures();
+    const hairTex = makeHairTexture();
+    const trackerScreen = makeTrackerScreen();
+
+    const matSkin = new THREE.MeshStandardMaterial({
+      map: skinTex.color, bumpMap: skinTex.bump, bumpScale: 0.004,
+      roughnessMap: skinTex.rough, roughness: 0.72, metalness: 0.02
+    });
+    const matSuit = new THREE.MeshStandardMaterial({
+      map: fabricTex.color, bumpMap: fabricTex.bump, bumpScale: 0.008,
+      roughnessMap: fabricTex.rough, roughness: 0.88, metalness: 0.03
+    });
+    const matSuitDark = new THREE.MeshStandardMaterial({
+      color: 0x383f3c, bumpMap: fabricTex.bump, bumpScale: 0.007,
+      roughness: 0.86, metalness: 0.05
+    });
+    const matHarness = new THREE.MeshStandardMaterial({
+      color: 0x262928, roughness: 0.82, metalness: 0.14
+    });
+    const matBoot = new THREE.MeshStandardMaterial({
+      color: 0x1c1e1e, roughness: 0.62, metalness: 0.12
+    });
+    const matMetal = new THREE.MeshStandardMaterial({
+      color: 0x7e8784, roughness: 0.36, metalness: 0.78
+    });
+    const matHair = new THREE.MeshStandardMaterial({
+      map: hairTex, color: 0xb99a74, roughness: 0.76, metalness: 0.05
+    });
+    const matHairDark = new THREE.MeshStandardMaterial({
+      map: hairTex, color: 0x7b6043, roughness: 0.8, metalness: 0.04
+    });
+    const matLip = new THREE.MeshStandardMaterial({
+      color: 0xa46c64, roughness: 0.56, metalness: 0.02
+    });
+    const matSocket = new THREE.MeshStandardMaterial({
+      color: 0x3b2a25, roughness: 0.9, metalness: 0.0
+    });
+    const matSclera = new THREE.MeshStandardMaterial({
+      color: 0xe6e5df, roughness: 0.25, metalness: 0.0
+    });
+    const matIris = new THREE.MeshStandardMaterial({
+      color: 0x4c6862, roughness: 0.15, metalness: 0.08
+    });
+    const matPupil = new THREE.MeshStandardMaterial({
+      color: 0x090b0c, roughness: 0.1, metalness: 0.0
+    });
+    const matCatchlight = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const matPatchName = new THREE.MeshStandardMaterial({
+      map: makePatchTexture('LAMBERT', null, '#222a27', '#a8b7b0', '#edf3ef'),
+      roughness: 0.85, metalness: 0.04
+    });
+    const matPatchNav = new THREE.MeshStandardMaterial({
+      map: makePatchTexture('NAV', 'NOSTROMO', '#27312e', '#7fb7a3', '#d7efe6'),
+      roughness: 0.82, metalness: 0.06
+    });
+    const matTrackerBody = new THREE.MeshStandardMaterial({
+      color: 0x303634, roughness: 0.48, metalness: 0.46
+    });
+    const matTrackerDisplay = new THREE.MeshStandardMaterial({
+      map: trackerScreen.tex, emissiveMap: trackerScreen.tex,
+      emissive: new THREE.Color(0x66ffb8), emissiveIntensity: 1.45,
+      roughness: 0.2, metalness: 0.1
+    });
+
+    // ─── Build Joan Lambert (~1.68m Articulated Rig) ─────────────────────────
+    const lambert = new THREE.Group();
+    lambert.name = 'lambert';
+    scene.add(lambert);
+
+    const joints = {};
+    function makePivot(name, parent, x = 0, y = 0, z = 0) {
+      const g = new THREE.Group();
+      g.name = name;
+      g.position.set(x, y, z);
+      parent.add(g);
+      joints[name] = g;
+      return g;
+    }
+
+    // Grounded hierarchy: hips -> spine -> chest -> neck -> head
+    const hips = makePivot('hips', lambert, 0, 0.90, 0);
+
+    // Pelvis / hip block (slightly wider female hip-to-shoulder ratio)
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.135, 0.185), matSuit);
+    pelvis.position.set(0, 0.02, 0);
+    pelvis.castShadow = pelvis.receiveShadow = true;
+    hips.add(pelvis);
+
+    const pelvisRoundL = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), matSuit);
+    pelvisRoundL.position.set(-0.082, 0.01, -0.006);
+    pelvisRoundL.scale.set(0.92, 0.82, 0.94);
+    pelvisRoundL.castShadow = true;
+    hips.add(pelvisRoundL);
+
+    const pelvisRoundR = pelvisRoundL.clone();
+    pelvisRoundR.position.x = 0.082;
+    hips.add(pelvisRoundR);
+
+    // Utility belt + pouches
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.305, 0.048, 0.205), matHarness);
+    belt.position.set(0, 0.072, 0.0);
+    belt.castShadow = true;
+    hips.add(belt);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.052, 0.024), matMetal);
+    buckle.position.set(0, 0.072, 0.106);
+    hips.add(buckle);
+
+    const pouchL = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.078, 0.046), matSuitDark);
+    pouchL.position.set(-0.125, 0.055, 0.082);
+    pouchL.rotation.y = -0.35;
+    pouchL.castShadow = true;
+    hips.add(pouchL);
+
+    const pouchR = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.082, 0.048), matSuitDark);
+    pouchR.position.set(0.132, 0.052, 0.078);
+    pouchR.rotation.y = 0.38;
+    pouchR.castShadow = true;
+    hips.add(pouchR);
+
+    const pouchBack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.075, 0.045), matHarness);
+    pouchBack.position.set(0.02, 0.056, -0.106);
+    hips.add(pouchBack);
+
+    // Spine
+    const spine = makePivot('spine', hips, 0, 0.11, 0);
+    const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.135, 0.18, 16), matSuit);
+    abdomen.position.set(0, 0.07, 0);
+    abdomen.scale.set(1.05, 1, 0.74);
+    abdomen.castShadow = abdomen.receiveShadow = true;
+    spine.add(abdomen);
+
+    // Chest (narrower shoulders than Parker/Dallas)
+    const chest = makePivot('chest', spine, 0, 0.16, 0);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.124, 0.25, 18), matSuit);
+    torso.position.set(0, 0.12, 0);
+    torso.scale.set(1.06, 1, 0.72);
+    torso.castShadow = torso.receiveShadow = true;
+    chest.add(torso);
+
+    // Subtle chest shaping
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.16, 0.06), matSuit);
+    chestPlate.position.set(0, 0.14, 0.074);
+    chestPlate.castShadow = true;
+    chest.add(chestPlate);
+
+    // Zippered front seam
+    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.38, 0.014), matMetal);
+    zipper.position.set(0, 0.05, 0.106);
+    chest.add(zipper);
+
+    // Folded collar
+    const collarL = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.052, 0.028), matSuitDark);
+    collarL.position.set(-0.048, 0.248, 0.066);
+    collarL.rotation.set(-0.32, 0.32, -0.22);
+    chest.add(collarL);
+    const collarR = collarL.clone();
+    collarR.position.x = 0.048;
+    collarR.rotation.y = -0.32;
+    collarR.rotation.z = 0.22;
+    chest.add(collarR);
+
+    const collarBack = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.018, 10, 20, Math.PI * 1.15), matSuitDark);
+    collarBack.position.set(0, 0.246, -0.008);
+    collarBack.rotation.set(Math.PI * 0.5, 0, Math.PI * -0.075);
+    chest.add(collarBack);
+
+    // Chest pockets & LAMBERT nameplate
+    const pktL = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.068, 0.018), matSuitDark);
+    pktL.position.set(-0.074, 0.155, 0.106);
+    chest.add(pktL);
+    const pktR = pktL.clone();
+    pktR.position.x = 0.074;
+    chest.add(pktR);
+
+    const namePatch = new THREE.Mesh(new THREE.PlaneGeometry(0.076, 0.028), matPatchName);
+    namePatch.position.set(0.074, 0.198, 0.111);
+    chest.add(namePatch);
+
+    // Clipped harness straps
+    [-0.088, 0.088].forEach(sx => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.34, 0.014), matHarness);
+      strap.position.set(sx, 0.10, 0.106);
+      strap.rotation.z = sx > 0 ? -0.05 : 0.05;
+      chest.add(strap);
+
+      const strapBack = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.34, 0.014), matHarness);
+      strapBack.position.set(sx, 0.10, -0.098);
+      chest.add(strapBack);
+
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.026, 0.018), matMetal);
+      clip.position.set(sx, 0.04, 0.112);
+      chest.add(clip);
+    });
+    const chestStrapCross = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.022, 0.014), matHarness);
+    chestStrapCross.position.set(0, 0.075, 0.112);
+    chest.add(chestStrapCross);
+
+    // Neck & Head
+    const neck = makePivot('neck', chest, 0, 0.255, 0.005);
+    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.054, 0.095, 16), matSkin);
+    neckMesh.position.set(0, 0.045, 0);
+    neckMesh.castShadow = true;
+    neck.add(neckMesh);
+
+    const head = makePivot('head', neck, 0, 0.095, 0.01);
+
+    // Sculpted softer oval cranium
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.098, 28, 24), matSkin);
+    cranium.scale.set(0.84, 1.07, 0.94);
+    cranium.position.set(0, 0.092, 0);
+    cranium.castShadow = cranium.receiveShadow = true;
+    head.add(cranium);
+
+    // Soft jawline / chin
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 16), matSkin);
+    jaw.scale.set(0.82, 0.86, 0.82);
+    jaw.position.set(0, 0.032, 0.019);
+    jaw.castShadow = true;
+    head.add(jaw);
+
+    // Subtle cheekbones
+    [-0.048, 0.048].forEach(cx => {
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.030, 14, 12), matSkin);
+      cheek.position.set(cx, 0.075, 0.056);
+      cheek.scale.set(1.1, 0.72, 0.85);
+      head.add(cheek);
+    });
+
+    // Subtle brow ridge
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.068, 6, 12), matSkin);
+    brow.rotation.z = Math.PI * 0.5;
+    brow.position.set(0, 0.118, 0.076);
+    brow.scale.set(1, 0.7, 0.72);
+    head.add(brow);
+
+    // Nose bridge & tip
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.044, 0.024), matSkin);
+    noseBridge.position.set(0, 0.088, 0.088);
+    noseBridge.rotation.x = -0.22;
+    head.add(noseBridge);
+    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), matSkin);
+    noseTip.position.set(0, 0.068, 0.098);
+    noseTip.scale.set(1.05, 0.82, 1.0);
+    head.add(noseTip);
+
+    // Lips
+    const upperLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0048, 0.026, 5, 10), matLip);
+    upperLip.rotation.z = Math.PI * 0.5;
+    upperLip.position.set(0, 0.040, 0.085);
+    head.add(upperLip);
+    const lowerLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0056, 0.022, 5, 10), matLip);
+    lowerLip.rotation.z = Math.PI * 0.5;
+    lowerLip.position.set(0, 0.031, 0.083);
+    head.add(lowerLip);
+
+    // Ears
+    [-0.080, 0.080].forEach(ex => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 10), matSkin);
+      ear.scale.set(0.45, 1.1, 0.72);
+      ear.position.set(ex, 0.086, -0.008);
+      head.add(ear);
+    });
+
+    // Recessed Eyes + animated upper eyelids
+    const eyelids = [];
+    const irises = [];
+    [-0.031, 0.031].forEach(ex => {
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 12, 10), matSocket);
+      socket.position.set(ex, 0.099, 0.072);
+      socket.scale.set(1.12, 0.76, 0.5);
+      head.add(socket);
+
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(ex, 0.099, 0.076);
+      head.add(eyeGroup);
+
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 14, 12), matSclera);
+      sclera.scale.set(1.15, 0.92, 0.85);
+      eyeGroup.add(sclera);
+
+      const iris = new THREE.Mesh(new THREE.CircleGeometry(0.0058, 16), matIris);
+      iris.position.set(0, 0, 0.0102);
+      eyeGroup.add(iris);
+      irises.push(iris);
+
+      const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.0029, 12), matPupil);
+      pupil.position.set(0, 0, 0.0105);
+      eyeGroup.add(pupil);
+
+      const catchL = new THREE.Mesh(new THREE.CircleGeometry(0.0014, 8), matCatchlight);
+      catchL.position.set(0.0022, 0.0024, 0.0108);
+      eyeGroup.add(catchL);
+
+      const lid = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0132, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        matSkin
+      );
+      lid.position.set(ex, 0.099, 0.076);
+      lid.rotation.x = -0.35; // open default
+      head.add(lid);
+      eyelids.push(lid);
+
+      // Eyebrow
+      const eyebrow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.0055, 0.008), matHairDark);
+      eyebrow.position.set(ex, 0.119, 0.082);
+      eyebrow.rotation.z = ex < 0 ? 0.14 : -0.14;
+      eyebrow.rotation.y = ex < 0 ? 0.18 : -0.18;
+      head.add(eyebrow);
+    });
+
+    // Short, layered feathered brown-blonde hair (grouped cap shells + strand locks)
+    const hairGroup = new THREE.Group();
+    head.add(hairGroup);
+
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.104, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      matHair
+    );
+    hairCrown.scale.set(0.88, 1.04, 0.98);
+    hairCrown.position.set(0, 0.104, -0.008);
+    hairCrown.rotation.x = -0.18;
+    hairCrown.castShadow = true;
+    hairGroup.add(hairCrown);
+
+    // Back layered feathered nape volume
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.092, 16, 14), matHairDark);
+    hairBack.scale.set(0.92, 0.92, 0.72);
+    hairBack.position.set(0, 0.095, -0.056);
+    hairBack.castShadow = true;
+    hairGroup.add(hairBack);
+
+    // Feathered wispy fringe locks across forehead
+    const fringeSpecs = [
+      [-0.045, 0.168, 0.068, 0.25, 0.15, 0.22, 0.036],
+      [-0.018, 0.176, 0.074, 0.18, 0.05, 0.08, 0.042],
+      [0.012, 0.175, 0.076, 0.18, -0.08, -0.12, 0.042],
+      [0.042, 0.166, 0.070, 0.26, -0.2, -0.26, 0.038],
+      [-0.064, 0.148, 0.052, 0.12, 0.45, 0.35, 0.042],
+      [0.066, 0.148, 0.052, 0.12, -0.45, -0.35, 0.042],
+    ];
+    fringeSpecs.forEach(([x, y, z, rx, ry, rz, len], idx) => {
+      const lock = new THREE.Mesh(
+        new THREE.ConeGeometry(0.022, len * 1.45, 7),
+        idx % 2 === 0 ? matHair : matHairDark
+      );
+      lock.scale.set(1.0, 1.0, 0.42);
+      lock.position.set(x, y, z);
+      lock.rotation.set(rx + Math.PI, ry, rz);
+      lock.castShadow = true;
+      hairGroup.add(lock);
+    });
+
+    // Side feathered tufts framing cheekbones/ears
+    [-1, 1].forEach(side => {
+      for (let i = 0; i < 4; i++) {
+        const tuft = new THREE.Mesh(
+          new THREE.ConeGeometry(0.024, 0.088 + i * 0.012, 6),
+          i % 2 === 0 ? matHair : matHairDark
+        );
+        tuft.scale.set(0.55, 1.0, 1.08);
+        tuft.position.set(side * (0.084 - i * 0.005), 0.118 - i * 0.022, 0.022 - i * 0.024);
+        tuft.rotation.set(0.18 + i * 0.08, side * 0.22, Math.PI + side * (0.14 - i * 0.05));
+        tuft.castShadow = true;
+        hairGroup.add(tuft);
+      }
+      // Back nape wispy tips
+      const nape = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.075, 6), matHairDark);
+      nape.scale.set(1.1, 1, 0.45);
+      nape.position.set(side * 0.035, 0.032, -0.086);
+      nape.rotation.set(Math.PI + 0.35, 0, side * 0.14);
+      hairGroup.add(nape);
+    });
+
+    // ─── Arms & Handheld Motion-Tracker Box ──────────────────────────────────
+    function buildArm(side) {
+      const sign = side === 'left' ? -1 : 1;
+      const shoulder = makePivot(`${side}Shoulder`, chest, sign * 0.192, 0.205, 0);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), matSuit);
+      cap.scale.set(0.95, 1.05, 0.92);
+      cap.castShadow = true;
+      shoulder.add(cap);
+
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.041, 0.185, 8, 12), matSuit);
+      upper.position.set(sign * 0.006, -0.115, 0);
+      upper.castShadow = upper.receiveShadow = true;
+      shoulder.add(upper);
+
+      // Shoulder patch plate
+      const sPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.044), matPatchNav);
+      sPatch.position.set(sign * 0.049, -0.065, 0);
+      sPatch.rotation.y = sign * Math.PI * 0.5;
+      shoulder.add(sPatch);
+
+      const elbow = makePivot(`${side}Elbow`, shoulder, sign * 0.01, -0.255, 0);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.033, 0.175, 8, 12), matSuit);
+      forearm.position.set(0, -0.11, 0);
+      forearm.castShadow = forearm.receiveShadow = true;
+      elbow.add(forearm);
+
+      // Sleeve cuff
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.033, 0.038, 12), matSuitDark);
+      cuff.position.set(0, -0.205, 0);
+      elbow.add(cuff);
+
+      const wrist = makePivot(`${side}Wrist`, elbow, 0, -0.23, 0);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.068, 0.026), matSkin);
+      hand.position.set(0, -0.032, 0);
+      hand.castShadow = true;
+      wrist.add(hand);
+
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.028, 4, 8), matSkin);
+      thumb.position.set(-sign * 0.026, -0.022, 0.012);
+      thumb.rotation.z = sign * 0.45;
+      wrist.add(thumb);
+
+      return { shoulder, elbow, wrist };
+    }
+    const leftArm = buildArm('left');
+    const rightArm = buildArm('right');
+
+    // Compact handheld sensor/motion-tracker box in right hand
+    const tracker = new THREE.Group();
+    tracker.position.set(-0.015, -0.048, 0.056);
+    tracker.rotation.set(-0.55, 0.15, 0);
+    rightArm.wrist.add(tracker);
+
+    const tBody = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.135, 0.044), matTrackerBody);
+    tBody.castShadow = true;
+    tracker.add(tBody);
+
+    const tScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.072), matTrackerDisplay);
+    tScreen.position.set(0, 0.022, 0.0235);
+    tracker.add(tScreen);
+
+    const tHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.08, 10), matHarness);
+    tHandle.position.set(0, -0.095, 0);
+    tracker.add(tHandle);
+
+    const tAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.005, 0.075, 8), matMetal);
+    tAnt.position.set(0.042, 0.095, -0.01);
+    tracker.add(tAnt);
+
+    const trackerLight = new THREE.PointLight(0x66ffb8, 0.65, 1.35, 1.8);
+    trackerLight.position.set(0, 0.03, 0.14);
+    tracker.add(trackerLight);
+
+    // ─── Legs & Heavy Utility Boots (feet planted flush at y = 0) ───────────
+    function buildLeg(side) {
+      const sign = side === 'left' ? -1 : 1;
+      const hip = makePivot(`${side}Hip`, hips, sign * 0.094, -0.03, 0);
+
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 8, 14), matSuit);
+      thigh.position.set(0, -0.20, 0);
+      thigh.castShadow = thigh.receiveShadow = true;
+      hip.add(thigh);
+
+      // Thigh strap
+      const tStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.068, 0.032, 14), matHarness);
+      tStrap.position.set(0, -0.21, 0);
+      hip.add(tStrap);
+
+      const knee = makePivot(`${side}Knee`, hip, 0, -0.41, 0);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.285, 8, 14), matSuit);
+      shin.position.set(0, -0.19, 0);
+      shin.castShadow = shin.receiveShadow = true;
+      knee.add(shin);
+
+      // Knee pad patch
+      const kPad = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.088, 0.022), matSuitDark);
+      kPad.position.set(0, -0.015, 0.052);
+      knee.add(kPad);
+
+      const ankle = makePivot(`${side}Ankle`, knee, 0, -0.39, 0);
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.050, 0.11, 14), matBoot);
+      bootShaft.position.set(0, 0.03, 0);
+      bootShaft.castShadow = true;
+      ankle.add(bootShaft);
+
+      // Boot sole bottom cleanly at ankle.y - 0.07 => total leg = 0.03+0.41+0.39+0.07 = 0.90 = hips.y
+      const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.054, 0.215), matBoot);
+      bootFoot.position.set(0, -0.028, 0.046);
+      bootFoot.castShadow = bootFoot.receiveShadow = true;
+      ankle.add(bootFoot);
+
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.022, 0.224), matHarness);
+      bootSole.position.set(0, -0.059, 0.046);
+      bootSole.receiveShadow = true;
+      ankle.add(bootSole);
+
+      const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), matBoot);
+      bootToe.scale.set(0.98, 0.58, 0.95);
+      bootToe.position.set(0, -0.029, 0.140);
+      ankle.add(bootToe);
+
+      return { hip, knee, ankle };
+    }
+    const leftLeg = buildLeg('left');
+    const rightLeg = buildLeg('right');
+
+    // Exact grounding offset safety check
+    lambert.updateMatrixWorld(true);
+    const footBox = new THREE.Box3().setFromObject(lambert);
+    lambert.position.y -= footBox.min.y;
+
+    // ─── Claustrophobic Nostromo Sensor Corridor ──────────────────────────────
+    const floorTex = makeFloorGrateTexture();
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorTex.color, bumpMap: floorTex.bump, bumpScale: 0.015,
+      roughnessMap: floorTex.rough, roughness: 0.55, metalness: 0.55
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 10), floorMat);
+    floor.rotation.x = -Math.PI * 0.5;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x262e31, roughness: 0.68, metalness: 0.42
+    });
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: 0x323b3f, roughness: 0.56, metalness: 0.52
+    });
+    const pipeMat = new THREE.MeshStandardMaterial({
+      color: 0x3f4749, roughness: 0.48, metalness: 0.66
+    });
+    const glowCoolMat = new THREE.MeshBasicMaterial({ color: 0xcbeee8 });
+    const glowAmberMat = new THREE.MeshBasicMaterial({ color: 0xffb357 });
+    const glowGreenMat = new THREE.MeshBasicMaterial({ color: 0x5df2b0 });
+
+    // Back bulkhead wall + corridor sides
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 0.16), wallMat);
+    backWall.position.set(0, 1.5, -2.0);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    [-2.05, 2.05].forEach(wx => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.0, 6.4), wallMat);
+      side.position.set(wx, 1.5, 0.4);
+      side.receiveShadow = true;
+      scene.add(side);
+    });
+
+    // Ribbed octagonal Nostromo arches
+    for (let z = -1.65; z <= 1.55; z += 1.05) {
+      [-1.84, 1.84].forEach(rx => {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.75, 0.18), ribMat);
+        rib.position.set(rx, 1.375, z);
+        rib.receiveShadow = true;
+        scene.add(rib);
+
+        const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.18), ribMat);
+        gusset.position.set(rx * 0.87, 2.52, z);
+        gusset.rotation.z = rx < 0 ? 0.55 : -0.55;
+        scene.add(gusset);
+      });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 0.18), ribMat);
+      beam.position.set(0, 2.72, z);
+      scene.add(beam);
+
+      // Overhead fluorescent light strip
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.10), glowCoolMat);
+      strip.position.set(0, 2.61, z);
+      scene.add(strip);
+    }
+
+    // Side sensor console bay & wall pipes
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.05, 1.25), ribMat);
+    consoleBox.position.set(-1.62, 0.525, -0.75);
+    consoleBox.receiveShadow = true;
+    scene.add(consoleBox);
+
+    const consolePanel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.92), new THREE.MeshStandardMaterial({
+      color: 0x161d20, roughness: 0.42, metalness: 0.35
+    }));
+    consolePanel.position.set(-1.58, 1.18, -0.75);
+    consolePanel.rotation.z = -0.35;
+    scene.add(consolePanel);
+
+    const consoleLights = [];
+    for (let i = 0; i < 6; i++) {
+      const m = i % 2 === 0 ? glowGreenMat : glowAmberMat;
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.06), m);
+      dot.position.set(-1.38, 1.22 + (i % 3) * 0.06, -0.98 + i * 0.08);
+      scene.add(dot);
+      consoleLights.push(dot);
+    }
+
+    // Wall conduits
+    [0.45, 0.72, 1.95, 2.18].forEach(py => {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 5.2, 10), pipeMat);
+      pipe.rotation.x = Math.PI * 0.5;
+      pipe.position.set(1.88, py, 0.2);
+      scene.add(pipe);
+    });
+
+    // ─── Lighting Rig ────────────────────────────────────────────────────────
+    const ambient = new THREE.HemisphereLight(0x88b4b0, 0x1b2022, 0.48);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xdaf4ee, 2.05);
+    keyLight.position.set(0.6, 3.1, 1.9);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 9;
+    keyLight.shadow.camera.left = -1.6;
+    keyLight.shadow.camera.right = 1.6;
+    keyLight.shadow.camera.top = 2.4;
+    keyLight.shadow.camera.bottom = -0.3;
+    keyLight.shadow.bias = -0.0006;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x74d8b8, 1.45);
+    rimLight.position.set(-1.8, 2.0, -1.9);
+    scene.add(rimLight);
+
+    const bounceLight = new THREE.PointLight(0x7de8be, 0.75, 4.5, 1.6);
+    bounceLight.position.set(-1.2, 1.35, -0.5);
+    scene.add(bounceLight);
+
+    // ─── State & UI Controls ─────────────────────────────────────────────────
+    let poseMode = 'idle';
+    let moodMode = 'cool';
+    let camTargetPos = null;
+    let camTargetLook = null;
+
+    function setActive(groupIds, activeId) {
+      groupIds.forEach(id => document.getElementById(id).classList.toggle('active', id === activeId));
+    }
+
+    document.getElementById('poseIdle').addEventListener('click', () => {
+      poseMode = 'idle';
+      setActive(['poseIdle', 'poseAnxious'], 'poseIdle');
+    });
+    document.getElementById('poseAnxious').addEventListener('click', () => {
+      poseMode = 'anxious';
+      setActive(['poseIdle', 'poseAnxious'], 'poseAnxious');
+    });
+
+    function applyMood(mode) {
+      moodMode = mode;
+      if (mode === 'cool') {
+        keyLight.color.setHex(0xdaf4ee);
+        keyLight.intensity = 2.05;
+        rimLight.color.setHex(0x74d8b8);
+        rimLight.intensity = 1.45;
+        bounceLight.color.setHex(0x7de8be);
+        bounceLight.intensity = 0.75;
+        trackerLight.color.setHex(0x66ffb8);
+        scene.fog.color.setHex(0x0a1013);
+        scene.background.setHex(0x090d10);
+        glowCoolMat.color.setHex(0xcbeee8);
+      } else {
+        keyLight.color.setHex(0xffc988);
+        keyLight.intensity = 1.65;
+        rimLight.color.setHex(0xff9248);
+        rimLight.intensity = 1.55;
+        bounceLight.color.setHex(0x62f2aa);
+        bounceLight.intensity = 0.95;
+        trackerLight.color.setHex(0xffb85c);
+        scene.fog.color.setHex(0x130e0b);
+        scene.background.setHex(0x110c09);
+        glowCoolMat.color.setHex(0xffbe7a);
+      }
+      setActive(['moodCool', 'moodAmber'], mode === 'cool' ? 'moodCool' : 'moodAmber');
+    }
+    document.getElementById('moodCool').addEventListener('click', () => applyMood('cool'));
+    document.getElementById('moodAmber').addEventListener('click', () => applyMood('amber'));
+
+    function goCam(pos, target, btnId) {
+      camTargetPos = new THREE.Vector3(...pos);
+      camTargetLook = new THREE.Vector3(...target);
+      setActive(['camHero', 'camFace', 'camFull'], btnId);
+    }
+    document.getElementById('camHero').addEventListener('click', () => goCam([1.18, 1.38, 2.38], [0, 1.06, 0], 'camHero'));
+    document.getElementById('camFace').addEventListener('click', () => goCam([0.36, 1.56, 0.96], [0, 1.48, 0.02], 'camFace'));
+    document.getElementById('camFull').addEventListener('click', () => goCam([1.55, 1.18, 3.35], [0, 0.88, 0], 'camFull'));
+
+    document.getElementById('autoRotateToggle').addEventListener('change', (e) => {
+      controls.autoRotate = e.target.checked;
+      controls.autoRotateSpeed = 0.9;
+    });
+    controls.addEventListener('start', () => {
+      camTargetPos = null;
+      camTargetLook = null;
+    });
+
+    // ─── Animation Loop (Idle / Anxious + Blinks + Tracker Sweep) ────────────
+    let blinkTimer = 1.6;
+    let blinkProg = 0;
+    const clock = new THREE.Clock();
+
+    function damp(curr, target, rate, dt) {
+      return THREE.MathUtils.lerp(curr, target, 1 - Math.exp(-rate * dt));
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      const isAnx = poseMode === 'anxious';
+
+      // Camera smooth preset lerp
+      if (camTargetPos && camTargetLook) {
+        camera.position.lerp(camTargetPos, 1 - Math.exp(-5.5 * dt));
+        controls.target.lerp(camTargetLook, 1 - Math.exp(-5.5 * dt));
+        if (camera.position.distanceTo(camTargetPos) < 0.01) {
+          camTargetPos = null; camTargetLook = null;
+        }
+      }
+
+      // Natural/anxious blinking
+      blinkTimer -= dt;
+      if (blinkTimer <= 0) {
+        blinkProg = 1.0;
+        blinkTimer = isAnx ? (1.2 + Math.random() * 1.4) : (2.8 + Math.random() * 2.6);
+      }
+      if (blinkProg > 0) blinkProg = Math.max(0, blinkProg - dt * (isAnx ? 8.5 : 6.2));
+      const lidClosed = Math.sin(blinkProg * Math.PI);
+      eyelids.forEach(lid => {
+        lid.rotation.x = THREE.MathUtils.lerp(isAnx ? -0.48 : -0.34, 0.36, lidClosed);
+      });
+
+      // Tracker screen update & subtle bounce
+      trackerScreen.update(t, isAnx);
+      trackerLight.intensity = (isAnx ? 0.95 : 0.55) + 0.14 * Math.sin(t * (isAnx ? 7.0 : 2.5));
+
+      // Console indicator pulse
+      consoleLights.forEach((dot, i) => {
+        dot.visible = Math.sin(t * (2.2 + i * 0.7) + i) > -0.35;
+      });
+
+      // Breathing & subtle micro-tremor
+      const breath = Math.sin(t * (isAnx ? 2.65 : 1.45));
+      const tremor = isAnx ? (Math.sin(t * 17.3) * 0.004 + Math.cos(t * 11.7) * 0.003) : 0;
+
+      // Grounded stance targets
+      const targetHipX = isAnx ? 0.018 : 0.024;
+      const targetSpineZ = isAnx ? -0.02 : -0.035;
+      const targetSpineX = isAnx ? 0.11 : 0.04;
+      const targetHeadX = isAnx ? 0.08 : (0.04 + Math.sin(t * 0.65) * 0.035);
+      const targetHeadY = isAnx ? (Math.sin(t * 0.9) * 0.06) : (Math.sin(t * 0.42) * 0.16);
+
+      hips.position.x = damp(hips.position.x, targetHipX + tremor * 0.4, 5, dt);
+      hips.rotation.y = damp(hips.rotation.y, isAnx ? -0.14 : -0.08, 5, dt);
+      hips.rotation.z = damp(hips.rotation.z, isAnx ? 0.02 : 0.035, 5, dt);
+
+      spine.rotation.x = damp(spine.rotation.x, targetSpineX + breath * 0.012, 5, dt);
+      spine.rotation.z = damp(spine.rotation.z, targetSpineZ, 5, dt);
+      chest.scale.y = 1 + breath * (isAnx ? 0.016 : 0.009);
+      chest.scale.z = 1 + breath * (isAnx ? 0.022 : 0.012);
+
+      neck.rotation.x = damp(neck.rotation.x, isAnx ? 0.09 : 0.045, 5, dt);
+      head.rotation.x = damp(head.rotation.x, targetHeadX + tremor * 0.6, 6, dt);
+      head.rotation.y = damp(head.rotation.y, targetHeadY + tremor, 6, dt);
+      head.rotation.z = damp(head.rotation.z, isAnx ? -0.05 : 0.03, 5, dt);
+
+      // Left arm: near belt/harness strap (idle) or drawn tight (anxious)
+      leftArm.shoulder.rotation.x = damp(leftArm.shoulder.rotation.x, isAnx ? -0.34 : -0.14, 5, dt);
+      leftArm.shoulder.rotation.z = damp(leftArm.shoulder.rotation.z, isAnx ? 0.20 : 0.14, 5, dt);
+      leftArm.shoulder.position.y = damp(leftArm.shoulder.position.y, isAnx ? 0.222 : 0.205, 5, dt);
+      leftArm.elbow.rotation.x = damp(leftArm.elbow.rotation.x, isAnx ? -1.18 : -0.68, 5, dt);
+      leftArm.elbow.rotation.z = damp(leftArm.elbow.rotation.z, isAnx ? -0.22 : -0.18, 5, dt);
+      leftArm.wrist.rotation.z = damp(leftArm.wrist.rotation.z, isAnx ? 0.18 : 0.1, 5, dt);
+
+      // Right arm: holds handheld tracker box
+      rightArm.shoulder.rotation.x = damp(rightArm.shoulder.rotation.x, (isAnx ? -0.78 : -0.48) + tremor * 1.4, 6, dt);
+      rightArm.shoulder.rotation.z = damp(rightArm.shoulder.rotation.z, isAnx ? -0.18 : -0.14, 5, dt);
+      rightArm.shoulder.position.y = damp(rightArm.shoulder.position.y, isAnx ? 0.222 : 0.205, 5, dt);
+      rightArm.elbow.rotation.x = damp(rightArm.elbow.rotation.x, (isAnx ? -1.08 : -0.92) + tremor * 1.5, 6, dt);
+      rightArm.elbow.rotation.y = damp(rightArm.elbow.rotation.y, isAnx ? 0.28 : 0.16, 5, dt);
+      rightArm.wrist.rotation.x = damp(rightArm.wrist.rotation.x, isAnx ? 0.18 : 0.25, 5, dt);
+
+      // Legs stay planted with slight weight shift on left leg
+      leftLeg.hip.rotation.z = damp(leftLeg.hip.rotation.z, -0.04, 5, dt);
+      rightLeg.hip.rotation.z = damp(rightLeg.hip.rotation.z, 0.055, 5, dt);
+      rightLeg.hip.rotation.x = damp(rightLeg.hip.rotation.x, isAnx ? -0.07 : -0.03, 5, dt);
+      rightLeg.knee.rotation.x = damp(rightLeg.knee.rotation.x, isAnx ? 0.12 : 0.05, 5, dt);
+      rightLeg.ankle.rotation.x = damp(rightLeg.ankle.rotation.x, isAnx ? -0.05 : -0.02, 5, dt);
+
+      // Subtle eye shift
+      const eyeShiftX = Math.sin(t * (isAnx ? 1.4 : 0.55)) * 0.0014;
+      irises.forEach(ir => { ir.position.x = eyeShiftX; });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Samuel Brett — Nostromo Engineering Tech (1979)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090807;
+      --panel: rgba(16, 13, 10, 0.82);
+      --border: rgba(218, 168, 92, 0.24);
+      --accent: #e0a650;
+      --steel: #7ba8cc;
+      --text: #eae2d6;
+      --muted: #a69988;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hud {
+      position: fixed; top: 18px; left: 18px; z-index: 10;
+      width: 268px; padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+      user-select: none;
+    }
+    .tag {
+      font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 4px;
+    }
+    h1 { font-size: 17px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 2px; }
+    .sub { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+
+    .section { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .label {
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      flex: 1 1 auto;
+      appearance: none; cursor: pointer;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11.5px; font-weight: 500;
+      padding: 6px 8px;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    button:hover { background: rgba(224,166,80,0.14); border-color: rgba(224,166,80,0.42); }
+    button.active {
+      background: rgba(224,166,80,0.22);
+      border-color: var(--accent);
+      color: #fff6e6;
+    }
+    button.steel.active {
+      background: rgba(123,168,204,0.22);
+      border-color: var(--steel);
+      color: #e8f3fc;
+    }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; margin-top: 2px;
+    }
+    .switch { position: relative; width: 36px; height: 20px; cursor: pointer; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; border-radius: 20px;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.18);
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #d8d0c4; transition: 0.2s;
+    }
+    .switch input:checked + .slider {
+      background: rgba(224,166,80,0.38); border-color: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px); background: #fff;
+    }
+
+    #hint {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      font-size: 11px; color: rgba(235,224,210,0.58);
+      background: rgba(12,10,8,0.62); border: 1px solid rgba(255,255,255,0.08);
+      padding: 5px 12px; border-radius: 999px; backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="tag">USCSS Nostromo · C-Deck Chains</div>
+    <h1>Samuel Brett</h1>
+    <div class="sub">Engineering Tech · ~1.78 m articulated rig</div>
+
+    <div class="section">
+      <div class="label">Pose</div>
+      <div class="row">
+        <button id="poseIdle" class="active">Idle Slouch</button>
+        <button id="poseSearching">Searching Rafters</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">Lighting Mood</div>
+      <div class="row">
+        <button id="moodAmber" class="active">Warm + Steel</button>
+        <button id="moodSteam" class="steel">Steam Bay</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">Camera Preset</div>
+      <div class="row">
+        <button id="camHero" class="active">3/4 Hero</button>
+        <button id="camFace">Face</button>
+        <button id="camFull">Full</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="toggle-row">
+        <span>Auto-Rotate</span>
+        <label class="switch">
+          <input type="checkbox" id="autoRotateToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // ─── Renderer, Scene & PMREM Environment ─────────────────────────────────
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0a08);
+    scene.fog = new THREE.FogExp2(0x100d0a, 0.13);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.28;
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(1.22, 1.44, 2.52);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0.0, 1.12, 0.0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 6.5;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
+
+    // ─── Procedural Canvas Textures ──────────────────────────────────────────
+    function makeWeatheredSkinTextures() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const rghC = document.createElement('canvas'); rghC.width = rghC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rCtx = rghC.getContext('2d');
+      const rand = mulberry32(5521);
+
+      const grad = cCtx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0.0, '#c79f83');
+      grad.addColorStop(0.45, '#bd9376');
+      grad.addColorStop(0.75, '#a88169');
+      grad.addColorStop(1.0, '#96705b');
+      cCtx.fillStyle = grad; cCtx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#808080'; bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#b4b4b4'; rCtx.fillRect(0, 0, size, size);
+
+      // Under-eye fatigue & weathered grime
+      cCtx.fillStyle = 'rgba(72,56,52,0.22)';
+      cCtx.beginPath(); cCtx.ellipse(size * 0.36, size * 0.42, 46, 18, 0, 0, Math.PI * 2); cCtx.fill();
+      cCtx.beginPath(); cCtx.ellipse(size * 0.64, size * 0.42, 46, 18, 0, 0, Math.PI * 2); cCtx.fill();
+
+      // Stubble on lower jaw/chin
+      for (let i = 0; i < 4200; i++) {
+        const x = rand() * size;
+        const y = size * 0.56 + rand() * size * 0.42;
+        const alpha = 0.08 + rand() * 0.16;
+        cCtx.fillStyle = rand() > 0.25 ? `rgba(52,44,38,${alpha})` : `rgba(148,142,135,${alpha * 0.8})`;
+        cCtx.fillRect(x, y, 1.4, 1.6);
+        bCtx.fillStyle = `rgb(${95 + Math.floor(rand() * 55)},${95 + Math.floor(rand() * 55)},${95 + Math.floor(rand() * 55)})`;
+        bCtx.fillRect(x, y, 1.3, 1.3);
+      }
+
+      // Pores & light grease smudges
+      for (let i = 0; i < 5200; i++) {
+        const x = rand() * size, y = rand() * size;
+        const r = 0.7 + rand() * 1.6;
+        cCtx.fillStyle = rand() > 0.5 ? `rgba(255,235,215,0.03)` : `rgba(48,36,26,0.055)`;
+        cCtx.fillRect(x, y, r, r);
+        const rv = Math.floor(150 + rand() * 68);
+        rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rCtx.fillRect(x, y, r, r);
+      }
+
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      const rough = new THREE.CanvasTexture(rghC);
+      [color, bump, rough].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+      return { color, bump, rough };
+    }
+
+    function makeRetroShirtTexture() {
+      const size = 256;
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      const rand = mulberry32(8841);
+
+      // Loud 1979 faded Hawaiian/geometric shirt base
+      ctx.fillStyle = '#2d6266';
+      ctx.fillRect(0, 0, size, size);
+
+      // Geometric / tropical fronds & retro diamonds
+      const palette = ['#d89c43', '#c85a3a', '#e8dfc5', '#4b8f8c', '#7fa15b'];
+      for (let i = 0; i < 42; i++) {
+        const x = rand() * size, y = rand() * size;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rand() * Math.PI * 2);
+        ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+        if (i % 3 === 0) {
+          // Retro leaf/frond shape
+          ctx.beginPath(); ctx.ellipse(0, 0, 18 + rand() * 14, 6 + rand() * 5, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (i % 3 === 1) {
+          // Geometric diamond
+          ctx.fillRect(-9, -9, 18, 18);
+        } else {
+          // Burst circle
+          ctx.beginPath(); ctx.arc(0, 0, 7 + rand() * 7, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+      // Subtle weave wear
+      for (let y = 0; y < size; y += 3) {
+        ctx.fillStyle = 'rgba(0,0,0,0.08)';
+        ctx.fillRect(0, y, size, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1.5, 1.5);
+      return tex;
+    }
+
+    function makeQuiltedJacketTextures() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const rghC = document.createElement('canvas'); rghC.width = rghC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rCtx = rghC.getContext('2d');
+      const rand = mulberry32(6619);
+
+      cCtx.fillStyle = '#4e503d'; cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#888888'; bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#d4d4d4'; rCtx.fillRect(0, 0, size, size);
+
+      // Diamond quilt stitching
+      const step = 48;
+      cCtx.strokeStyle = 'rgba(30,32,22,0.45)'; cCtx.lineWidth = 2.5;
+      bCtx.strokeStyle = '#383838'; bCtx.lineWidth = 4;
+      for (let i = -size; i < size * 2; i += step) {
+        cCtx.beginPath(); cCtx.moveTo(i, 0); cCtx.lineTo(i + size, size); cCtx.stroke();
+        cCtx.beginPath(); cCtx.moveTo(i, size); cCtx.lineTo(i + size, 0); cCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i + size, size); bCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(i, size); bCtx.lineTo(i + size, 0); bCtx.stroke();
+      }
+      // Oil scuffs & grime mottling
+      for (let i = 0; i < 42; i++) {
+        const x = rand() * size, y = rand() * size;
+        const rad = 18 + rand() * 52;
+        const g = cCtx.createRadialGradient(x, y, 2, x, y, rad);
+        g.addColorStop(0, 'rgba(30,28,20,0.18)');
+        g.addColorStop(1, 'rgba(30,28,20,0)');
+        cCtx.fillStyle = g; cCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      const rough = new THREE.CanvasTexture(rghC);
+      [color, bump, rough].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.6, 1.6); });
+      return { color, bump, rough };
+    }
+
+    function makeTrouserTexture() {
+      const size = 256;
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      const rand = mulberry32(2237);
+      ctx.fillStyle = '#3b3c3a'; ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 1600; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(20,18,14,0.07)';
+        ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 3, 2 + rand() * 3);
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function makeCapPatch() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1b2733'; ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#d9b56c'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 240, 112);
+      ctx.fillStyle = '#f2e8cf'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '800 34px monospace'; ctx.fillText('NOSTROMO', 128, 52);
+      ctx.fillStyle = '#d9b56c'; ctx.font = '700 22px monospace'; ctx.fillText('USCSS · 1809246', 128, 88);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeFloorGrateTexture() {
+      const size = 512;
+      const colC = document.createElement('canvas'); colC.width = colC.height = size;
+      const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = size;
+      const cCtx = colC.getContext('2d');
+      const bCtx = bmpC.getContext('2d');
+      const rand = mulberry32(1904);
+
+      cCtx.fillStyle = '#11100e'; cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#202020'; bCtx.fillRect(0, 0, size, size);
+      cCtx.strokeStyle = '#36312a'; cCtx.lineWidth = 10;
+      bCtx.strokeStyle = '#c4c4c4'; bCtx.lineWidth = 10;
+      for (let i = 0; i <= size; i += 32) {
+        cCtx.beginPath(); cCtx.moveTo(i, 0); cCtx.lineTo(i, size); cCtx.stroke();
+        cCtx.beginPath(); cCtx.moveTo(0, i); cCtx.lineTo(size, i); cCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i, size); bCtx.stroke();
+        bCtx.beginPath(); bCtx.moveTo(0, i); bCtx.lineTo(size, i); bCtx.stroke();
+      }
+      for (let i = 0; i < 400; i++) {
+        cCtx.fillStyle = `rgba(110,72,42,${rand() * 0.09})`;
+        cCtx.fillRect(rand() * size, rand() * size, 3 + rand() * 9, 3 + rand() * 6);
+      }
+      const color = new THREE.CanvasTexture(colC); color.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(bmpC);
+      [color, bump].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); });
+      return { color, bump };
+    }
+
+    // ─── Shared Materials ────────────────────────────────────────────────────
+    const skinTex = makeWeatheredSkinTextures();
+    const jacketTex = makeQuiltedJacketTextures();
+
+    const matSkin = new THREE.MeshStandardMaterial({
+      map: skinTex.color, bumpMap: skinTex.bump, bumpScale: 0.005,
+      roughnessMap: skinTex.rough, roughness: 0.78, metalness: 0.02
+    });
+    const matShirt = new THREE.MeshStandardMaterial({
+      map: makeRetroShirtTexture(), roughness: 0.86, metalness: 0.02
+    });
+    const matJacket = new THREE.MeshStandardMaterial({
+      map: jacketTex.color, bumpMap: jacketTex.bump, bumpScale: 0.011,
+      roughnessMap: jacketTex.rough, roughness: 0.88, metalness: 0.04
+    });
+    const matJacketTrim = new THREE.MeshStandardMaterial({
+      color: 0x3a3b2c, roughness: 0.85, metalness: 0.06
+    });
+    const matTrousers = new THREE.MeshStandardMaterial({
+      map: makeTrouserTexture(), roughness: 0.90, metalness: 0.03
+    });
+    const matBelt = new THREE.MeshStandardMaterial({
+      color: 0x2a221b, roughness: 0.74, metalness: 0.1
+    });
+    const matBoot = new THREE.MeshStandardMaterial({
+      color: 0x231c16, roughness: 0.68, metalness: 0.1
+    });
+    const matMetal = new THREE.MeshStandardMaterial({
+      color: 0x8f8a82, roughness: 0.34, metalness: 0.82
+    });
+    const matCap = new THREE.MeshStandardMaterial({
+      color: 0x3a423c, roughness: 0.84, metalness: 0.04
+    });
+    const matCapBrim = new THREE.MeshStandardMaterial({
+      color: 0x2c332e, roughness: 0.78, metalness: 0.05
+    });
+    const matCapPatch = new THREE.MeshStandardMaterial({
+      map: makeCapPatch(), roughness: 0.76, metalness: 0.04
+    });
+    const matHair = new THREE.MeshStandardMaterial({
+      color: 0x45413d, roughness: 0.88, metalness: 0.04
+    });
+    const matSocket = new THREE.MeshStandardMaterial({ color: 0x32241f, roughness: 0.92 });
+    const matSclera = new THREE.MeshStandardMaterial({ color: 0xe2ddd4, roughness: 0.25 });
+    const matIris = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.16 });
+    const matPupil = new THREE.MeshStandardMaterial({ color: 0x090808, roughness: 0.1 });
+    const matCatch = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const matLip = new THREE.MeshStandardMaterial({ color: 0x8c5e50, roughness: 0.62 });
+
+    // ─── Build Samuel Brett (~1.78m Articulated Rig) ─────────────────────────
+    const brett = new THREE.Group();
+    brett.name = 'brett';
+    scene.add(brett);
+
+    const joints = {};
+    function makePivot(name, parent, x = 0, y = 0, z = 0) {
+      const g = new THREE.Group();
+      g.name = name;
+      g.position.set(x, y, z);
+      parent.add(g);
+      joints[name] = g;
+      return g;
+    }
+
+    const hips = makePivot('hips', brett, 0, 0.94, 0);
+
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.135, 0.185), matTrousers);
+    pelvis.position.set(0, 0.02, 0);
+    pelvis.castShadow = pelvis.receiveShadow = true;
+    hips.add(pelvis);
+
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.302, 0.046, 0.202), matBelt);
+    belt.position.set(0, 0.072, 0);
+    belt.castShadow = true;
+    hips.add(belt);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.050, 0.024), matMetal);
+    buckle.position.set(0, 0.072, 0.105);
+    hips.add(buckle);
+
+    // Belt pouch + dangling metal chain/hook
+    const hipPouch = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.082, 0.046), matBelt);
+    hipPouch.position.set(-0.145, 0.048, 0.04);
+    hipPouch.rotation.y = -0.35;
+    hipPouch.castShadow = true;
+    hips.add(hipPouch);
+
+    const chainGroup = new THREE.Group();
+    chainGroup.position.set(0.148, 0.062, 0.065);
+    hips.add(chainGroup);
+    for (let i = 0; i < 6; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0028, 6, 12), matMetal);
+      link.position.set(0.004 * Math.sin(i * 0.5), -i * 0.020, 0);
+      link.rotation.y = i % 2 === 0 ? 0 : Math.PI * 0.5;
+      chainGroup.add(link);
+    }
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0035, 6, 14, Math.PI * 1.45), matMetal);
+    hook.position.set(0, -0.125, 0);
+    hook.rotation.z = -0.6;
+    chainGroup.add(hook);
+
+    // Spine & Lean Torso (layered retro shirt + open quilted jacket)
+    const spine = makePivot('spine', hips, 0, 0.115, 0);
+    const shirtCore = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.128, 0.24, 16), matShirt);
+    shirtCore.position.set(0, 0.09, 0.012);
+    shirtCore.scale.set(1.02, 1, 0.72);
+    shirtCore.castShadow = shirtCore.receiveShadow = true;
+    spine.add(shirtCore);
+
+    const chest = makePivot('chest', spine, 0, 0.17, 0);
+    const chestShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.132, 0.26, 18), matShirt);
+    chestShirt.position.set(0, 0.115, 0.012);
+    chestShirt.scale.set(1.04, 1, 0.72);
+    chestShirt.castShadow = chestShirt.receiveShadow = true;
+    chest.add(chestShirt);
+
+    // Open olive-drab quilted jacket back + left/right front panels
+    const jacketBack = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.156, 0.44, 18, 1, false, Math.PI * 0.62, Math.PI * 1.76), matJacket);
+    jacketBack.position.set(0, 0.025, -0.008);
+    jacketBack.scale.set(1.08, 1, 0.80);
+    jacketBack.castShadow = jacketBack.receiveShadow = true;
+    chest.add(jacketBack);
+
+    [-1, 1].forEach(side => {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.43, 0.068), matJacket);
+      panel.position.set(side * 0.106, 0.028, 0.088);
+      panel.rotation.y = side * -0.18;
+      panel.castShadow = panel.receiveShadow = true;
+      chest.add(panel);
+
+      // Jacket chest pocket
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.018), matJacketTrim);
+      pocket.position.set(side * 0.105, 0.115, 0.126);
+      pocket.rotation.y = side * -0.18;
+      chest.add(pocket);
+
+      // Open retro shirt collar wings
+      const sCollar = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.062, 0.016), matShirt);
+      sCollar.position.set(side * 0.056, 0.236, 0.078);
+      sCollar.rotation.set(-0.35, side * -0.35, side * 0.28);
+      chest.add(sCollar);
+    });
+
+    // Jacket stand collar behind neck
+    const jCollar = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.022, 8, 20, Math.PI * 1.15), matJacketTrim);
+    jCollar.position.set(0, 0.242, -0.012);
+    jCollar.rotation.set(Math.PI * 0.5, 0, Math.PI * -0.075);
+    chest.add(jCollar);
+
+    // Neck & Gaunt Weathered Head
+    const neck = makePivot('neck', chest, 0, 0.25, 0.012);
+    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.105, 16), matSkin);
+    neckMesh.position.set(0, 0.048, 0);
+    neckMesh.castShadow = true;
+    neck.add(neckMesh);
+
+    const head = makePivot('head', neck, 0, 0.10, 0.012);
+
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.098, 28, 22), matSkin);
+    cranium.scale.set(0.83, 1.10, 0.94);
+    cranium.position.set(0, 0.096, 0);
+    cranium.castShadow = cranium.receiveShadow = true;
+    head.add(cranium);
+
+    // Hollower gaunt jawline
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.082, 0.112), matSkin);
+    jaw.position.set(0, 0.036, 0.022);
+    jaw.castShadow = true;
+    head.add(jaw);
+
+    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 12), matSkin);
+    chin.scale.set(1.05, 0.85, 0.95);
+    chin.position.set(0, 0.008, 0.052);
+    head.add(chin);
+
+    // Defined nose bridge
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.052, 0.028), matSkin);
+    noseBridge.position.set(0, 0.090, 0.090);
+    noseBridge.rotation.x = -0.26;
+    head.add(noseBridge);
+    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), matSkin);
+    noseTip.position.set(0, 0.068, 0.104);
+    noseTip.scale.set(1.0, 0.82, 1.1);
+    head.add(noseTip);
+
+    // Tired mouth
+    const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.032, 4, 10), matLip);
+    mouth.rotation.z = Math.PI * 0.5;
+    mouth.position.set(0, 0.034, 0.084);
+    head.add(mouth);
+
+    // Ears
+    [-0.082, 0.082].forEach(ex => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), matSkin);
+      ear.scale.set(0.45, 1.12, 0.72);
+      ear.position.set(ex, 0.086, -0.006);
+      head.add(ear);
+    });
+
+    // Recessed eyes + eyelids
+    const eyelids = [];
+    [-0.031, 0.031].forEach(ex => {
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 12, 10), matSocket);
+      socket.position.set(ex, 0.102, 0.072);
+      socket.scale.set(1.14, 0.78, 0.52);
+      head.add(socket);
+
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(ex, 0.102, 0.076);
+      head.add(eyeGroup);
+
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0112, 12, 10), matSclera);
+      sclera.scale.set(1.1, 0.88, 0.82);
+      eyeGroup.add(sclera);
+
+      const iris = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 14), matIris);
+      iris.position.set(0, 0, 0.0098);
+      eyeGroup.add(iris);
+
+      const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.0028, 10), matPupil);
+      pupil.position.set(0, 0, 0.0101);
+      eyeGroup.add(pupil);
+
+      const catchL = new THREE.Mesh(new THREE.CircleGeometry(0.0014, 8), matCatch);
+      catchL.position.set(0.002, 0.0022, 0.0104);
+      eyeGroup.add(catchL);
+
+      const lid = new THREE.Mesh(
+        new THREE.SphereGeometry(0.013, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
+        matSkin
+      );
+      lid.position.set(ex, 0.102, 0.076);
+      lid.rotation.x = -0.26;
+      head.add(lid);
+      eyelids.push(lid);
+
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.007, 0.01), matHair);
+      brow.position.set(ex, 0.123, 0.082);
+      brow.rotation.z = ex < 0 ? 0.1 : -0.1;
+      head.add(brow);
+    });
+
+    // Short dark/grey-flecked hair tufts at temples and nape under the cap
+    [-0.076, 0.076].forEach(tx => {
+      const tuft = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.056, 0.068), matHair);
+      tuft.position.set(tx, 0.105, -0.022);
+      head.add(tuft);
+    });
+    const napeHair = new THREE.Mesh(new THREE.BoxGeometry(0.124, 0.048, 0.056), matHair);
+    napeHair.position.set(0, 0.068, -0.072);
+    head.add(napeHair);
+
+    // Signature Trucker / Mechanic Cap (crown + curved angled brim + Nostromo patch)
+    const capGroup = new THREE.Group();
+    capGroup.position.set(0, 0.132, -0.002);
+    capGroup.rotation.x = -0.10;
+    head.add(capGroup);
+
+    const capCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.104, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      matCap
+    );
+    capCrown.scale.set(0.92, 0.94, 1.04);
+    capCrown.castShadow = true;
+    capGroup.add(capCrown);
+
+    const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.098, 0.038, 22), matCapBrim);
+    capBand.scale.set(0.94, 1, 1.04);
+    capBand.position.set(0, 0.012, 0);
+    capGroup.add(capBand);
+
+    const capFront = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.062, 0.026), matCap);
+    capFront.position.set(0, 0.045, 0.088);
+    capFront.rotation.x = -0.18;
+    capGroup.add(capFront);
+
+    const capPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.042), matCapPatch);
+    capPatch.position.set(0, 0.046, 0.103);
+    capPatch.rotation.x = -0.18;
+    capGroup.add(capPatch);
+
+    const capBrim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.092, 0.098, 0.011, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+      matCapBrim
+    );
+    capBrim.scale.set(1.02, 1, 1.28);
+    capBrim.position.set(0, 0.008, 0.068);
+    capBrim.rotation.x = 0.14;
+    capBrim.castShadow = true;
+    capGroup.add(capBrim);
+
+    // ─── Arms ────────────────────────────────────────────────────────────────
+    function buildArm(side) {
+      const sign = side === 'left' ? -1 : 1;
+      const shoulder = makePivot(`${side}Shoulder`, chest, sign * 0.205, 0.195, 0);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.060, 14, 12), matJacket);
+      cap.scale.set(0.96, 1.02, 0.96);
+      cap.castShadow = true;
+      shoulder.add(cap);
+
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.195, 8, 12), matJacket);
+      upper.position.set(sign * 0.008, -0.125, 0);
+      upper.castShadow = upper.receiveShadow = true;
+      shoulder.add(upper);
+
+      const elbow = makePivot(`${side}Elbow`, shoulder, sign * 0.012, -0.27, 0);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.185, 8, 12), matJacket);
+      forearm.position.set(0, -0.115, 0);
+      forearm.castShadow = forearm.receiveShadow = true;
+      elbow.add(forearm);
+
+      // Worn cuff showing peek of retro shirt sleeve
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.036, 0.034, 12), matJacketTrim);
+      cuff.position.set(0, -0.208, 0);
+      elbow.add(cuff);
+      const shirtPeek = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.034, 0.022, 12), matShirt);
+      shirtPeek.position.set(0, -0.228, 0);
+      elbow.add(shirtPeek);
+
+      const wrist = makePivot(`${side}Wrist`, elbow, 0, -0.245, 0);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.072, 0.028), matSkin);
+      hand.position.set(0, -0.034, 0);
+      hand.castShadow = true;
+      wrist.add(hand);
+
+      return { shoulder, elbow, wrist };
+    }
+    const leftArm = buildArm('left');
+    const rightArm = buildArm('right');
+
+    // ─── Legs & Worn Work Boots (feet planted flush at y = 0) ────────────────
+    function buildLeg(side) {
+      const sign = side === 'left' ? -1 : 1;
+      const hip = makePivot(`${side}Hip`, hips, sign * 0.095, -0.03, 0);
+
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.070, 0.30, 8, 14), matTrousers);
+      thigh.position.set(0, -0.21, 0);
+      thigh.castShadow = thigh.receiveShadow = true;
+      hip.add(thigh);
+
+      const knee = makePivot(`${side}Knee`, hip, 0, -0.43, 0);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.30, 8, 14), matTrousers);
+      shin.position.set(0, -0.20, 0);
+      shin.castShadow = shin.receiveShadow = true;
+      knee.add(shin);
+
+      const ankle = makePivot(`${side}Ankle`, knee, 0, -0.41, 0);
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.052, 0.11, 14), matBoot);
+      bootShaft.position.set(0, 0.03, 0);
+      bootShaft.castShadow = true;
+      ankle.add(bootShaft);
+
+      const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.100, 0.054, 0.225), matBoot);
+      bootFoot.position.set(0, -0.028, 0.048);
+      bootFoot.castShadow = bootFoot.receiveShadow = true;
+      ankle.add(bootFoot);
+
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.106, 0.022, 0.234), matBelt);
+      bootSole.position.set(0, -0.059, 0.048);
+      bootSole.receiveShadow = true;
+      ankle.add(bootSole);
+
+      return { hip, knee, ankle };
+    }
+    const leftLeg = buildLeg('left');
+    const rightLeg = buildLeg('right');
+
+    brett.updateMatrixWorld(true);
+    const footBox = new THREE.Box3().setFromObject(brett);
+    brett.position.y -= footBox.min.y;
+
+    // ─── Gritty Nostromo Chains-and-Pipes Bay ────────────────────────────────
+    const floorTex = makeFloorGrateTexture();
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorTex.color, bumpMap: floorTex.bump, bumpScale: 0.018,
+      roughness: 0.56, metalness: 0.58
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 10), floorMat);
+    floor.rotation.x = -Math.PI * 0.5;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const rustWallMat = new THREE.MeshStandardMaterial({
+      color: 0x26211c, roughness: 0.80, metalness: 0.42
+    });
+    const pipeMat = new THREE.MeshStandardMaterial({
+      color: 0x453b31, roughness: 0.54, metalness: 0.68
+    });
+    const chainMat = new THREE.MeshStandardMaterial({
+      color: 0x5c5750, roughness: 0.44, metalness: 0.82
+    });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffc070 });
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.0, 3.6, 0.2), rustWallMat);
+    backWall.position.set(0, 1.8, -2.15);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    // Overhead rafters & ductwork
+    [-1.4, -0.35, 0.75].forEach(z => {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.18), pipeMat);
+      beam.position.set(0, 2.85, z);
+      scene.add(beam);
+    });
+    const duct = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.48, 0.65), rustWallMat);
+    duct.position.set(0, 3.18, -0.9);
+    scene.add(duct);
+
+    // Hanging industrial chains (animated subtle sway)
+    const hangingChains = [];
+    const chainCoords = [
+      [-1.05, -0.85, 2.25], [-0.72, -1.25, 2.05], [0.85, -0.95, 2.35],
+      [1.22, -0.55, 1.95], [1.45, -1.35, 2.45], [-1.42, -0.35, 1.85]
+    ];
+    chainCoords.forEach(([cx, cz, len], idx) => {
+      const cGrp = new THREE.Group();
+      cGrp.position.set(cx, 2.82, cz);
+      scene.add(cGrp);
+      const links = Math.floor(len / 0.11);
+      for (let i = 0; i < links; i++) {
+        const l = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0085, 6, 12), chainMat);
+        l.position.y = -i * 0.095;
+        l.rotation.y = i % 2 === 0 ? 0 : Math.PI * 0.5;
+        l.castShadow = true;
+        cGrp.add(l);
+      }
+      hangingChains.push({ grp: cGrp, phase: idx * 1.1 });
+    });
+
+    // Vertical conduits & industrial light cage
+    [-1.75, -1.52, 1.55, 1.82].forEach((px, i) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(i % 2 === 0 ? 0.07 : 0.045, i % 2 === 0 ? 0.07 : 0.045, 3.4, 12), pipeMat);
+      p.position.set(px, 1.7, -1.85 + (i % 2) * 0.12);
+      scene.add(p);
+    });
+    const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), bulbMat);
+    lampBulb.position.set(0.45, 2.68, 0.35);
+    scene.add(lampBulb);
+
+    // ─── Lighting Rig ────────────────────────────────────────────────────────
+    const hemi = new THREE.HemisphereLight(0x88a4bd, 0x261d14, 0.45);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffb866, 2.35);
+    keyLight.position.set(1.3, 2.85, 1.85);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 9;
+    keyLight.shadow.camera.left = -1.6;
+    keyLight.shadow.camera.right = 1.6;
+    keyLight.shadow.camera.top = 2.6;
+    keyLight.shadow.camera.bottom = -0.3;
+    keyLight.shadow.bias = -0.0006;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x6ea6d6, 1.55);
+    rimLight.position.set(-1.9, 2.0, -1.7);
+    scene.add(rimLight);
+
+    const workGlow = new THREE.PointLight(0xffa44a, 0.9, 4.5, 1.6);
+    workGlow.position.set(0.45, 2.45, 0.45);
+    scene.add(workGlow);
+
+    // ─── State & UI Controls ─────────────────────────────────────────────────
+    let poseMode = 'idle';
+    let camTargetPos = null;
+    let camTargetLook = null;
+
+    function setActive(ids, activeId) {
+      ids.forEach(id => document.getElementById(id).classList.toggle('active', id === activeId));
+    }
+
+    document.getElementById('poseIdle').addEventListener('click', () => {
+      poseMode = 'idle';
+      setActive(['poseIdle', 'poseSearching'], 'poseIdle');
+    });
+    document.getElementById('poseSearching').addEventListener('click', () => {
+      poseMode = 'searching';
+      setActive(['poseIdle', 'poseSearching'], 'poseSearching');
+    });
+
+    function applyMood(mode) {
+      if (mode === 'amber') {
+        keyLight.color.setHex(0xffb866); keyLight.intensity = 2.35;
+        rimLight.color.setHex(0x6ea6d6); rimLight.intensity = 1.55;
+        workGlow.color.setHex(0xffa44a); workGlow.intensity = 0.9;
+        scene.fog.color.setHex(0x100d0a); scene.background.setHex(0x0b0a08);
+        bulbMat.color.setHex(0xffc070);
+      } else {
+        keyLight.color.setHex(0x9dc2e0); keyLight.intensity = 1.75;
+        rimLight.color.setHex(0x78b4de); rimLight.intensity = 1.65;
+        workGlow.color.setHex(0xffb45c); workGlow.intensity = 1.25;
+        scene.fog.color.setHex(0x0d1216); scene.background.setHex(0x080b0e);
+        bulbMat.color.setHex(0xffe0a8);
+      }
+      setActive(['moodAmber', 'moodSteam'], mode === 'amber' ? 'moodAmber' : 'moodSteam');
+    }
+    document.getElementById('moodAmber').addEventListener('click', () => applyMood('amber'));
+    document.getElementById('moodSteam').addEventListener('click', () => applyMood('steam'));
+
+    function goCam(pos, target, btnId) {
+      camTargetPos = new THREE.Vector3(...pos);
+      camTargetLook = new THREE.Vector3(...target);
+      setActive(['camHero', 'camFace', 'camFull'], btnId);
+    }
+    document.getElementById('camHero').addEventListener('click', () => goCam([1.22, 1.44, 2.52], [0, 1.12, 0], 'camHero'));
+    document.getElementById('camFace').addEventListener('click', () => goCam([0.38, 1.62, 0.98], [0, 1.55, 0.04], 'camFace'));
+    document.getElementById('camFull').addEventListener('click', () => goCam([1.58, 1.22, 3.45], [0, 0.92, 0], 'camFull'));
+
+    document.getElementById('autoRotateToggle').addEventListener('change', (e) => {
+      controls.autoRotate = e.target.checked;
+      controls.autoRotateSpeed = 0.85;
+    });
+    controls.addEventListener('start', () => {
+      camTargetPos = null; camTargetLook = null;
+    });
+
+    // ─── Animation Loop ──────────────────────────────────────────────────────
+    let blinkTimer = 2.4;
+    let blinkProg = 0;
+    const clock = new THREE.Clock();
+
+    function damp(curr, target, rate, dt) {
+      return THREE.MathUtils.lerp(curr, target, 1 - Math.exp(-rate * dt));
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      const isSearch = poseMode === 'searching';
+
+      if (camTargetPos && camTargetLook) {
+        camera.position.lerp(camTargetPos, 1 - Math.exp(-5.5 * dt));
+        controls.target.lerp(camTargetLook, 1 - Math.exp(-5.5 * dt));
+        if (camera.position.distanceTo(camTargetPos) < 0.01) {
+          camTargetPos = null; camTargetLook = null;
+        }
+      }
+
+      // Natural blinking
+      blinkTimer -= dt;
+      if (blinkTimer <= 0) {
+        blinkProg = 1.0;
+        blinkTimer = 3.0 + Math.random() * 2.8;
+      }
+      if (blinkProg > 0) blinkProg = Math.max(0, blinkProg - dt * 6.0);
+      const lidClosed = Math.sin(blinkProg * Math.PI);
+      eyelids.forEach(lid => {
+        lid.rotation.x = THREE.MathUtils.lerp(isSearch ? -0.38 : -0.26, 0.36, lidClosed);
+      });
+
+      // Gentle chain sway overhead
+      hangingChains.forEach(c => {
+        c.grp.rotation.z = Math.sin(t * 0.45 + c.phase) * 0.025;
+        c.grp.rotation.x = Math.cos(t * 0.38 + c.phase) * 0.016;
+      });
+      chainGroup.rotation.z = Math.sin(t * 1.1) * 0.04;
+
+      const breath = Math.sin(t * 1.25);
+
+      hips.position.x = damp(hips.position.x, isSearch ? -0.012 : -0.022, 4, dt);
+      hips.rotation.y = damp(hips.rotation.y, isSearch ? 0.14 : 0.08, 4, dt);
+      hips.rotation.z = damp(hips.rotation.z, isSearch ? -0.015 : -0.028, 4, dt);
+
+      // Slouched blue-collar spine pitch vs leaning back to search rafters
+      spine.rotation.x = damp(spine.rotation.x, (isSearch ? -0.08 : 0.075) + breath * 0.012, 4, dt);
+      spine.rotation.z = damp(spine.rotation.z, isSearch ? 0.02 : 0.032, 4, dt);
+      chest.scale.y = 1 + breath * 0.01;
+      chest.scale.z = 1 + breath * 0.014;
+
+      // Neck & head: tired forward pitch (idle) vs looking up into ductwork/chains
+      neck.rotation.x = damp(neck.rotation.x, isSearch ? -0.24 : 0.09, 4.5, dt);
+      head.rotation.x = damp(head.rotation.x, isSearch ? -0.44 : (0.04 + Math.sin(t * 0.5) * 0.03), 4.5, dt);
+      head.rotation.y = damp(head.rotation.y, isSearch ? Math.sin(t * 0.65) * 0.34 : Math.sin(t * 0.35) * 0.14, 4, dt);
+      head.rotation.z = damp(head.rotation.z, isSearch ? -0.06 : 0.04, 4, dt);
+
+      // Arms: relaxed slouch, right hand near dangling chain/belt
+      leftArm.shoulder.rotation.x = damp(leftArm.shoulder.rotation.x, isSearch ? -0.22 : -0.08, 4, dt);
+      leftArm.shoulder.rotation.z = damp(leftArm.shoulder.rotation.z, isSearch ? 0.18 : 0.12, 4, dt);
+      leftArm.elbow.rotation.x = damp(leftArm.elbow.rotation.x, isSearch ? -0.58 : -0.42, 4, dt);
+
+      rightArm.shoulder.rotation.x = damp(rightArm.shoulder.rotation.x, isSearch ? -0.42 : -0.22, 4.5, dt);
+      rightArm.shoulder.rotation.z = damp(rightArm.shoulder.rotation.z, isSearch ? -0.20 : -0.16, 4.5, dt);
+      rightArm.elbow.rotation.x = damp(rightArm.elbow.rotation.x, isSearch ? -0.82 : -0.78, 4.5, dt);
+
+      // Loose leg stance
+      leftLeg.hip.rotation.z = damp(leftLeg.hip.rotation.z, -0.045, 4, dt);
+      rightLeg.hip.rotation.z = damp(rightLeg.hip.rotation.z, 0.055, 4, dt);
+      leftLeg.knee.rotation.x = damp(leftLeg.knee.rotation.x, 0.04, 4, dt);
+      leftLeg.ankle.rotation.x = damp(leftLeg.ankle.rotation.x, -0.02, 4, dt);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
