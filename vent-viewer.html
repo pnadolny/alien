@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Basement Vent — Sevastopol Duct (Alien: Isolation Style)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050708;
+      --panel: rgba(11, 14, 15, 0.88);
+      --border: rgba(217, 138, 50, 0.32);
+      --amber: #d98a32;
+      --cyan: #5cb8d6;
+      --text: #ece7dc;
+      --muted: #8f9aa3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      color: var(--text);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hud {
+      position: fixed; top: 18px; left: 18px; z-index: 10;
+      width: 280px; padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--amber);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78), inset 0 0 24px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+    }
+    #hud h1 {
+      font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase;
+      color: #f3ede0; margin-bottom: 3px;
+    }
+    .sub {
+      font-size: 10px; letter-spacing: 0.12em; color: var(--amber);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      padding-bottom: 8px; margin-bottom: 12px;
+    }
+    .group-label {
+      font-size: 10px; letter-spacing: 0.14em; color: var(--muted);
+      text-transform: uppercase; margin: 10px 0 6px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      flex: 1 1 auto; min-width: 72px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid rgba(217, 138, 50, 0.28);
+      padding: 6px 8px; font-family: inherit;
+      font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: rgba(217, 138, 50, 0.18); border-color: var(--amber); }
+    button.active {
+      background: rgba(217, 138, 50, 0.26);
+      border-color: var(--amber);
+      color: #fff6e4;
+      box-shadow: inset 0 0 10px rgba(217, 138, 50, 0.22);
+    }
+    button.cool.active {
+      background: rgba(92, 184, 214, 0.22);
+      border-color: var(--cyan);
+      color: #e8f8ff;
+      box-shadow: inset 0 0 10px rgba(92, 184, 214, 0.22);
+    }
+    .readout {
+      margin-top: 12px; padding-top: 9px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.14);
+      display: flex; justify-content: space-between;
+      font-size: 10.5px; letter-spacing: 0.10em; color: var(--muted);
+    }
+    .readout b { color: var(--amber); }
+    #hint {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 10; font-size: 10.5px; letter-spacing: 0.12em; color: var(--muted);
+      background: rgba(8, 11, 13, 0.72); border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 5px 14px; border-radius: 999px; backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <h1>Basement Air Vent</h1>
+    <div class="sub">SEVASTOPOL DUCT // 1.3 × 1.25M</div>
+
+    <div class="group-label">Camera Preset</div>
+    <div class="row" id="view-btns">
+      <button data-view="grate" class="active">Exterior Grate</button>
+      <button data-view="inside">Inside Crawl</button>
+      <button data-view="fan">Fan End</button>
+    </div>
+
+    <div class="group-label">Atmosphere</div>
+    <div class="row">
+      <button id="btn-amber" class="active">Amber Strip</button>
+      <button id="btn-fan" class="cool active">Spin Fan</button>
+      <button id="btn-grate" class="active">Hatch Open</button>
+      <button id="btn-wire">Wire</button>
+    </div>
+
+    <div class="readout">
+      <span>TEX <b>512² SHARED</b></span>
+      <span>TRIS <b id="stat-tris">—</b></span>
+    </div>
+  </div>
+
+  <div id="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050708);
+    scene.fog = new THREE.FogExp2(0x050708, 0.14);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.36;
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 35);
+    camera.position.set(1.55, 0.88, 2.35);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 0.62, -0.4);
+    controls.update();
+
+    // --- Shared Procedural Textures ---
+    function makeSheetMetalTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      let seed = 19790401;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+      // Brushed galvanized steel base
+      const grad = g.createLinearGradient(0, 0, 512, 0);
+      grad.addColorStop(0, '#32383d');
+      grad.addColorStop(0.5, '#414950');
+      grad.addColorStop(1, '#2d3338');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 512);
+
+      // Horizontal rolled ribbing lines
+      for (let y = 0; y < 512; y += 64) {
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        g.fillRect(0, y, 512, 5);
+        g.fillStyle = 'rgba(255,255,255,0.08)';
+        g.fillRect(0, y + 5, 512, 2);
+      }
+      // Vertical panel seams + rivets
+      for (const x of [128, 256, 384]) {
+        g.fillStyle = 'rgba(0,0,0,0.34)';
+        g.fillRect(x, 0, 4, 512);
+        for (let y = 24; y < 512; y += 48) {
+          g.fillStyle = '#181c1f';
+          g.beginPath(); g.arc(x - 10, y, 3.2, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.arc(x + 14, y, 3.2, 0, Math.PI * 2); g.fill();
+        }
+      }
+      // Dark AO edge grime & oil streaks
+      const aoL = g.createLinearGradient(0, 0, 72, 0);
+      aoL.addColorStop(0, 'rgba(0,0,0,0.48)'); aoL.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = aoL; g.fillRect(0, 0, 72, 512);
+      const aoR = g.createLinearGradient(440, 0, 512, 0);
+      aoR.addColorStop(0, 'rgba(0,0,0,0)'); aoR.addColorStop(1, 'rgba(0,0,0,0.48)');
+      g.fillStyle = aoR; g.fillRect(440, 0, 72, 512);
+
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = rnd() < 0.72 ? 'rgba(0,0,0,0.16)' : 'rgba(235,240,245,0.06)';
+        g.fillRect(Math.floor(rnd() * 512), Math.floor(rnd() * 512), 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 3);
+      return tex;
+    }
+
+    function makeFloorGrateTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#202529'; g.fillRect(0, 0, 256, 256);
+      // Center tread slots
+      g.fillStyle = '#0e1113';
+      for (let y = 8; y < 256; y += 24) {
+        for (let x = 16; x < 256; x += 36) {
+          g.fillRect(x, y, 22, 10);
+        }
+      }
+      // Subtle yellow/amber wear border stripes
+      g.fillStyle = 'rgba(217, 138, 50, 0.42)';
+      g.fillRect(6, 0, 6, 256);
+      g.fillRect(244, 0, 6, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 4);
+      return tex;
+    }
+
+    function makeHazardTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const g = c.getContext('2d');
+      g.fillStyle = '#181b19'; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = '#d98a32';
+      for (let x = -32; x < 300; x += 32) {
+        g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 16, 64); g.lineTo(x + 36, 0); g.lineTo(x + 20, 0); g.closePath(); g.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const ductMat = new THREE.MeshStandardMaterial({
+      map: makeSheetMetalTex(), roughness: 0.48, metalness: 0.68, side: THREE.DoubleSide
+    });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: makeFloorGrateTex(), roughness: 0.62, metalness: 0.62
+    });
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x1b2024, roughness: 0.40, metalness: 0.80 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e353a, roughness: 0.42, metalness: 0.76 });
+    const hazMat = new THREE.MeshStandardMaterial({ map: makeHazardTex(), roughness: 0.56, metalness: 0.24 });
+    const ledAmberMat = new THREE.MeshStandardMaterial({ color: 0xd98a32, emissive: 0xd98a32, emissiveIntensity: 1.8 });
+    const conduitMat = new THREE.MeshStandardMaterial({ color: 0x454e54, roughness: 0.48, metalness: 0.70 });
+    const pipeMat = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.64, metalness: 0.46 });
+
+    // --- Build 6.0m Duct Tunnel (dw=1.30, dh=1.25) ---
+    const duct = new THREE.Group();
+    scene.add(duct);
+    const dw = 1.30, dh = 1.25, len = 6.2;
+
+    const addBox = (w, h, d, x, y, z, mat, parent = duct, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      parent.add(m);
+      return m;
+    };
+
+    // Floor, ceiling, side walls
+    addBox(dw + 0.16, 0.08, len, 0, -0.04, -len / 2, floorMat);
+    addBox(dw + 0.16, 0.08, len, 0, dh + 0.04, -len / 2, ductMat);
+    addBox(0.08, dh, len, -dw / 2 - 0.04, dh / 2, -len / 2, ductMat);
+    addBox(0.08, dh, len,  dw / 2 + 0.04, dh / 2, -len / 2, ductMat);
+
+    // Structural steel collar ribs every 1.5m + corner bolts
+    for (let z = -0.3; z >= -len + 0.2; z -= 1.5) {
+      addBox(dw + 0.04, 0.07, 0.09, 0, dh - 0.03, z, ribMat);
+      addBox(0.07, dh, 0.09, -dw / 2 + 0.025, dh / 2, z, ribMat);
+      addBox(0.07, dh, 0.09,  dw / 2 - 0.025, dh / 2, z, ribMat);
+      // Small ceiling amber marker strip
+      addBox(0.28, 0.025, 0.04, 0, dh - 0.07, z, ledAmberMat);
+    }
+
+    // Internal side conduits / pipes running the length of the duct
+    const pipeL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, len - 0.2, 8), conduitMat);
+    pipeL.rotation.x = Math.PI / 2;
+    pipeL.position.set(-dw / 2 + 0.06, dh - 0.14, -len / 2);
+    duct.add(pipeL);
+    const pipeR = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, len - 0.2, 8), pipeMat);
+    pipeR.rotation.x = Math.PI / 2;
+    pipeR.position.set(dw / 2 - 0.05, 0.22, -len / 2);
+    duct.add(pipeR);
+
+    // Subtle interior amber lights
+    const ductLights = [];
+    for (const lz of [-1.2, -3.1, -5.0]) {
+      const l = new THREE.PointLight(0xffa94d, 1.35, 5.2, 1.6);
+      l.position.set(0, dh - 0.18, lz);
+      duct.add(l);
+      ductLights.push(l);
+    }
+    const extKey = new THREE.DirectionalLight(0xbcd0dd, 1.5);
+    extKey.position.set(2.5, 3.0, 3.5);
+    scene.add(extKey);
+    const extWarm = new THREE.PointLight(0xd98a32, 1.1, 6, 1.5);
+    extWarm.position.set(-1.1, 1.4, 1.2);
+    scene.add(extWarm);
+
+    // --- Rear Industrial Exhaust Fan ---
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(0, dh / 2, -len + 0.35);
+    duct.add(fanGroup);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 14), ribMat);
+    hub.rotation.x = Math.PI / 2;
+    fanGroup.add(hub);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.56, 0.028), frameMat);
+      blade.position.set(Math.cos(ang) * 0.32, Math.sin(ang) * 0.32, 0);
+      blade.rotation.set(0.28, 0, ang - Math.PI / 2);
+      fanGroup.add(blade);
+    }
+    // Backlight behind fan blades for silhouette contrast
+    const fanGlow = new THREE.PointLight(0x6da8c9, 2.2, 5.5, 1.6);
+    fanGlow.position.set(0, dh / 2, -len + 0.05);
+    duct.add(fanGlow);
+
+    // --- Front Bulkhead Housing & Hazard Collar ---
+    const front = new THREE.Group();
+    front.position.set(0, dh / 2, 0.02);
+    duct.add(front);
+    addBox(1.56, 0.16, 0.18, 0,  0.68, 0, frameMat, front);
+    addBox(1.56, 0.16, 0.18, 0, -0.68, 0, frameMat, front);
+    addBox(0.16, 1.32, 0.18, -0.70, 0, 0, frameMat, front);
+    addBox(0.16, 1.32, 0.18,  0.70, 0, 0, frameMat, front);
+    // Hazard strips top & bottom of hatch opening
+    addBox(1.24, 0.075, 0.03, 0,  0.58, 0.095, hazMat, front);
+    addBox(1.24, 0.075, 0.03, 0, -0.58, 0.095, hazMat, front);
+    // Status LED on right frame
+    addBox(0.05, 0.14, 0.04, 0.70, 0.25, 0.10, ledAmberMat, front);
+
+    // Toggleable hinged louvered grate hatch
+    const hatchPivot = new THREE.Group();
+    hatchPivot.position.set(-0.62, 0, 0.09);
+    front.add(hatchPivot);
+    const hFrameMat = ribMat;
+    addBox(1.24, 0.05, 0.04, 0.62,  0.52, 0, hFrameMat, hatchPivot);
+    addBox(1.24, 0.05, 0.04, 0.62, -0.52, 0, hFrameMat, hatchPivot);
+    addBox(0.05, 1.08, 0.04, 0.025, 0, 0, hFrameMat, hatchPivot);
+    addBox(0.05, 1.08, 0.04, 1.215, 0, 0, hFrameMat, hatchPivot);
+    for (let ly = -0.40; ly <= 0.40; ly += 0.13) {
+      addBox(1.16, 0.04, 0.03, 0.62, ly, 0, frameMat, hatchPivot, 0.45, 0, 0);
+    }
+
+    // Triangle readout
+    let totalTris = 0;
+    duct.traverse((o) => {
+      if (o.isMesh && o.geometry) {
+        const g = o.geometry;
+        totalTris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+      }
+    });
+    document.getElementById('stat-tris').textContent = Math.round(totalTris).toLocaleString();
+
+    // --- UI Controls ---
+    let amberOn = true;
+    let spinFan = true;
+    let hatchOpen = true;
+    let wireOn = false;
+
+    function setCamera(v) {
+      if (v === 'grate') {
+        camera.position.set(1.55, 0.88, 2.35);
+        controls.target.set(0, 0.62, -0.4);
+      } else if (v === 'inside') {
+        camera.position.set(0, 0.56, -0.35);
+        controls.target.set(0, 0.58, -4.5);
+      } else if (v === 'fan') {
+        camera.position.set(0.28, 0.62, -3.5);
+        controls.target.set(0, 0.62, -5.9);
+      }
+      controls.update();
+    }
+    document.querySelectorAll('#view-btns button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#view-btns button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        setCamera(btn.dataset.view);
+      });
+    });
+
+    const btnAmber = document.getElementById('btn-amber');
+    btnAmber.addEventListener('click', () => {
+      amberOn = !amberOn;
+      ductLights.forEach((l) => { l.intensity = amberOn ? 1.35 : 0.25; });
+      ledAmberMat.emissiveIntensity = amberOn ? 1.8 : 0.15;
+      btnAmber.classList.toggle('active', amberOn);
+    });
+
+    const btnFan = document.getElementById('btn-fan');
+    btnFan.addEventListener('click', () => {
+      spinFan = !spinFan;
+      btnFan.classList.toggle('active', spinFan);
+    });
+
+    const btnGrate = document.getElementById('btn-grate');
+    btnGrate.addEventListener('click', () => {
+      hatchOpen = !hatchOpen;
+      btnGrate.textContent = hatchOpen ? 'Hatch Open' : 'Hatch Shut';
+      btnGrate.classList.toggle('active', hatchOpen);
+    });
+
+    const btnWire = document.getElementById('btn-wire');
+    btnWire.addEventListener('click', () => {
+      wireOn = !wireOn;
+      btnWire.classList.toggle('active', wireOn);
+      duct.traverse((o) => {
+        if (o.isMesh && o.material && !Array.isArray(o.material)) o.material.wireframe = wireOn;
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      if (spinFan) fanGroup.rotation.z -= dt * 2.1;
+      const targetRot = hatchOpen ? -1.45 : 0.0;
+      hatchPivot.rotation.y += (targetRot - hatchPivot.rotation.y) * Math.min(1, dt * 6);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

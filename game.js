@@ -339,6 +339,31 @@ let rightMouseDown = false;
 let flamethrowerGroup = null;
 let flameLight = null;
 const flameParticles = [];
+const flameParticlePool = [];
+let flameSharedGeo = null;
+function spawnFlameParticle(x, y, z, colorHex, baseRadius, initOpacity, life, vx, vy, vz) {
+  if (!flameSharedGeo) flameSharedGeo = new THREE.SphereGeometry(1, 7, 5);
+  let p = flameParticlePool.pop();
+  if (!p) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: initOpacity, depthWrite: false });
+    const mesh = new THREE.Mesh(flameSharedGeo, mat);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    p = { mesh, mat, vel: new THREE.Vector3(), age: 0, life: 0.45, baseRadius: 0.11, initOpacity: 0.88 };
+  }
+  p.mat.color.setHex(colorHex);
+  p.mat.opacity = initOpacity;
+  p.mesh.position.set(x, y, z);
+  p.mesh.scale.setScalar(baseRadius);
+  p.mesh.visible = true;
+  p.vel.set(vx, vy, vz);
+  p.age = 0;
+  p.life = life;
+  p.baseRadius = baseRadius;
+  p.initOpacity = initOpacity;
+  flameParticles.push(p);
+  return p;
+}
 const ventPuffs = [];
 let bayAlienScreechPlayed = false;
 let upperAlienScreechPlayed = false;
@@ -2161,7 +2186,8 @@ function inside(x, z) {
   if (x > 6.2 - R && z >= 15.5 && z <= 32.5) {
     if (x <= 6.36 + R) return lvInnerDoorLift > 0.85 && z >= 22.9 + R && z <= 24.7 - R;
     if (x <= 12.2 - R) return z >= 21.2 + R && z <= 26.4 - R;
-    if (x <= 16.5) return lvOuterDoorLift > 0.85 && z >= 22.8 + R && z <= 24.8 - R;
+    // Block player from stepping out through the outer hatch during Kane's EVA spacewalk (watch via Kane Cam)
+    if (x <= 16.5) return false;
     if (x > 40.0 - R || z < 15.5 + R || z > 32.5 - R) return false;
     if (Math.hypot(x - 18.0, z - 17.5) < 1.35 + R) return false;
     if (Math.hypot(x - 34.5, z - 23.8) < 0.75 + R) return false;
@@ -16323,21 +16349,22 @@ function runDoomedCargoStep(who, dt) {
         if (bayNpcCanStand(tx, tz)) {
           mx = tx; mz = tz;
         } else {
-          const canX = bayNpcCanStand(tx, doomedRunAlienZ);
-          const canZ = bayNpcCanStand(doomedRunAlienX, tz);
-          if (canX && !canZ) mx = tx;
-          else if (canZ && !canX) mz = tz;
-          else if (canX && canZ) {
+          const moveX = Math.abs(tx - doomedRunAlienX) > 0.004 && bayNpcCanStand(tx, doomedRunAlienZ);
+          const moveZ = Math.abs(tz - doomedRunAlienZ) > 0.004 && bayNpcCanStand(doomedRunAlienX, tz);
+          if (moveX && !moveZ) mx = tx;
+          else if (moveZ && !moveX) mz = tz;
+          else if (moveX && moveZ) {
             if (Math.abs(ux) >= Math.abs(uz)) mx = tx;
             else mz = tz;
           } else {
             const px = -uz, pz = ux;
+            const sideBias = (doomedRunAlienX >= 0 ? 1 : -1);
             const lx = doomedRunAlienX + px * stepDist, lz = doomedRunAlienZ + pz * stepDist;
             const rx = doomedRunAlienX - px * stepDist, rz = doomedRunAlienZ - pz * stepDist;
             const okL = bayNpcCanStand(lx, lz);
             const okR = bayNpcCanStand(rx, rz);
             if (okL && okR) {
-              if (Math.hypot(player.pos.x - lx, player.pos.z - lz) <= Math.hypot(player.pos.x - rx, player.pos.z - rz)) {
+              if ((px * sideBias + (player.pos.x - doomedRunAlienX) * px) >= 0) {
                 mx = lx; mz = lz;
               } else {
                 mx = rx; mz = rz;
@@ -18137,12 +18164,13 @@ function updateFlamethrower(dt) {
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
       const startPos = new THREE.Vector3(0.24, -0.18, -0.92).applyMatrix4(camera.matrixWorld);
-      const fMat = new THREE.MeshBasicMaterial({ color: Math.random() < 0.4 ? 0xffe27a : 0xff6a1a, transparent: true, opacity: 0.88, depthWrite: false });
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), fMat);
-      puff.position.copy(startPos);
-      scene.add(puff);
-      const vel = dir.multiplyScalar(11.5).add(new THREE.Vector3((Math.random() - 0.5) * 1.1, (Math.random() - 0.3) * 0.9, (Math.random() - 0.5) * 1.1));
-      flameParticles.push({ mesh: puff, mat: fMat, vel, age: 0, life: 0.45 });
+      spawnFlameParticle(
+        startPos.x, startPos.y, startPos.z,
+        Math.random() < 0.4 ? 0xffe27a : 0xff6a1a, 0.11, 0.88, 0.45,
+        dir.x * 11.5 + (Math.random() - 0.5) * 1.1,
+        dir.y * 11.5 + (Math.random() - 0.3) * 0.9,
+        dir.z * 11.5 + (Math.random() - 0.5) * 1.1
+      );
     }
     if (survivorActive && survAlien && survAlien.root.visible && survAlienState !== 'fleeing') {
       const camDir = new THREE.Vector3();
@@ -18350,16 +18378,17 @@ function updateFlamethrower(dt) {
     const p = flameParticles[i];
     p.age += dt;
     if (p.age >= p.life) {
-      scene.remove(p.mesh);
+      p.mesh.visible = false;
       flameParticles.splice(i, 1);
+      flameParticlePool.push(p);
       continue;
     }
     const u = p.age / p.life;
     p.mesh.position.addScaledVector(p.vel, dt);
     p.mesh.position.y += 1.2 * dt;
-    const sc = 1 + u * 3.4;
-    p.mesh.scale.set(sc, sc, sc);
-    p.mat.opacity = 0.88 * (1 - u);
+    const sc = (p.baseRadius != null ? p.baseRadius : 1) * (1 + u * 3.4);
+    p.mesh.scale.setScalar(sc);
+    p.mat.opacity = (p.initOpacity != null ? p.initOpacity : 0.88) * (1 - u);
   }
 }
 
@@ -22842,17 +22871,19 @@ function update(dt) {
   updateVentPuffs(dt);
   updateHarpoon(dt);
   updateStunBaton(dt);
-  updateDoors(dt);
-  updateRobots(dt);
-  updateJonesy(dt);
-  updateExit(dt);
-  updateLights(performance.now() * 0.001);
   const birdT = performance.now() * 0.001;
-  for (const b of drinkingBirds) {
-    const rock = Math.sin(birdT * 1.4 + b.phase) * 0.14;
-    const dip = Math.pow(Math.max(0, Math.sin(birdT * 0.7 + b.phase)), 6) * 0.92;
-    b.pivot.rotation.x = rock + dip;
-    if (b.glbPivot) b.glbPivot.rotation.z = rock + dip;
+  if (!survivorActive) {
+    updateDoors(dt);
+    updateRobots(dt);
+    updateJonesy(dt);
+    updateExit(dt);
+    updateLights(birdT);
+    for (const b of drinkingBirds) {
+      const rock = Math.sin(birdT * 1.4 + b.phase) * 0.14;
+      const dip = Math.pow(Math.max(0, Math.sin(birdT * 0.7 + b.phase)), 6) * 0.92;
+      b.pivot.rotation.x = rock + dip;
+      if (b.glbPivot) b.glbPivot.rotation.z = rock + dip;
+    }
   }
   if (!upperActive && !level3Active && !survivorActive && !bayActive) {
     for (const r of tapeReels) r.rotation.y += 1.6 * dt;
@@ -22880,16 +22911,26 @@ function update(dt) {
       }
     }
   }
-  if (jonesyTail) jonesyTail.rotation.y = Math.sin(birdT * 2.2) * 0.35;
+  if (!survivorActive && jonesyTail) jonesyTail.rotation.y = Math.sin(birdT * 2.2) * 0.35;
   updateHud();
   updateToast();
   if (state === 'play') {
     creakIn -= dt;
     if (creakIn < 0) { creakIn = 9 + Math.random() * 10; noiseBurst(0.4, 0.03, 300); }
     maybePlayXenoBackstage(dt);
-    if (!upperActive && !level3Active && !survivorActive && airlockDoorMesh && !bayActive) {
+    if (!upperActive && !level3Active && !survivorActive && airlockDoorMesh && !bayActive && !doomedRunWho) {
       const goalY = cargoDoorOpen ? 3.6 : 1.1;
       airlockDoorMesh.position.y += (goalY - airlockDoorMesh.position.y) * (1 - Math.exp(-dt * 10));
+    }
+    if (!upperActive && !level3Active && !survivorActive && !bayActive) {
+      bayCraftGateLift += ((bayCraftGateOpen ? 1 : 0) - bayCraftGateLift) * (1 - Math.exp(-dt * 6));
+      if (bayCraftGateMesh) bayCraftGateMesh.position.y = bayCraftGateLift * 2.45;
+      if (bayGateLedMat) {
+        bayGateLedMat.emissive.setHex(bayCraftGateOpen ? 0x39ff88 : (parkerInspected ? 0xffa82a : 0xff3020));
+        bayGateLedMat.emissiveIntensity = bayCraftGateOpen ? 1.2 : (parkerInspected ? 1.4 + 0.8 * Math.sin(performance.now() * 0.008) : 0.8);
+      }
+      if (bayBenchLed1Mat) bayBenchLed1Mat.emissive.setHex((bayTorchGot || bayFlameBuilt) ? 0x39ff88 : 0xff3020);
+      if (bayBenchLed2Mat) bayBenchLed2Mat.emissive.setHex((bayFuelGot || bayFlameBuilt) ? 0x39ff88 : 0xff3020);
     }
     if (victimIdWho) {
       victimIdT -= dt;
@@ -26702,42 +26743,123 @@ function buildSurvivorBasement() {
   addObj(lk4InHit);
   interactables.push(lk4InHit);
 
-  // Scavenger guarding the Basement Generator (shoots at player -> attracts Xenomorph)
-  const scavJacketMat = new THREE.MeshStandardMaterial({ color: 0x4e5240, roughness: 0.82, metalness: 0.08 });
-  const scavPantsMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.85, metalness: 0.05 });
-  const scavBootMat = new THREE.MeshStandardMaterial({ color: 0x181818, roughness: 0.72, metalness: 0.15 });
-  const scavSkinMat = new THREE.MeshStandardMaterial({ color: 0xcfa483, roughness: 0.6 });
-  const scavCapMat = new THREE.MeshStandardMaterial({ color: 0x2c2420, roughness: 0.9 });
+  // Articulated Alien: Isolation style Basement Scavenger (with Watchful / Guard Aim / Alert moods)
+  const makeScavFabric = (baseHex, accentHex, seedBase) => {
+    const tex = makeCanvas(256, 256, (g, w, h) => {
+      let seed = seedBase;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      g.fillStyle = baseHex; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,0.09)'; g.lineWidth = 1;
+      for (let i = 0; i < w; i += 4) { g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); }
+      g.strokeStyle = accentHex; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(10, 10, w - 20, h - 20); g.setLineDash([]);
+      for (let i = 0; i < 600; i++) { g.fillStyle = rnd() < 0.7 ? 'rgba(0,0,0,0.14)' : 'rgba(210,200,180,0.05)'; g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 2, 2); }
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  const scavJacketMat = new THREE.MeshStandardMaterial({ map: makeScavFabric('#4a4e3d', 'rgba(30,32,26,0.6)', 197910), roughness: 0.86, metalness: 0.06 });
+  const scavJacketDarkMat = new THREE.MeshStandardMaterial({ color: 0x35392d, roughness: 0.88, metalness: 0.05 });
+  const scavPantsMat = new THREE.MeshStandardMaterial({ map: makeScavFabric('#2a2e31', 'rgba(18,20,22,0.7)', 197920), roughness: 0.88, metalness: 0.05 });
+  const scavLeatherMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.70, metalness: 0.14 });
+  const scavStrapMat = new THREE.MeshStandardMaterial({ color: 0x1d1f1e, roughness: 0.78, metalness: 0.18 });
+  const scavBootMat = new THREE.MeshStandardMaterial({ color: 0x171819, roughness: 0.66, metalness: 0.22 });
+  const scavSkinMat = new THREE.MeshStandardMaterial({ color: 0xc99c7a, roughness: 0.64, metalness: 0.02 });
+  const scavStubbleMat = new THREE.MeshStandardMaterial({ color: 0x4d3d30, roughness: 0.90, metalness: 0.02 });
+  const scavCapMat = new THREE.MeshStandardMaterial({ map: makeScavFabric('#2b2520', 'rgba(60,50,42,0.5)', 197930), roughness: 0.94, metalness: 0.02 });
+  const scavHairMat = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.88, metalness: 0.02 });
+  const scavEyeMat = new THREE.MeshStandardMaterial({ color: 0x1c2124, roughness: 0.20, metalness: 0.1 });
+  const scavScleraMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.35 });
+  const scavAmberMat = new THREE.MeshStandardMaterial({ color: 0xd98a32, roughness: 0.50, metalness: 0.22 });
+  const scavBrassMat = new THREE.MeshStandardMaterial({ color: 0x9b7e48, roughness: 0.34, metalness: 0.82 });
+  const scavGloveMat = new THREE.MeshStandardMaterial({ color: 0x1f2122, roughness: 0.82, metalness: 0.08 });
   const scavGunMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.35, metalness: 0.8 });
+
   survScavGroup = new THREE.Group();
   survScavGroup.position.set(sx - 12.6, y2, 4.6);
   survScavGroup.rotation.y = yawForForward(new THREE.Vector3(1, 0, 0));
   addObj(survScavGroup);
-  const scLegL = capsuleMesh(v3(-0.09, 0.86, 0), v3(-0.09, 0.08, 0), 0.068, scavPantsMat);
-  const scLegR = capsuleMesh(v3(0.09, 0.86, 0), v3(0.09, 0.08, 0), 0.068, scavPantsMat);
-  survScavGroup.add(scLegL, scLegR);
-  const scBootL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), scavBootMat);
-  scBootL.position.set(-0.09, 0.045, -0.04);
-  const scBootR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), scavBootMat);
-  scBootR.position.set(0.09, 0.045, -0.04);
-  survScavGroup.add(scBootL, scBootR);
-  const scTorso = capsuleMesh(v3(0, 0.90, 0), v3(0, 1.38, 0), 0.145, scavJacketMat);
-  scTorso.scale.set(1.2, 1.0, 0.84);
-  survScavGroup.add(scTorso);
-  survScavArmL = new THREE.Group();
-  survScavArmL.position.set(-0.20, 1.35, 0);
-  survScavArmL.add(capsuleMesh(v3(0, 0, 0), v3(-0.03, -0.40, -0.06), 0.05, scavJacketMat));
-  survScavGroup.add(survScavArmL);
-  survScavArmR = new THREE.Group();
-  survScavArmR.position.set(0.20, 1.35, 0);
-  survScavArmR.add(capsuleMesh(v3(0, 0, 0), v3(0.03, -0.40, -0.06), 0.05, scavJacketMat));
-  survScavGroup.add(survScavArmR);
-  const scHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), scavSkinMat);
-  scHead.position.set(0, 1.55, 0);
-  const scCap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), scavCapMat);
-  scCap.position.set(0, 1.57, 0.01);
-  scCap.rotation.x = 0.2;
-  survScavGroup.add(scHead, scCap);
+
+  const scBody = new THREE.Group();
+  scBody.rotation.y = Math.PI; // viewer rig faces +Z; game NPC forward is -Z
+  survScavGroup.add(scBody);
+
+  const scPart = (geo, mat, parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+    parent.add(m); return m;
+  };
+  const scHips = new THREE.Group(); scHips.position.set(0, 0.94, 0); scBody.add(scHips);
+  scPart(new THREE.BoxGeometry(0.32, 0.16, 0.21), scavPantsMat, scHips);
+  scPart(new THREE.BoxGeometry(0.35, 0.055, 0.24), scavLeatherMat, scHips, 0, 0.06, 0);
+  scPart(new THREE.BoxGeometry(0.065, 0.06, 0.03), scavBrassMat, scHips, 0, 0.06, 0.125);
+  scPart(new THREE.BoxGeometry(0.085, 0.10, 0.055), scavLeatherMat, scHips, -0.14, 0.02, 0.115);
+  scPart(new THREE.BoxGeometry(0.085, 0.10, 0.055), scavLeatherMat, scHips,  0.14, 0.02, 0.115);
+  scPart(new THREE.BoxGeometry(0.06, 0.14, 0.10), scavLeatherMat, scHips, 0.19, -0.14, 0.01);
+
+  const scSpine = new THREE.Group(); scSpine.position.set(0, 0.08, 0); scHips.add(scSpine);
+  scPart(new THREE.BoxGeometry(0.30, 0.20, 0.195), scavJacketDarkMat, scSpine, 0, 0.10, 0);
+
+  const scChest = new THREE.Group(); scChest.position.set(0, 0.20, 0); scSpine.add(scChest);
+  scPart(new THREE.BoxGeometry(0.37, 0.34, 0.225), scavJacketMat, scChest, 0, 0.17, 0);
+  scPart(new THREE.BoxGeometry(0.055, 0.34, 0.025), scavJacketDarkMat, scChest, 0, 0.17, 0.118);
+  for (const px of [-0.105, 0.105]) {
+    scPart(new THREE.BoxGeometry(0.11, 0.10, 0.025), scavJacketDarkMat, scChest, px, 0.22, 0.118);
+    scPart(new THREE.BoxGeometry(0.112, 0.026, 0.03), scavJacketMat, scChest, px, 0.26, 0.120);
+  }
+  scPart(new THREE.BoxGeometry(0.055, 0.44, 0.24), scavStrapMat, scChest, -0.01, 0.16, 0, 0, 0, -0.68);
+  scPart(new THREE.BoxGeometry(0.075, 0.045, 0.015), scavAmberMat, scChest, -0.13, 0.29, 0.116);
+  scPart(new THREE.CylinderGeometry(0.095, 0.115, 0.085, 12), scavJacketDarkMat, scChest, 0, 0.37, -0.005);
+  // Backpack & rolled tarp
+  scPart(new THREE.BoxGeometry(0.28, 0.34, 0.14), scavJacketDarkMat, scChest, 0, 0.16, -0.185);
+  scPart(new THREE.BoxGeometry(0.24, 0.10, 0.05), scavLeatherMat, scChest, 0, 0.24, -0.26);
+  scPart(new THREE.CylinderGeometry(0.055, 0.055, 0.31, 10), scavLeatherMat, scChest, 0, 0.37, -0.185, 0, 0, Math.PI / 2);
+
+  const scNeck = new THREE.Group(); scNeck.position.set(0, 0.37, 0); scChest.add(scNeck);
+  scPart(new THREE.CylinderGeometry(0.056, 0.064, 0.095, 10), scavSkinMat, scNeck, 0, 0.04, 0);
+  const scHead = new THREE.Group(); scHead.position.set(0, 0.095, 0.005); scNeck.add(scHead);
+  scPart(new THREE.SphereGeometry(0.106, 14, 12), scavSkinMat, scHead, 0, 0.10, 0);
+  scPart(new THREE.BoxGeometry(0.145, 0.09, 0.125), scavStubbleMat, scHead, 0, 0.045, 0.025);
+  scPart(new THREE.BoxGeometry(0.026, 0.048, 0.042), scavSkinMat, scHead, 0, 0.092, 0.104, 0.18, 0, 0);
+  scPart(new THREE.BoxGeometry(0.125, 0.022, 0.032), scavStubbleMat, scHead, 0, 0.132, 0.090);
+  for (const side of [-1, 1]) {
+    scPart(new THREE.SphereGeometry(0.016, 8, 8), scavScleraMat, scHead, side * 0.036, 0.112, 0.088);
+    scPart(new THREE.SphereGeometry(0.009, 8, 8), scavEyeMat, scHead, side * 0.036, 0.112, 0.100);
+  }
+  scPart(new THREE.SphereGeometry(0.110, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), scavHairMat, scHead, 0, 0.108, -0.01);
+  scPart(new THREE.SphereGeometry(0.116, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), scavCapMat, scHead, 0, 0.114, -0.006, -0.08, 0, 0);
+  scPart(new THREE.TorusGeometry(0.110, 0.020, 8, 16), scavCapMat, scHead, 0, 0.138, -0.002, Math.PI / 2 - 0.08, 0, 0);
+
+  const makeScavArm = (side) => {
+    const sh = new THREE.Group(); sh.position.set(side * 0.225, 0.295, 0); scChest.add(sh);
+    scPart(new THREE.SphereGeometry(0.070, 10, 8), scavJacketDarkMat, sh);
+    scPart(new THREE.CapsuleGeometry(0.056, 0.22, 5, 8), scavJacketMat, sh, side * 0.012, -0.15, 0);
+    const el = new THREE.Group(); el.position.set(side * 0.018, -0.285, 0); sh.add(el);
+    scPart(new THREE.SphereGeometry(0.050, 8, 8), scavJacketDarkMat, el);
+    scPart(new THREE.CapsuleGeometry(0.048, 0.20, 5, 8), scavJacketMat, el, 0, -0.135, 0);
+    scPart(new THREE.CylinderGeometry(0.046, 0.042, 0.036, 8), scavStrapMat, el, 0, -0.25, 0);
+    scPart(new THREE.BoxGeometry(0.068, 0.078, 0.055), scavGloveMat, el, 0, -0.305, 0);
+    scPart(new THREE.BoxGeometry(0.062, 0.034, 0.042), scavSkinMat, el, 0, -0.347, 0.004);
+    return { sh, el };
+  };
+  const scArmL = makeScavArm(-1);
+  const scArmR = makeScavArm(1);
+  survScavArmL = scArmL.sh;
+  survScavArmR = scArmR.sh;
+
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(side * 0.105, -0.04, 0); scHips.add(hip);
+    scPart(new THREE.CapsuleGeometry(0.078, 0.29, 5, 8), scavPantsMat, hip, 0, -0.21, 0);
+    scPart(new THREE.BoxGeometry(0.035, 0.13, 0.10), scavStrapMat, hip, side * 0.075, -0.22, 0.01);
+    const knee = new THREE.Group(); knee.position.set(0, -0.43, 0); hip.add(knee);
+    scPart(new THREE.BoxGeometry(0.095, 0.105, 0.055), scavStrapMat, knee, 0, 0, 0.062);
+    scPart(new THREE.CapsuleGeometry(0.064, 0.28, 5, 8), scavPantsMat, knee, 0, -0.20, 0);
+    const ankle = new THREE.Group(); ankle.position.set(0, -0.40, 0); knee.add(ankle);
+    scPart(new THREE.CylinderGeometry(0.062, 0.066, 0.11, 8), scavBootMat, ankle, 0, 0.005, 0);
+    scPart(new THREE.BoxGeometry(0.112, 0.078, 0.235), scavBootMat, ankle, 0, -0.031, 0.058);
+    scPart(new THREE.BoxGeometry(0.116, 0.022, 0.242), scavStrapMat, ankle, 0, -0.060, 0.058);
+    hip.rotation.set(side < 0 ? -0.04 : 0.05, side < 0 ? 0.10 : -0.08, side < 0 ? -0.04 : 0.04);
+  }
+  survScavGroup.userData.rig = { hips: scHips, spine: scSpine, chest: scChest, head: scHead, armL: scArmL, armR: scArmR };
   survScavGun = new THREE.Group();
   const scGrip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.055), scavGunMat);
   scGrip.position.set(0, -0.05, 0.02);
@@ -28331,11 +28453,27 @@ function updateSurvivor(dt) {
       }
     }
 
+    const scavRig = survScavGroup.userData.rig;
+    const scavBreathe = Math.sin(tNow * 2.1);
+    if (scavRig) {
+      scavRig.chest.scale.set(1 + scavBreathe * 0.01, 1 + scavBreathe * 0.012, 1 + scavBreathe * 0.016);
+      scavRig.hips.position.y = 0.94 + Math.sin(tNow * 1.05) * 0.004;
+    }
     if (survScavState === 'guard') {
-      survScavGroup.position.set(scavX, scavY + Math.sin(tNow * 2.0) * 0.01, scavZ);
-      survScavGroup.rotation.y = yawForForward(new THREE.Vector3(1, 0, 0)) + Math.sin(tNow * 0.8) * 0.35;
-      if (survScavArmR) survScavArmR.rotation.x = 0.45;
-      if (survScavArmL) survScavArmL.rotation.x = 0.22;
+      // WATCHFUL mood: relaxed stance, head scanning the doorway
+      survScavGroup.position.set(scavX, scavY + Math.sin(tNow * 1.4) * 0.005, scavZ);
+      survScavGroup.rotation.y = yawForForward(new THREE.Vector3(1, 0, 0)) + Math.sin(tNow * 0.55) * 0.22;
+      if (scavRig) {
+        scavRig.spine.rotation.set(0.02, 0, 0);
+        scavRig.head.rotation.set(0, Math.sin(tNow * 0.65) * 0.22, 0);
+        scavRig.armR.sh.rotation.set(-0.18, 0, -0.10);
+        scavRig.armR.el.rotation.set(-0.32, 0, 0);
+        scavRig.armL.sh.rotation.set(0.08, 0, 0.12);
+        scavRig.armL.el.rotation.set(-0.24, 0, 0);
+      } else {
+        if (survScavArmR) survScavArmR.rotation.x = 0.45;
+        if (survScavArmL) survScavArmL.rotation.x = 0.22;
+      }
       if (survStarted && scavHasLOS && distPScav < 11.5) {
         survScavState = 'shooting';
         survScavShotCd = 0.55;
@@ -28346,13 +28484,33 @@ function updateSurvivor(dt) {
       const aimZ = player.pos.z - scavZ;
       const aimYaw = yawForForward(new THREE.Vector3(aimX, 0, aimZ));
       if (scavHasLOS) {
+        // GUARD AIM mood: two-handed aim with recoil kick
         survScavGroup.rotation.y = lerpAngle(survScavGroup.rotation.y, aimYaw, Math.min(1, dt * 7));
-        if (survScavArmR) survScavArmR.rotation.x = 1.38 - survScavFlash * 0.28;
-        if (survScavArmL) survScavArmL.rotation.x = 0.65;
+        if (scavRig) {
+          scavRig.spine.rotation.set(0.05, -0.18, 0);
+          scavRig.head.rotation.set(0.02, 0.16 + Math.sin(tNow * 0.9) * 0.05, 0);
+          scavRig.armR.sh.rotation.set(-1.38 + survScavFlash * 0.22 + scavBreathe * 0.02, -0.12, -0.06);
+          scavRig.armR.el.rotation.set(-0.22, 0, 0);
+          scavRig.armL.sh.rotation.set(-1.12 + scavBreathe * 0.02, 0.34, 0.18);
+          scavRig.armL.el.rotation.set(-0.78, 0, 0);
+        } else {
+          if (survScavArmR) survScavArmR.rotation.x = 1.38 - survScavFlash * 0.28;
+          if (survScavArmL) survScavArmL.rotation.x = 0.65;
+        }
       } else {
+        // WATCHFUL / searching while player breaks LOS
         survScavGroup.rotation.y = lerpAngle(survScavGroup.rotation.y, yawForForward(new THREE.Vector3(1, 0, 0)), Math.min(1, dt * 4));
-        if (survScavArmR) survScavArmR.rotation.x = 0.65;
-        if (survScavArmL) survScavArmL.rotation.x = 0.35;
+        if (scavRig) {
+          scavRig.spine.rotation.set(0.02, 0, 0);
+          scavRig.head.rotation.set(0, Math.sin(tNow * 1.4) * 0.26, 0);
+          scavRig.armR.sh.rotation.set(-0.85, -0.06, -0.08);
+          scavRig.armR.el.rotation.set(-0.42, 0, 0);
+          scavRig.armL.sh.rotation.set(-0.52, 0.20, 0.14);
+          scavRig.armL.el.rotation.set(-0.58, 0, 0);
+        } else {
+          if (survScavArmR) survScavArmR.rotation.x = 0.65;
+          if (survScavArmL) survScavArmL.rotation.x = 0.35;
+        }
       }
       const dirX = Math.sin(Math.atan2(aimX, aimZ));
       const dirZ = Math.cos(Math.atan2(aimX, aimZ));
@@ -28400,6 +28558,15 @@ function updateSurvivor(dt) {
     } else if (survScavState === 'attacked') {
       survScavAttackT += dt;
       const fu = smooth(survScavAttackT, 0.15, 0.85);
+      // ALERT / flinch mood before collapsing
+      if (scavRig) {
+        scavRig.spine.rotation.set(-0.08, 0.20, 0);
+        scavRig.head.rotation.set(-0.04, -0.24 + Math.sin(tNow * 1.8) * 0.08, 0);
+        scavRig.armR.sh.rotation.set(-1.52 + Math.sin(tNow * 6) * 0.015, 0.08, -0.14);
+        scavRig.armR.el.rotation.set(-0.35, 0, 0);
+        scavRig.armL.sh.rotation.set(-0.92, 0.45, 0.34);
+        scavRig.armL.el.rotation.set(-1.05, 0, 0);
+      }
       survScavGroup.position.set(lerp(scavX, scavX + 0.1, fu), lerp(scavY, scavY + 0.12, fu * fu), lerp(scavZ, scavZ + 0.05, fu));
       survScavGroup.rotation.x = -Math.PI * 0.46 * fu;
       if (survScavGun) {
@@ -29214,21 +29381,20 @@ function emitJoeFireAndSmoke(pos, dt, bodyGroup = null) {
     ? bodyGroup.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.34, yMin + Math.random() * (yMax - yMin), (Math.random() - 0.5) * 0.18))
     : new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.34, pos.y + yMin + Math.random() * (yMax - yMin), pos.z + (Math.random() - 0.5) * 0.34);
   for (let i = 0; i < (bodyGroup ? 2 : 1); i++) {
-    const fCol = Math.random() < 0.5 ? 0xff6a1a : 0xffd24a;
-    const fMat = new THREE.MeshBasicMaterial({ color: fCol, transparent: true, opacity: 0.88, depthWrite: false });
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(bodyGroup ? 0.09 + Math.random() * 0.05 : 0.13, 6, 5), fMat);
-    flame.position.copy(sampleBody(0.68, 1.55));
-    scene.add(flame);
-    flameParticles.push({ mesh: flame, mat: fMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.35, 1.25 + Math.random() * 0.65, (Math.random() - 0.5) * 0.35), age: 0, life: 0.42 });
+    const fPos = sampleBody(0.68, 1.55);
+    spawnFlameParticle(
+      fPos.x, fPos.y, fPos.z,
+      Math.random() < 0.5 ? 0xff6a1a : 0xffd24a,
+      bodyGroup ? 0.09 + Math.random() * 0.05 : 0.13, 0.88, 0.42,
+      (Math.random() - 0.5) * 0.35, 1.25 + Math.random() * 0.65, (Math.random() - 0.5) * 0.35
+    );
   }
-  const sCol = Math.random() < 0.5 ? 0x262626 : 0x444444;
-  const sMat = new THREE.MeshBasicMaterial({ color: sCol, transparent: true, opacity: 0.62, depthWrite: false });
-  const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), sMat);
   const sPos = sampleBody(1.05, 1.58);
-  sPos.y += 0.22;
-  smoke.position.copy(sPos);
-  scene.add(smoke);
-  flameParticles.push({ mesh: smoke, mat: sMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.45, 1.55 + Math.random() * 0.65, (Math.random() - 0.5) * 0.45), age: 0, life: 0.95 });
+  spawnFlameParticle(
+    sPos.x, sPos.y + 0.22, sPos.z,
+    Math.random() < 0.5 ? 0x262626 : 0x444444, 0.18, 0.62, 0.95,
+    (Math.random() - 0.5) * 0.45, 1.55 + Math.random() * 0.65, (Math.random() - 0.5) * 0.45
+  );
 }
 
 function updateWorkingJoe(dt) {
@@ -29255,18 +29421,17 @@ function updateWorkingJoe(dt) {
     if (joeBurnEmitT <= 0) {
       joeBurnEmitT = 0.07;
       const jp = survJoeGroup.position;
-      const sCol = Math.random() < 0.55 ? 0x383e44 : 0x565e66;
-      const sMat = new THREE.MeshBasicMaterial({ color: sCol, transparent: true, opacity: 0.62, depthWrite: false });
-      const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.14 + Math.random() * 0.07, 6, 5), sMat);
-      smoke.position.set(jp.x + (Math.random() - 0.5) * 0.36, jp.y + 1.15 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.36);
-      scene.add(smoke);
-      flameParticles.push({ mesh: smoke, mat: sMat, vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.15 + Math.random() * 0.55, (Math.random() - 0.5) * 0.4), age: 0, life: 0.95 });
+      spawnFlameParticle(
+        jp.x + (Math.random() - 0.5) * 0.36, jp.y + 1.15 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.36,
+        Math.random() < 0.55 ? 0x383e44 : 0x565e66, 0.14 + Math.random() * 0.07, 0.62, 0.95,
+        (Math.random() - 0.5) * 0.4, 1.15 + Math.random() * 0.55, (Math.random() - 0.5) * 0.4
+      );
       if (survJoeStunT > 5.5 && Math.random() < 0.75) {
-        const spMat = new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0x7ef6ff : 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 4), spMat);
-        spark.position.set(jp.x + (Math.random() - 0.5) * 0.32, jp.y + 1.05 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.32);
-        scene.add(spark);
-        flameParticles.push({ mesh: spark, mat: spMat, vel: new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.4), age: 0, life: 0.25 });
+        spawnFlameParticle(
+          jp.x + (Math.random() - 0.5) * 0.32, jp.y + 1.05 + Math.random() * 0.45, jp.z + (Math.random() - 0.5) * 0.32,
+          Math.random() < 0.5 ? 0x7ef6ff : 0xffffff, 0.035, 0.95, 0.25,
+          (Math.random() - 0.5) * 2.4, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.4
+        );
       }
     }
     if (survJoeStunT <= 0) {
