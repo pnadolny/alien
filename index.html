@@ -815,18 +815,19 @@
 <div id="menu">
   <div class="card">
     <div class="menu-head">
-      <img class="menu-icon" src="alien-pic.png?v=2" alt="The Perfect Organism">
+      <div style="display:flex;align-items:center;gap:10px;flex:none;">
+        <img class="menu-icon" src="alien-pic.png?v=2" alt="The Perfect Organism">
+        <img class="menu-icon" src="joe.png?v=1" alt="Working Joe">
+      </div>
       <div>
         <p class="kicker">USCSS NOSTROMO // DECK C</p>
         <h1>THE PERFECT ORGANISM</h1>
       </div>
     </div>
-    <p class="rules">You wake early from hypersleep aboard the USCSS Nostromo, ten months out from Earth.</p>
+    <p class="rules">Power is failing in the basement. You are not alone down here.</p>
     <p class="controls">WASD MOVE · MOUSE LOOK · E OR CLICK INTERACTS · SHIFT RUNS</p>
     <p class="mobile-notice"><b>DESKTOP REQUIRED</b><br>This game uses keyboard &amp; mouse controls (WASD + Mouse Look). Please open on a computer to play.</p>
-    <button id="play" class="play-primary" type="button" disabled aria-disabled="true" style="opacity:0.42;cursor:not-allowed;filter:grayscale(0.85);">WAKE UP — OFFLINE FOR MAINTENANCE</button>
     <div class="level-jump">
-      <p class="jump-label">ACTIVE MODE // SURVIVOR</p>
       <div class="jump-grid">
         <button id="play-basement" class="jump-btn accent-red" type="button"><b>THE BASEMENT</b> EVADE ALIEN VS CLOCK</button>
       </div>
@@ -950,7 +951,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_314"></script>
+<script src="game.js?v=alien_glb_316"></script>
 <script src="mp.js?v=3"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">
