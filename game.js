@@ -6856,8 +6856,10 @@ function toast(text, ms = 1700) {
 }
 
 function menuDrift(dt) {
-  yaw = Math.sin(performance.now() * 0.00015) * 0.35;
-  pitch = -0.06;
+  const t = performance.now() * 0.00015;
+  player.pos.set(SURV_X - 10.5, SURV_Y + EYE, 7.6);
+  yaw = Math.sin(t) * 0.22 - 0.04;
+  pitch = -0.04 + Math.sin(t * 0.7) * 0.015;
 }
 
 function finishDeath() {
@@ -16333,7 +16335,7 @@ function boot() {
   doors = [];
   // Basement-only branch: main campaign builders removed
   survivorGroup = new THREE.Group();
-  survivorGroup.visible = false;
+  survivorGroup.visible = true;
   scene.add(survivorGroup);
   buildTarget = survivorGroup;
   buildSurvivorBasement();
@@ -18189,20 +18191,27 @@ function buildSurvivorBasement() {
   box(0.18, h, 1.00, sx - 12.0 - 0.09, y2 + h / 2, 9.00, wlMat, false);
   box(0.18, h - 2.35, 2.0, sx - 12.0 - 0.09, y2 + 2.35 + (h - 2.35) / 2, 4.0, wlMat, false);
   function addSurvSign(x, y, z, rotY, label, colorHex) {
-    const stex = makeCanvas(512, 128, (g, w, ch) => {
-      g.fillStyle = '#060a0e'; g.fillRect(0, 0, w, ch);
-      g.strokeStyle = colorHex; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, ch - 16);
-      g.fillStyle = colorHex; g.font = '700 44px ui-monospace, monospace';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(label, w / 2, ch / 2);
+    const stex = makeDoorSignTex(label, colorHex, {
+      w: 512, h: 128,
+      text: '#efe8d8',
+      sub: 'USCSS NOSTROMO // BASEMENT DECK'
     });
+    const grp = new THREE.Group();
+    grp.position.set(x, y, z);
+    grp.rotation.y = rotY;
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.58, 0.44, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.62, metalness: 0.68 })
+    );
+    frame.position.z = -0.02;
+    grp.add(frame);
     const sm = new THREE.Mesh(
       new THREE.PlaneGeometry(1.5, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: stex, emissiveIntensity: 1.25 })
+      new THREE.MeshStandardMaterial({ map: stex, emissive: 0xffffff, emissiveMap: stex, emissiveIntensity: 0.92, roughness: 0.45, metalness: 0.12 })
     );
-    sm.position.set(x, y, z);
-    sm.rotation.y = rotY;
-    addObj(sm);
+    sm.position.z = 0.005;
+    grp.add(sm);
+    addObj(grp);
   }
   survEndWingBuild();
   addSurvSign(sx + 11.88, y1 + 2.55, 6.4, -Math.PI / 2, 'WING DOOR', '#4ef0ff');
@@ -21864,7 +21873,7 @@ function finishSurvivorWin() {
   document.getElementById('end-title').textContent = 'ESCAPED';
   document.getElementById('end-body').textContent = 'Time: ' + formatSurvTime(survTime) + ' · Finds ' + survCards + '/4 · Data ' + (survDataDeleted ? 'WIPED' : 'NO') + ' · Wing ' + (survStairLocked ? 'OPEN' : 'SHUT') + (!survTookPrep ? ' · NO PREP +4000' : '') + (!survUsedLocker ? ' · NO HIDING +2000' : '');
   document.getElementById('end-score').textContent = 'FINAL SCORE: ' + totalScore.toLocaleString() + ' (' + mult.toFixed(1) + 'x)';
-  document.getElementById('end-btn').textContent = 'MAIN CAMPAIGN';
+  document.getElementById('end-btn').textContent = 'MAIN MENU';
   end.classList.add('show');
 }
 
@@ -21897,7 +21906,7 @@ function finishSurvivorDeath(killer = 'alien') {
   const killerName = killer === 'joe' ? 'A Working Joe' : 'The Xenomorph';
   document.getElementById('end-body').textContent = killerName + ' caught you in The Basement after ' + formatSurvTime(survTime) + '.';
   document.getElementById('end-score').textContent = 'Finds ' + survCards + '/4 · Generator ' + (survGenDone ? 'ON' : Math.round(survGenProgress * 100) + '%');
-  document.getElementById('end-btn').textContent = 'MAIN CAMPAIGN';
+  document.getElementById('end-btn').textContent = 'MAIN MENU';
   end.classList.add('show');
 }
 
