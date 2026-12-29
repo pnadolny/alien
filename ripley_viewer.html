@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ellen Ripley — Nostromo Three.js Study</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #08090c; color: #e2e6ea; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      pointer-events: none;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+    .hud-tag {
+      font-size: 10px;
+      color: #e09c46;
+      margin-bottom: 4px;
+    }
+    .hud-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f0ece4;
+    }
+    .hud-sub {
+      font-size: 10px;
+      color: #8c8a84;
+      margin-top: 3px;
+    }
+
+    .controls {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 248px;
+      background: rgba(12, 13, 15, 0.84);
+      border: 1px solid rgba(180, 155, 120, 0.25);
+      border-radius: 6px;
+      padding: 12px;
+      backdrop-filter: blur(8px);
+      font-size: 11px;
+    }
+    .controls h2 {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: #b4a795;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(180, 155, 120, 0.18);
+      padding-bottom: 6px;
+    }
+    .label {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: #7f878f;
+      text-transform: uppercase;
+      margin: 6px 0 4px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    button {
+      flex: 1 1 45%;
+      background: rgba(28, 30, 34, 0.92);
+      color: #cfd5db;
+      border: 1px solid rgba(150, 155, 162, 0.28);
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    button:hover {
+      background: rgba(45, 48, 54, 0.95);
+      border-color: rgba(210, 195, 175, 0.5);
+    }
+    button.active-amber {
+      background: rgba(224, 156, 70, 0.22);
+      border-color: #e09c46;
+      color: #ffe4c0;
+    }
+    button.active-cyan {
+      background: rgba(78, 196, 218, 0.18);
+      border-color: #4ec4da;
+      color: #d6f7ff;
+    }
+    button.active-green {
+      background: rgba(57, 217, 136, 0.20);
+      border-color: #39d988;
+      color: #d7ffea;
+    }
+    button.active-red {
+      background: rgba(232, 82, 68, 0.22);
+      border-color: #e85244;
+      color: #ffe0dc;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      color: #c2c8ce;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input {
+      accent-color: #e09c46;
+      cursor: pointer;
+    }
+    .hint {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      font-size: 10px;
+      color: #6b7076;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+    .status-line {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(180, 155, 120, 0.16);
+      font-size: 10px;
+      color: #939aa1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: #e09c46;
+      box-shadow: 0 0 8px #e09c46;
+    }
+    .dot.cautious { background: #6ee0ff; box-shadow: 0 0 10px #6ee0ff; }
+    .dot.tracker { background: #39d988; box-shadow: 0 0 10px #39d988; }
+    .dot.panic { background: #e85244; box-shadow: 0 0 10px #e85244; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-tag">USCSS Nostromo // Warrant Officer</div>
+    <div class="hud-title">E. L. Ripley — Survivor</div>
+    <div class="hud-sub">"This is Ripley, last survivor of the Nostromo, signing off."</div>
+  </div>
+
+  <div class="controls">
+    <h2>Ripley Viewer</h2>
+    <div class="label">Pose (Killcam Preview)</div>
+    <div class="row">
+      <button id="btnIdle" class="active-amber">Idle</button>
+      <button id="btnCautious">Cautious</button>
+      <button id="btnTracker">Tracker</button>
+      <button id="btnPanic">Caught!</button>
+    </div>
+    <div class="label">Lighting Mood</div>
+    <div class="row">
+      <button id="btnAmber" class="active-amber">Warm Amber</button>
+      <button id="btnCyan">Cool Cyan</button>
+    </div>
+    <div class="label">Camera</div>
+    <div class="row">
+      <button id="camHero">3/4 Hero</button>
+      <button id="camFace">Face</button>
+      <button id="camFull">Full</button>
+    </div>
+    <label class="toggle">
+      <span>Auto-Rotate</span>
+      <input type="checkbox" id="chkAutoRotate" />
+    </label>
+    <div class="status-line">
+      <span><span class="dot" id="statusDot"></span><span id="statusText">IDLE</span></span>
+      <span id="statMeta">1.74m</span>
+    </div>
+  </div>
+
+  <div class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // -------------------------------------------------------------------------
+    // Renderer, Scene, PMREM Environment
+    // -------------------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.14;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0a09);
+    scene.fog = new THREE.FogExp2(0x0b0a09, 0.082);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.28;
+
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.05, 60);
+    camera.position.set(0.92, 1.44, 2.08);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.18, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 8.0;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
+
+    // -------------------------------------------------------------------------
+    // Procedural Canvas Texture Helpers
+    // -------------------------------------------------------------------------
+    function makeCanvasTex(w, h, draw, { repeat = [1, 1], colorSpace = THREE.SRGBColorSpace } = {}) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      draw(g, w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeat[0], repeat[1]);
+      tex.colorSpace = colorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function pseudoNoise(g, w, h, count, minA, maxA, bright = true) {
+      for (let i = 0; i < count; i++) {
+        const a = minA + Math.random() * (maxA - minA);
+        g.fillStyle = bright ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        g.fillRect(Math.random() * w, Math.random() * h, 0.7 + Math.random() * 2.0, 0.7 + Math.random() * 2.0);
+      }
+    }
+
+    // Natural warm-neutral skin with subtle sweat sheen / grime for basement survival look
+    const skinColorMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#d4ad93';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 95; i++) {
+        const x = Math.random() * w, y = Math.random() * h, r = 18 + Math.random() * 44;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        const col = Math.random() > 0.5 ? '228,186,158' : '182,134,112';
+        gr.addColorStop(0, `rgba(${col},0.14)`);
+        gr.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = gr;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // Subtle smudge / dust
+      for (let i = 0; i < 18; i++) {
+        const x = Math.random() * w, y = Math.random() * h, r = 10 + Math.random() * 26;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(60,46,38,0.09)');
+        gr.addColorStop(1, 'rgba(60,46,38,0)');
+        g.fillStyle = gr;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      pseudoNoise(g, w, h, 2600, 0.012, 0.036, false);
+      pseudoNoise(g, w, h, 1800, 0.012, 0.032, true);
+    });
+
+    const skinBumpMap = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#808080';
+      g.fillRect(0, 0, w, h);
+      pseudoNoise(g, w, h, 5200, 0.04, 0.14, false);
+      pseudoNoise(g, w, h, 3400, 0.03, 0.10, true);
+    }, { colorSpace: THREE.NoColorSpace });
+
+    const hairTex = makeCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#2d1b14';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 240; i++) {
+        const x = Math.random() * w;
+        g.strokeStyle = Math.random() > 0.42 ? 'rgba(90,54,36,0.48)' : 'rgba(18,10,8,0.58)';
+        g.lineWidth = 1.2 + Math.random() * 2.4;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.bezierCurveTo(
+          x + (Math.random() - 0.5) * 26, h * 0.32,
+          x + (Math.random() - 0.5) * 32, h * 0.68,
+          x + (Math.random() - 0.5) * 18, h
+        );
+        g.stroke();
+      }
+    });
+
+    function makeFabricTextures(baseHex, grimeHex, repeat = [2, 2]) {
+      const color = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = baseHex;
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = 'rgba(0,0,0,0.16)';
+        g.lineWidth = 1;
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke();
+        }
+        g.strokeStyle = 'rgba(255,255,255,0.045)';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke();
+        }
+        g.strokeStyle = 'rgba(0,0,0,0.22)';
+        g.setLineDash([4, 3]);
+        g.beginPath(); g.moveTo(0, h * 0.5); g.lineTo(w, h * 0.5); g.stroke();
+        g.setLineDash([]);
+        for (let i = 0; i < 28; i++) {
+          const x = Math.random() * w, y = Math.random() * h, r = 14 + Math.random() * 38;
+          const gr = g.createRadialGradient(x, y, 0, x, y, r);
+          gr.addColorStop(0, grimeHex);
+          gr.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = gr;
+          g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        pseudoNoise(g, w, h, 2400, 0.02, 0.055, false);
+      }, { repeat });
+
+      const bump = makeCanvasTex(256, 256, (g, w, h) => {
+        g.fillStyle = '#808080';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#5e5e5e';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke();
+        }
+        g.strokeStyle = '#9c9c9c';
+        for (let i = -h; i < w + h; i += 4) {
+          g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke();
+        }
+        pseudoNoise(g, w, h, 1800, 0.05, 0.14, false);
+      }, { repeat, colorSpace: THREE.NoColorSpace });
+
+      return { color, bump };
+    }
+
+    // Iconic olive-grey Nostromo coverall + darker charcoal-green survival jacket
+    const suitTex = makeFabricTextures('#5a6258', 'rgba(20,18,14,0.30)', [2, 2]);
+    const jacketTex = makeFabricTextures('#2c3a37', 'rgba(12,14,14,0.34)', [2, 2]);
+    const teeTex = makeFabricTextures('#b4b8b2', 'rgba(40,42,38,0.18)', [1, 1]);
+
+    const chestPatchTex = makeCanvasTex(256, 84, (g, w, h) => {
+      g.fillStyle = '#1b1d20'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#c89b52'; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8);
+      g.fillStyle = '#efe6d4'; g.font = '700 32px ui-monospace, monospace';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('RIPLEY', w / 2, h * 0.53);
+    });
+
+    const shoulderPatchTex = makeCanvasTex(160, 160, (g, w, h) => {
+      g.fillStyle = '#1d242e'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#c89b52'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = '#d4a34a';
+      g.beginPath();
+      g.moveTo(w / 2, 28); g.lineTo(w - 30, 80); g.lineTo(w / 2, 112); g.lineTo(30, 80);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#182028'; g.font = '700 20px ui-monospace, monospace';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('W-Y', w / 2, 74);
+      g.fillStyle = '#e7dcc8'; g.font = '700 18px ui-monospace, monospace';
+      g.fillText('NOSTROMO', w / 2, 134);
+    });
+
+    const trackerScreenTex = makeCanvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#03170b'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(57,255,136,0.55)'; g.lineWidth = 2;
+      for (const r of [20, 38, 56]) {
+        g.beginPath(); g.arc(w / 2, h * 0.72, r, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(w / 2, h * 0.72); g.lineTo(w / 2 - 42, h * 0.22);
+      g.moveTo(w / 2, h * 0.72); g.lineTo(w / 2 + 42, h * 0.22);
+      g.stroke();
+      g.fillStyle = '#7dffb2';
+      g.beginPath(); g.arc(w / 2 + 12, h * 0.36, 5, 0, Math.PI * 2); g.fill();
+      g.font = '700 16px ui-monospace, monospace'; g.textAlign = 'center';
+      g.fillText('0.38m', w / 2, h - 10);
+    });
+
+    const floorTex = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#1d1f22'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#0d0f11'; g.lineWidth = 10; g.strokeRect(0, 0, w, h);
+      g.fillStyle = '#16181b'; g.fillRect(28, 28, w - 56, h - 56);
+      g.strokeStyle = '#2a2e33'; g.lineWidth = 4;
+      for (let x = 44; x < w - 44; x += 24) { g.beginPath(); g.moveTo(x, 36); g.lineTo(x, h - 36); g.stroke(); }
+      for (let y = 44; y < h - 44; y += 32) { g.beginPath(); g.moveTo(36, y); g.lineTo(w - 36, y); g.stroke(); }
+      pseudoNoise(g, w, h, 2600, 0.02, 0.06, true);
+    }, { repeat: [6, 12] });
+
+    // -------------------------------------------------------------------------
+    // Shared Materials
+    // -------------------------------------------------------------------------
+    const skinMat = new THREE.MeshStandardMaterial({
+      map: skinColorMap,
+      bumpMap: skinBumpMap,
+      bumpScale: 0.0018,
+      roughness: 0.62,
+      metalness: 0.02,
+    });
+    const hairMat = new THREE.MeshStandardMaterial({
+      map: hairTex,
+      bumpMap: hairTex,
+      bumpScale: 0.009,
+      roughness: 0.86,
+      metalness: 0.04,
+    });
+    const suitMat = new THREE.MeshStandardMaterial({
+      map: suitTex.color,
+      bumpMap: suitTex.bump,
+      bumpScale: 0.005,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const jacketMat = new THREE.MeshStandardMaterial({
+      map: jacketTex.color,
+      bumpMap: jacketTex.bump,
+      bumpScale: 0.005,
+      roughness: 0.84,
+      metalness: 0.06,
+    });
+    const teeMat = new THREE.MeshStandardMaterial({
+      map: teeTex.color,
+      bumpMap: teeTex.bump,
+      bumpScale: 0.003,
+      roughness: 0.90,
+      metalness: 0.02,
+    });
+    const gearMat = new THREE.MeshStandardMaterial({ color: 0x242626, roughness: 0.78, metalness: 0.16 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x2c2017, roughness: 0.64, metalness: 0.10 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x677078, roughness: 0.34, metalness: 0.84 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.92 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0x9c645a, roughness: 0.52 });
+    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xeae6e0, roughness: 0.25 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: 0x4b3828, roughness: 0.22, metalness: 0.08 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c });
+    const socketMat = new THREE.MeshStandardMaterial({ color: 0x261a16, roughness: 0.9 });
+    const amberPatchMat = new THREE.MeshStandardMaterial({ color: 0xd98a32, roughness: 0.52, metalness: 0.18 });
+    const trackerCaseMat = new THREE.MeshStandardMaterial({ color: 0x353b37, roughness: 0.52, metalness: 0.32 });
+    const trackerScreenMat = new THREE.MeshStandardMaterial({
+      map: trackerScreenTex, emissive: 0x39ff88, emissiveMap: trackerScreenTex, emissiveIntensity: 1.45, roughness: 0.22
+    });
+
+    // -------------------------------------------------------------------------
+    // Industrial Corridor Backdrop
+    // -------------------------------------------------------------------------
+    const corridor = new THREE.Group();
+    scene.add(corridor);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 16),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78, metalness: 0.3 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    corridor.add(floor);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.84, metalness: 0.2 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.66, metalness: 0.42 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x9b6826, roughness: 0.76, metalness: 0.1 });
+
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.8, 16), wallMat);
+      wall.position.set(side * 2.45, 1.9, -1.5);
+      wall.receiveShadow = true;
+      corridor.add(wall);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 16), ribMat);
+      base.position.set(side * 2.26, 0.14, -1.5);
+      corridor.add(base);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 16), stripeMat);
+      stripe.position.set(side * 2.31, 0.96, -1.5);
+      corridor.add(stripe);
+
+      for (const py of [2.9, 3.12]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 16, 10), metalMat);
+        pipe.rotation.x = Math.PI / 2;
+        pipe.position.set(side * 2.08, py, -1.5);
+        corridor.add(pipe);
+      }
+    }
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.8, 0.35), wallMat);
+    backWall.position.set(0, 1.9, -7.2);
+    corridor.add(backWall);
+
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.2, 16), new THREE.MeshStandardMaterial({ color: 0x131518, roughness: 0.9 }));
+    ceiling.position.set(0, 3.65, -1.5);
+    corridor.add(ceiling);
+
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xffe4bc, emissive: 0xffc67a, emissiveIntensity: 1.85, roughness: 0.2 });
+    for (const z of [2.2, -0.4, -3.0, -5.6]) {
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.6, 0.34), ribMat);
+        pillar.position.set(side * 2.18, 1.8, z);
+        pillar.receiveShadow = true;
+        corridor.add(pillar);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.34), ribMat);
+      beam.position.set(0, 3.45, z);
+      corridor.add(beam);
+      if (z <= 0.0) {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.06, 0.22), gearMat);
+        housing.position.set(0, 3.31, z - 1.25);
+        corridor.add(housing);
+        const tube = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.035, 0.09), lampMat);
+        tube.position.set(0, 3.275, z - 1.25);
+        corridor.add(tube);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Lighting
+    // -------------------------------------------------------------------------
+    const hemi = new THREE.HemisphereLight(0x8a7d6d, 0x1a1612, 0.45);
+    scene.add(hemi);
+
+    const keySpot = new THREE.SpotLight(0xffe0b2, 14.0, 12, Math.PI * 0.36, 0.65, 1.45);
+    keySpot.position.set(0.65, 3.18, 1.15);
+    keySpot.target.position.set(0, 1.1, 0);
+    keySpot.castShadow = true;
+    keySpot.shadow.mapSize.set(1024, 1024);
+    keySpot.shadow.bias = -0.0005;
+    keySpot.shadow.radius = 3.0;
+    scene.add(keySpot);
+    scene.add(keySpot.target);
+
+    const rimLight = new THREE.DirectionalLight(0xffa44a, 2.2);
+    rimLight.position.set(-2.3, 2.35, -2.4);
+    scene.add(rimLight);
+
+    const backAccent = new THREE.PointLight(0x52a8d8, 2.0, 9.5, 1.8);
+    backAccent.position.set(1.6, 1.7, -4.4);
+    scene.add(backAccent);
+
+    const faceFill = new THREE.PointLight(0xffd7b0, 1.2, 4.8, 2.0);
+    faceFill.position.set(0.85, 1.62, 1.75);
+    scene.add(faceFill);
+
+    // -------------------------------------------------------------------------
+    // Ripley Articulated Hierarchy (~1.74m tall, facing +Z)
+    // -------------------------------------------------------------------------
+    const ripley = new THREE.Group();
+    ripley.name = 'ripley';
+    scene.add(ripley);
+
+    const hips = new THREE.Group();
+    hips.name = 'hips';
+    hips.position.set(0.01, 0.90, 0);
+    ripley.add(hips);
+
+    const pelvis = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.112, -0.085),
+        new THREE.Vector2(0.156, -0.01),
+        new THREE.Vector2(0.162, 0.055),
+        new THREE.Vector2(0.142, 0.095),
+      ], 20),
+      suitMat
+    );
+    pelvis.scale.set(1.06, 1, 0.72);
+    pelvis.castShadow = true;
+    pelvis.receiveShadow = true;
+    hips.add(pelvis);
+
+    // Utility belt, buckle, pouches, watch/tracker clip
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.162, 0.048, 24), leatherMat);
+    belt.scale.set(1.06, 1, 0.74);
+    belt.position.set(0, 0.088, 0);
+    hips.add(belt);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.042, 0.022), metalMat);
+    buckle.position.set(0, 0.088, 0.118);
+    hips.add(buckle);
+    for (const [px, pz, ry] of [[-0.138, 0.068, -0.55], [0.138, 0.068, 0.55], [-0.158, -0.032, -1.65]]) {
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.080, 0.038), gearMat);
+      pouch.position.set(px, 0.075, pz);
+      pouch.rotation.y = ry;
+      hips.add(pouch);
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.022, 0.042), leatherMat);
+      flap.position.set(px, 0.106, pz);
+      flap.rotation.y = ry;
+      hips.add(flap);
+    }
+
+    // Spine -> Chest
+    const spine = new THREE.Group();
+    spine.name = 'spine';
+    spine.position.set(0, 0.095, 0);
+    hips.add(spine);
+
+    const waist = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.136, 0.0),
+        new THREE.Vector2(0.132, 0.085),
+        new THREE.Vector2(0.150, 0.175),
+      ], 22),
+      suitMat
+    );
+    waist.scale.set(1.04, 1, 0.70);
+    waist.castShadow = true;
+    spine.add(waist);
+
+    const chest = new THREE.Group();
+    chest.name = 'chest';
+    chest.position.set(0, 0.16, 0);
+    spine.add(chest);
+
+    // Zipped dark charcoal-green utility survival jacket torso
+    const innerTorso = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.145, 0.0),
+        new THREE.Vector2(0.168, 0.11),
+        new THREE.Vector2(0.176, 0.21),
+        new THREE.Vector2(0.150, 0.28),
+        new THREE.Vector2(0.086, 0.30),
+      ], 22),
+      jacketMat
+    );
+    innerTorso.scale.set(1.02, 1, 0.68);
+    chest.add(innerTorso);
+    const frontZip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.29, 0.018), metalMat);
+    frontZip.position.set(0, 0.145, 0.114);
+    chest.add(frontZip);
+
+    // Jacket side panels (open front silhouette like Amanda/Ellen Ripley)
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.32, 0.195), jacketMat);
+      panel.position.set(side * 0.112, 0.145, -0.008);
+      panel.castShadow = true;
+      chest.add(panel);
+
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.28, 0.022), gearMat);
+      lapel.position.set(side * 0.056, 0.155, 0.095);
+      lapel.rotation.z = side * -0.10;
+      chest.add(lapel);
+    }
+    const jacketBack = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.32, 0.10), jacketMat);
+    jacketBack.position.set(0, 0.145, -0.078);
+    jacketBack.castShadow = true;
+    chest.add(jacketBack);
+
+    // Subtle chest pockets & amber safety tab
+    for (const px of [-0.115, 0.115]) {
+      const pkt = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.072, 0.018), gearMat);
+      pkt.position.set(px, 0.16, 0.094);
+      chest.add(pkt);
+    }
+    const namePatch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.086, 0.028, 0.008),
+      [gearMat, gearMat, gearMat, gearMat, new THREE.MeshStandardMaterial({ map: chestPatchTex, roughness: 0.72 }), gearMat]
+    );
+    namePatch.position.set(0.106, 0.232, 0.095);
+    chest.add(namePatch);
+
+    // Diagonal webbing satchel strap + amber tag
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.43, 0.22), leatherMat);
+    strap.position.set(-0.01, 0.125, -0.002);
+    strap.rotation.z = -0.60;
+    chest.add(strap);
+    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.028, 0.012), amberPatchMat);
+    tag.position.set(-0.105, 0.225, 0.098);
+    chest.add(tag);
+
+    // Upturned survival jacket collar
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.108, 0.068, 20, 1, true), jacketMat);
+    collar.material = jacketMat.clone();
+    collar.material.side = THREE.DoubleSide;
+    collar.position.set(0, 0.315, -0.008);
+    chest.add(collar);
+
+    // Neck -> Head
+    const neck = new THREE.Group();
+    neck.name = 'neck';
+    neck.position.set(0, 0.328, 0.004);
+    chest.add(neck);
+
+    const neckCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.096, 16), skinMat);
+    neckCyl.position.set(0, 0.042, 0);
+    neckCyl.castShadow = true;
+    neck.add(neckCyl);
+
+    const head = new THREE.Group();
+    head.name = 'head';
+    head.position.set(0, 0.086, 0.008);
+    neck.add(head);
+
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.104, 24, 20), skinMat);
+    skull.scale.set(0.84, 1.13, 0.94);
+    skull.position.set(0, 0.094, -0.004);
+    skull.castShadow = true;
+    head.add(skull);
+
+    const jaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.040, 8, 14), skinMat);
+    jaw.scale.set(1.02, 0.88, 0.90);
+    jaw.position.set(0, 0.038, 0.026);
+    head.add(jaw);
+
+    // Subtle lips
+    const lips = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.011, 0.016), lipMat);
+    lips.position.set(0, 0.046, 0.088);
+    head.add(lips);
+
+    // Brow & eyebrows, cheekbones, ears, nose
+    for (const side of [-1, 1]) {
+      const eyebrow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.007, 0.012), hairMat);
+      eyebrow.position.set(side * 0.034, 0.123, 0.096);
+      eyebrow.rotation.z = side * -0.08;
+      head.add(eyebrow);
+
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.030, 12, 10), skinMat);
+      cheek.scale.set(1.1, 0.65, 0.72);
+      cheek.position.set(side * 0.046, 0.075, 0.074);
+      head.add(cheek);
+
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.018, 0.014, 10), skinMat);
+      ear.rotation.z = Math.PI / 2;
+      ear.position.set(side * 0.088, 0.090, -0.008);
+      head.add(ear);
+    }
+
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.046, 0.028), skinMat);
+    noseBridge.position.set(0, 0.088, 0.092);
+    noseBridge.rotation.x = -0.18;
+    head.add(noseBridge);
+    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), skinMat);
+    noseTip.position.set(0, 0.064, 0.103);
+    head.add(noseTip);
+
+    // Eyes with blinking eyelids
+    const eyelids = [];
+    for (const side of [-1, 1]) {
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), socketMat);
+      socket.scale.set(1.15, 0.74, 0.62);
+      socket.position.set(side * 0.033, 0.104, 0.079);
+      head.add(socket);
+
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * 0.033, 0.104, 0.086);
+      head.add(eyeGroup);
+
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 10, 8), scleraMat);
+      sclera.scale.set(1.1, 0.9, 0.68);
+      eyeGroup.add(sclera);
+
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 10, 8), irisMat);
+      iris.position.set(0, 0, 0.0068);
+      iris.scale.set(1, 1, 0.45);
+      eyeGroup.add(iris);
+
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 8, 6), pupilMat);
+      pupil.position.set(0, 0, 0.0086);
+      eyeGroup.add(pupil);
+
+      const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      catchlight.position.set(0.0020, 0.0022, 0.0096);
+      eyeGroup.add(catchlight);
+
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), skinMat);
+      lid.position.set(0, 0.002, 0.002);
+      lid.scale.set(1.15, 0.95, 0.85);
+      lid.rotation.x = -0.74;
+      eyeGroup.add(lid);
+      eyelids.push(lid);
+    }
+
+    // Iconic wavy/curly dark auburn-brown shoulder-length hair (pulled back off forehead & eyes)
+    const hairGroup = new THREE.Group();
+    head.add(hairGroup);
+    const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.108, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.44), hairMat);
+    hairCrown.scale.set(0.94, 1.04, 1.04);
+    hairCrown.position.set(0, 0.124, -0.030);
+    hairCrown.rotation.x = -0.42;
+    hairGroup.add(hairCrown);
+
+    const hairBack = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.115, 6, 12), hairMat);
+    hairBack.scale.set(1.06, 1.0, 0.72);
+    hairBack.position.set(0, 0.048, -0.074);
+    hairBack.castShadow = true;
+    hairGroup.add(hairBack);
+
+    const curls = [
+      // Side waves framing temples/cheeks behind the brow line
+      [-0.086, 0.128, -0.018, 0.036, 0.056, 0.044, 0.08, 0.18, 0.28],
+      [ 0.086, 0.128, -0.018, 0.036, 0.056, 0.044, 0.08, -0.18, -0.28],
+      [-0.094, 0.055, -0.028, 0.042, 0.072, 0.046, 0.08, 0.14, 0.18],
+      [ 0.094, 0.055, -0.028, 0.042, 0.072, 0.046, 0.08, -0.14, -0.18],
+      // Swept-back hairline volume (clear forehead)
+      [-0.054, 0.194,  0.008, 0.042, 0.026, 0.046, -0.18, 0.24, 0.22],
+      [ 0.050, 0.196,  0.010, 0.040, 0.026, 0.044, -0.18, -0.22, -0.20],
+      [ 0.000, 0.206, -0.004, 0.052, 0.024, 0.054, -0.28, 0.06, 0.08],
+      [-0.048, -0.005, -0.056, 0.044, 0.064, 0.042, 0.14, 0.10, 0.12],
+      [ 0.048, -0.005, -0.056, 0.044, 0.064, 0.042, 0.14, -0.10, -0.12],
+    ];
+    for (const [tx, ty, tz, sx, sy, sz, rx, ry, rz] of curls) {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), hairMat);
+      c.scale.set(sx, sy, sz);
+      c.position.set(tx, ty, tz);
+      c.rotation.set(rx, ry, rz);
+      c.castShadow = true;
+      hairGroup.add(c);
+    }
+
+    // -------------------------------------------------------------------------
+    // Arms + Right Flashlight + Left M314 Motion Tracker
+    // -------------------------------------------------------------------------
+    let flashlightSpot = null;
+    let flashlightLensMat = null;
+    let trackerObj = null;
+
+    function makeArm(side) {
+      const shoulder = new THREE.Group();
+      shoulder.name = side < 0 ? 'leftShoulder' : 'rightShoulder';
+      shoulder.position.set(side * 0.222, 0.242, 0);
+      chest.add(shoulder);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.060, 14, 10), jacketMat);
+      cap.scale.set(1.02, 0.92, 0.95);
+      cap.castShadow = true;
+      shoulder.add(cap);
+
+      // Shoulder patch plate
+      const patch = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.060, 0.060), [
+        new THREE.MeshStandardMaterial({ map: shoulderPatchTex, roughness: 0.72 }),
+        new THREE.MeshStandardMaterial({ map: shoulderPatchTex, roughness: 0.72 }),
+        gearMat, gearMat, gearMat, gearMat
+      ]);
+      patch.position.set(side * 0.048, -0.088, 0.002);
+      shoulder.add(patch);
+
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.20, 6, 12), jacketMat);
+      upper.position.set(0, -0.16, 0);
+      upper.castShadow = true;
+      shoulder.add(upper);
+
+      const elbow = new THREE.Group();
+      elbow.name = side < 0 ? 'leftElbow' : 'rightElbow';
+      elbow.position.set(0, -0.28, 0);
+      shoulder.add(elbow);
+
+      const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.18, 6, 12), suitMat);
+      lower.position.set(0, -0.135, 0);
+      lower.castShadow = true;
+      elbow.add(lower);
+
+      // Heavy wristwatch on left wrist (classic Nostromo touch)
+      if (side === -1) {
+        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.042, 0.026, 12), gearMat);
+        watch.position.set(0, -0.228, 0);
+        elbow.add(watch);
+      }
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.040, 0.032, 12), gearMat);
+      cuff.position.set(0, -0.238, 0);
+      elbow.add(cuff);
+
+      const wrist = new THREE.Group();
+      wrist.name = side < 0 ? 'leftWrist' : 'rightWrist';
+      wrist.position.set(0, -0.265, 0);
+      elbow.add(wrist);
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.072, 0.056), skinMat);
+      palm.position.set(0, -0.042, 0.002);
+      palm.castShadow = true;
+      wrist.add(palm);
+
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.028, 4, 8), skinMat);
+      thumb.position.set(-side * 0.011, -0.036, 0.030);
+      thumb.rotation.x = 0.45;
+      wrist.add(thumb);
+
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0064, 0.035, 4, 8), skinMat);
+        finger.position.set(0, -0.092, -0.018 + i * 0.013);
+        finger.rotation.z = side * -0.15;
+        wrist.add(finger);
+      }
+
+      if (side === 1) {
+        // Right hand industrial flashlight
+        const lightGroup = new THREE.Group();
+        lightGroup.position.set(0.008, -0.078, 0.050);
+        lightGroup.rotation.x = Math.PI / 2;
+        wrist.add(lightGroup);
+
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.145, 10), gearMat);
+        lightGroup.add(body);
+        const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.018, 0.034, 12), metalMat);
+        bezel.position.set(0, 0.082, 0);
+        lightGroup.add(bezel);
+        flashlightLensMat = new THREE.MeshStandardMaterial({
+          color: 0x22262a, emissive: 0xfff0cc, emissiveIntensity: 0.0, roughness: 0.15
+        });
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.021, 12), flashlightLensMat);
+        lens.rotation.x = -Math.PI / 2;
+        lens.position.set(0, 0.100, 0);
+        lightGroup.add(lens);
+
+        flashlightSpot = new THREE.SpotLight(0xffebd0, 0.0, 9.0, Math.PI * 0.22, 0.55, 1.4);
+        flashlightSpot.position.set(0, 0.11, 0);
+        const target = new THREE.Object3D();
+        target.position.set(0, 3.0, 0);
+        lightGroup.add(target);
+        flashlightSpot.target = target;
+        lightGroup.add(flashlightSpot);
+      } else {
+        // Left hand M314 Motion Tracker (visible in Tracker pose)
+        trackerObj = new THREE.Group();
+        trackerObj.position.set(0.015, -0.072, 0.045);
+        trackerObj.rotation.set(Math.PI * 0.45, Math.PI * 0.08, 0);
+        trackerObj.visible = false;
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.048), trackerCaseMat);
+        trackerObj.add(housing);
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.084), trackerScreenMat);
+        screen.position.set(0, 0.012, 0.025);
+        trackerObj.add(screen);
+        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.09, 8), metalMat);
+        ant.position.set(0.04, 0.10, 0);
+        trackerObj.add(ant);
+        wrist.add(trackerObj);
+      }
+
+      return { shoulder, elbow, wrist };
+    }
+
+    const leftArm = makeArm(-1);
+    const rightArm = makeArm(1);
+
+    // -------------------------------------------------------------------------
+    // Legs (Hips -> Knees -> Ankles, boots flush at y = 0)
+    // -------------------------------------------------------------------------
+    function makeLeg(side) {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.106, -0.04, 0);
+      hips.add(hip);
+
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.070, 0.28, 6, 14), suitMat);
+      thigh.position.set(0, -0.195, 0);
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      const strapBand = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.073, 0.024, 16), leatherMat);
+      strapBand.position.set(0, -0.21, 0);
+      hip.add(strapBand);
+
+      const knee = new THREE.Group();
+      knee.position.set(0, -0.39, 0);
+      hip.add(knee);
+
+      const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.082, 0.036), gearMat);
+      kneePad.position.set(0, 0.01, 0.052);
+      knee.add(kneePad);
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.25, 6, 14), suitMat);
+      shin.position.set(0, -0.195, 0);
+      shin.castShadow = true;
+      knee.add(shin);
+
+      const ankle = new THREE.Group();
+      ankle.position.set(0, -0.38, 0);
+      knee.add(ankle);
+
+      // Grounding: 0.90 - 0.04 - 0.39 - 0.38 - 0.09 = 0.00
+      const bootCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.064, 0.074, 14), leatherMat);
+      bootCuff.position.set(0, -0.005, 0);
+      ankle.add(bootCuff);
+
+      const upperBoot = new THREE.Mesh(new THREE.BoxGeometry(0.106, 0.054, 0.212), leatherMat);
+      upperBoot.position.set(0, -0.044, 0.040);
+      upperBoot.castShadow = true;
+      ankle.add(upperBoot);
+
+      const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.053, 12, 8), gearMat);
+      toeCap.scale.set(1.0, 0.56, 0.85);
+      toeCap.position.set(0, -0.047, 0.124);
+      ankle.add(toeCap);
+
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.024, 0.246), soleMat);
+      sole.position.set(0, -0.078, 0.046);
+      sole.receiveShadow = true;
+      ankle.add(sole);
+
+      return { hip, knee, ankle };
+    }
+
+    const leftLeg = makeLeg(-1);
+    const rightLeg = makeLeg(1);
+
+    // Triangle readout
+    let totalTris = 0;
+    ripley.traverse((o) => {
+      if (o.isMesh && o.geometry) {
+        const g = o.geometry;
+        totalTris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+      }
+    });
+    document.getElementById('statMeta').textContent = `1.74m · ${Math.round(totalTris).toLocaleString()} tris`;
+
+    // -------------------------------------------------------------------------
+    // UI Controls & Moods
+    // -------------------------------------------------------------------------
+    let pose = 'idle';
+    const btnIdle = document.getElementById('btnIdle');
+    const btnCautious = document.getElementById('btnCautious');
+    const btnTracker = document.getElementById('btnTracker');
+    const btnPanic = document.getElementById('btnPanic');
+    const btnAmber = document.getElementById('btnAmber');
+    const btnCyan = document.getElementById('btnCyan');
+    const chkAutoRotate = document.getElementById('chkAutoRotate');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    function setPose(next) {
+      pose = next;
+      btnIdle.className = next === 'idle' ? 'active-amber' : '';
+      btnCautious.className = next === 'cautious' ? 'active-cyan' : '';
+      btnTracker.className = next === 'tracker' ? 'active-green' : '';
+      btnPanic.className = next === 'panic' ? 'active-red' : '';
+      statusDot.className = 'dot' + (next === 'idle' ? '' : ' ' + next);
+      statusText.textContent = next === 'idle' ? 'IDLE' : (next === 'cautious' ? 'CAUTIOUS' : (next === 'tracker' ? 'MOTION TRACKER' : 'CAUGHT!'));
+      if (trackerObj) trackerObj.visible = (next === 'tracker');
+    }
+
+    function setMood(mood) {
+      const amber = mood === 'amber';
+      btnAmber.className = amber ? 'active-amber' : '';
+      btnCyan.className = amber ? '' : 'active-cyan';
+      if (amber) {
+        scene.background.setHex(0x0b0a09);
+        scene.fog.color.setHex(0x0b0a09);
+        hemi.color.setHex(0x8a7d6d);
+        keySpot.color.setHex(0xffe0b2);
+        rimLight.color.setHex(0xffa44a);
+        backAccent.color.setHex(0x52a8d8);
+        faceFill.color.setHex(0xffd7b0);
+        lampMat.color.setHex(0xffe4bc);
+        lampMat.emissive.setHex(0xffc67a);
+      } else {
+        scene.background.setHex(0x070a0e);
+        scene.fog.color.setHex(0x070a0e);
+        hemi.color.setHex(0x5a7f96);
+        keySpot.color.setHex(0xcbeeff);
+        rimLight.color.setHex(0x66d6ff);
+        backAccent.color.setHex(0xff8e3c);
+        faceFill.color.setHex(0xb8dcff);
+        lampMat.color.setHex(0xd4f4ff);
+        lampMat.emissive.setHex(0x8adfff);
+      }
+    }
+
+    btnIdle.addEventListener('click', () => setPose('idle'));
+    btnCautious.addEventListener('click', () => setPose('cautious'));
+    btnTracker.addEventListener('click', () => setPose('tracker'));
+    btnPanic.addEventListener('click', () => setPose('panic'));
+    btnAmber.addEventListener('click', () => setMood('amber'));
+    btnCyan.addEventListener('click', () => setMood('cyan'));
+    chkAutoRotate.addEventListener('change', (e) => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 0.65; });
+
+    function setCamera(pos, target) {
+      camera.position.set(...pos);
+      controls.target.set(...target);
+      controls.update();
+    }
+    document.getElementById('camHero').addEventListener('click', () => setCamera([0.92, 1.44, 2.08], [0, 1.18, 0]));
+    document.getElementById('camFace').addEventListener('click', () => setCamera([0.32, 1.56, 0.84], [0, 1.50, 0.04]));
+    document.getElementById('camFull').addEventListener('click', () => setCamera([1.30, 1.08, 3.45], [0, 0.88, 0]));
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -------------------------------------------------------------------------
+    // Animation Loop
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    let nextBlink = 2.4;
+    let blinkT = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      const breath = Math.sin(t * 1.75);
+      const sweep = Math.sin(t * 0.95) * 0.28;
+
+      hips.position.y = 0.90 + breath * 0.004;
+      chest.scale.set(1 + breath * 0.009, 1 + breath * 0.005, 1 + breath * 0.012);
+
+      if (pose === 'idle') {
+        hips.rotation.set(0, Math.sin(t * 0.35) * 0.03, -0.02);
+        spine.rotation.set(0, 0, 0.015);
+        head.rotation.set(Math.sin(t * 0.3) * 0.03, Math.sin(t * 0.45) * 0.14, 0);
+        leftArm.shoulder.rotation.set(-0.06, 0, -0.10);
+        leftArm.elbow.rotation.set(-0.22, 0, 0);
+        rightArm.shoulder.rotation.set(-0.08, 0, 0.10);
+        rightArm.elbow.rotation.set(-0.24, 0, 0);
+        rightArm.wrist.rotation.set(0, 0, 0);
+        leftLeg.hip.rotation.set(0, 0, 0.02);
+        rightLeg.hip.rotation.set(0, 0, -0.02);
+        leftLeg.knee.rotation.set(0, 0, 0);
+        rightLeg.knee.rotation.set(0, 0, 0);
+      } else if (pose === 'cautious') {
+        hips.position.y = 0.87 + breath * 0.004;
+        hips.rotation.set(0, -0.12, 0);
+        spine.rotation.set(0.10, 0, 0);
+        head.rotation.set(0.03, sweep * 0.65 + 0.08, 0);
+        leftArm.shoulder.rotation.set(-0.24, 0, -0.14);
+        leftArm.elbow.rotation.set(-0.48, 0, 0);
+        rightArm.shoulder.rotation.set(-0.82, sweep, 0.05);
+        rightArm.elbow.rotation.set(-0.80, 0, 0);
+        rightArm.wrist.rotation.set(0.32, 0, 0);
+        leftLeg.hip.rotation.set(-0.06, 0, -0.05);
+        rightLeg.hip.rotation.set(0.06, 0, 0.05);
+        leftLeg.knee.rotation.set(0.10, 0, 0);
+        rightLeg.knee.rotation.set(0.06, 0, 0);
+      } else if (pose === 'tracker') {
+        hips.rotation.set(0, 0.08, 0);
+        spine.rotation.set(0.06, -0.08, 0);
+        head.rotation.set(0.22, -0.12 + Math.sin(t * 0.7) * 0.04, 0);
+        leftArm.shoulder.rotation.set(-0.92, -0.28, -0.18);
+        leftArm.elbow.rotation.set(-0.88, 0, 0);
+        rightArm.shoulder.rotation.set(-0.22, 0, 0.12);
+        rightArm.elbow.rotation.set(-0.45, 0, 0);
+        rightArm.wrist.rotation.set(0, 0, 0);
+        leftLeg.hip.rotation.set(0, 0, -0.03);
+        rightLeg.hip.rotation.set(0, 0, 0.03);
+        leftLeg.knee.rotation.set(0.04, 0, 0);
+        rightLeg.knee.rotation.set(0.04, 0, 0);
+      } else {
+        // Caught / Killcam panic flinch
+        hips.position.y = 0.86 + Math.sin(t * 8) * 0.005;
+        hips.rotation.set(-0.08, 0.08, 0);
+        spine.rotation.set(-0.18, 0.06, 0);
+        head.rotation.set(-0.16, Math.sin(t * 4.5) * 0.08, 0.06);
+        leftArm.shoulder.rotation.set(-1.35, -0.35, -0.32);
+        leftArm.elbow.rotation.set(-1.12, 0, 0);
+        rightArm.shoulder.rotation.set(-1.28, 0.28, 0.34);
+        rightArm.elbow.rotation.set(-1.08, 0, 0);
+        rightArm.wrist.rotation.set(0, 0, 0);
+        leftLeg.hip.rotation.set(-0.14, 0, -0.06);
+        rightLeg.hip.rotation.set(0.18, 0, 0.06);
+        leftLeg.knee.rotation.set(0.22, 0, 0);
+        rightLeg.knee.rotation.set(0.14, 0, 0);
+      }
+
+      if (flashlightSpot && flashlightLensMat) {
+        const on = pose === 'cautious' ? 1 : 0;
+        flashlightSpot.intensity = on * 10.5;
+        flashlightLensMat.emissiveIntensity = on * 2.8;
+      }
+
+      // Natural blinking
+      nextBlink -= dt;
+      if (nextBlink <= 0 && blinkT <= 0) {
+        blinkT = 0.16;
+        nextBlink = 2.6 + Math.random() * 3.8;
+      }
+      let lidAngle = -0.74;
+      if (blinkT > 0) {
+        blinkT = Math.max(0, blinkT - dt);
+        const phase = Math.sin((1 - blinkT / 0.16) * Math.PI);
+        lidAngle = THREE.MathUtils.lerp(-0.74, 0.22, phase);
+      }
+      for (const lid of eyelids) lid.rotation.x = lidAngle;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

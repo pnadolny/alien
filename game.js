@@ -6270,13 +6270,16 @@ function poseDeath(t) {
     const nx = dirLen > 0.05 ? dirX / dirLen : 0;
     const nz = dirLen > 0.05 ? dirZ / dirLen : ((survivorActive && from.z > 0) ? -1 : 1);
 
-    const liftedY = lerp(from.y, survBaseY + 1.66, lift) + Math.sin(t * 15) * 0.014 * lift;
+    const inVentKill = survivorActive && survInVent;
+    const eyeTargetY = inVentKill ? (survBaseY + VENT_EYE) : (survBaseY + 1.66);
+    const liftedY = lerp(from.y, eyeTargetY, lift) + Math.sin(t * 15) * (inVentKill ? 0.008 : 0.014) * lift;
     player.pos.set(from.x, liftedY, from.z);
 
-    const standDist = lerp(1.28, 1.12, lift) - (chomp.active ? chomp.near * 0.10 : 0);
+    const standDist = lerp(inVentKill ? 0.98 : 1.28, inVentKill ? 0.82 : 1.12, lift) - (chomp.active ? chomp.near * 0.10 : 0);
+    const alienTargetY = inVentKill ? survBaseY : (survBaseY + 0.1 * lift);
     const targetAlienPos = new THREE.Vector3(
       (from.x - worldOffX) + nx * standDist,
-      survBaseY + 0.1 * lift,
+      alienTargetY,
       from.z + nz * standDist
     );
     const feet = recaptureAlienPos.clone().lerp(targetAlienPos, grab);
@@ -6284,11 +6287,12 @@ function poseDeath(t) {
     rig.root.rotation.order = 'YXZ';
     const faceYou = yawForForward(new THREE.Vector3(-nx, 0, -nz));
     rig.root.rotation.y = lerpAngle(rig.root.rotation.y, faceYou, Math.max(grab, 0.25));
-    rig.root.rotation.x = lerp(0, 0.05, lift);
+    rig.root.rotation.x = lerp(0, inVentKill ? 0.12 : 0.05, lift);
     rig.root.rotation.z = 0;
 
     const lookYaw = yawForForward(new THREE.Vector3(nx, 0, nz));
-    const lookPitch = Math.atan2((survBaseY + 1.95) - liftedY, Math.max(0.35, standDist));
+    const lookHeadY = inVentKill ? (survBaseY + 0.86) : (survBaseY + 1.95);
+    const lookPitch = Math.atan2(lookHeadY - liftedY, Math.max(0.35, standDist));
     yaw = lerpAngle(yawFrom, lookYaw, grab);
     pitch = lerp(pitchFrom, lookPitch, Math.max(grab, lift));
     roll = Math.sin(t * 5.2) * 0.07 * lift;
@@ -17605,10 +17609,10 @@ function buildSurvivorBasement() {
   addObj(rLight);
   addFramedPoster(sx, y1 + 1.85, 14.12, Math.PI, 'SURVIVOR MODE', 'THE BASEMENT // RESTART POWER', '#ff4d3a');
 
-  // Ready Room Flamethrower pickup (floating, 100% fuel)
+  // West Storage Room Flamethrower pickup (floating, 100% fuel — guarded by security grid)
   survFlamePickup = new THREE.Group();
-  survFlamePickup.position.set(sx - 1.2, y1 + 0.85, 12.4);
-  survFlamePickup.rotation.y = 0.4;
+  survFlamePickup.position.set(sx - 13.6, y1 + 0.85, -2.15);
+  survFlamePickup.rotation.y = Math.PI * 0.35;
   addObj(survFlamePickup);
   const ftBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), new THREE.MeshStandardMaterial({ color: 0x3b4432, metalness: 0.55, roughness: 0.42 }));
   const ftTank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xd99220, emissive: 0xff9a20, emissiveIntensity: 0.45, metalness: 0.45, roughness: 0.35 }));
@@ -18217,6 +18221,7 @@ function buildSurvivorBasement() {
   addSurvSign(sx + 11.88, y1 + 2.55, 6.4, -Math.PI / 2, 'WING DOOR', '#4ef0ff');
   addSurvSign(sx - 11.88, y1 + 2.65, 0, Math.PI / 2, 'STORAGE', '#e6b15a');
   addSurvSign(sx + 11.88, y1 + 2.65, 0, -Math.PI / 2, 'SUPPLY ROOM', '#4ef0ff');
+  buildSurvSecGrids(sx, y1, h);
   survBeginWingBuild();
   addSurvSign(sx - 11.88, y2 + 2.65, 4.0, Math.PI / 2, 'GENERATOR', '#ff9a3a');
   addSurvSign(sx + 11.88, y2 + 2.65, -6.0, -Math.PI / 2, 'DATA ROOM', '#4ef0ff');
@@ -18808,7 +18813,284 @@ function buildSurvivorBasement() {
   survAlien.throat.visible = false;
 }
 
+
+
+// -------------------------------------------------------------------------
+// Ceiling-Mounted Supply Room Security Grids (Alien: Isolation style)
+// -------------------------------------------------------------------------
+let survSecGrids = [];
+let survSecGridAlarmT = 0;
+let survSecGridAlarmActive = false;
+let survSecGridTex = null;
+
+function makeSurvSecGridTex() {
+  if (survSecGridTex) return survSecGridTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 256);
+
+  // Soft white-blue wash inside the projected zone
+  const bg = g.createRadialGradient(128, 128, 14, 128, 128, 145);
+  bg.addColorStop(0, 'rgba(235, 248, 255, 0.30)');
+  bg.addColorStop(0.75, 'rgba(220, 240, 255, 0.16)');
+  bg.addColorStop(1, 'rgba(210, 235, 255, 0.0)');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 256, 256);
+
+  // Crisp laser grid lines
+  g.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  g.lineWidth = 2;
+  const step = 32;
+  for (let i = 16; i <= 240; i += step) {
+    g.beginPath(); g.moveTo(i, 12); g.lineTo(i, 244); g.stroke();
+    g.beginPath(); g.moveTo(12, i); g.lineTo(244, i); g.stroke();
+  }
+
+  // Outer perimeter border
+  g.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+  g.lineWidth = 4;
+  g.strokeRect(12, 12, 232, 232);
+
+  // Corner L-brackets
+  g.lineWidth = 7;
+  const br = 28;
+  const corners = [[12, 12, 1, 1], [244, 12, -1, 1], [12, 244, 1, -1], [244, 244, -1, -1]];
+  for (const [cx, cy, dx, dy] of corners) {
+    g.beginPath();
+    g.moveTo(cx, cy + dy * br);
+    g.lineTo(cx, cy);
+    g.lineTo(cx + dx * br, cy);
+    g.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  survSecGridTex = tex;
+  return tex;
+}
+
+function buildSurvSecGrids(sx, y1, h) {
+  survSecGrids = [];
+  const tex = makeSurvSecGridTex();
+  const housingMat = new THREE.MeshStandardMaterial({ color: 0x20252a, roughness: 0.52, metalness: 0.58 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x434c54, roughness: 0.40, metalness: 0.65 });
+
+  // Lower-floor supply rooms: East Supply Room & West Storage Room
+  const configs = [
+    { name: 'SUPPLY ROOM', x: sx + 14.1, zCenter: 0, zRange: 1.75, gridW: 2.35, gridD: 1.55, phase: 0.0, speed: 0.85 },
+    { name: 'STORAGE',     x: sx - 14.1, zCenter: 0, zRange: 1.75, gridW: 2.35, gridD: 1.55, phase: 2.1, speed: 0.78 }
+  ];
+
+  for (const cfg of configs) {
+    const mountY = y1 + h - 0.06;
+    const mount = new THREE.Group();
+    mount.position.set(cfg.x, mountY, cfg.zCenter);
+    addObj(mount);
+
+    // Ceiling plate & collar
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.07, 16), housingMat);
+    plate.position.y = -0.02;
+    mount.add(plate);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.14, 12), trimMat);
+    stem.position.y = -0.10;
+    mount.add(stem);
+
+    // Panning camera gimbal head
+    const head = new THREE.Group();
+    head.position.set(0, -0.18, 0);
+    mount.add(head);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.26), housingMat);
+    head.add(body);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.03, 0.12), trimMat);
+    hood.position.set(0, 0.06, 0.11);
+    head.add(hood);
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0xdff6ff, emissiveIntensity: 2.2, roughness: 0.2
+    });
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.05, 12), lensMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, -0.01, 0.13);
+    head.add(lens);
+
+    // Projected visible white light grid on the floor
+    const gridMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: 0xf4fbff,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.gridW, cfg.gridD), gridMat);
+    gridMesh.rotation.x = -Math.PI / 2;
+    gridMesh.position.set(cfg.x, y1 + 0.025, cfg.zCenter);
+    addObj(gridMesh);
+
+    // Translucent volumetric scan cone connecting camera head to projected grid
+    const dropH = mountY - 0.18 - (y1 + 0.025);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xe8f6ff,
+      transparent: true,
+      opacity: 0.085,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const coneGeo = new THREE.CylinderGeometry(0.05, cfg.gridW * 0.44, dropH, 4, 1, true);
+    coneGeo.rotateY(Math.PI / 4);
+    coneGeo.translate(0, -dropH * 0.5, 0);
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.scale.set(1, 1, cfg.gridD / cfg.gridW);
+    cone.position.set(cfg.x, mountY - 0.18, cfg.zCenter);
+    addObj(cone);
+
+    // Ceiling strobe PointLight (quiet white tint normally, bright flashing red in alarm)
+    const light = new THREE.PointLight(0xeef8ff, 0.55, 8.5, 1.7);
+    light.position.set(cfg.x, y1 + h - 0.35, cfg.zCenter);
+    addObj(light);
+
+    survSecGrids.push({
+      name: cfg.name,
+      x: cfg.x,
+      yFloor: y1,
+      camY: mountY - 0.18,
+      dropH,
+      zCenter: cfg.zCenter,
+      zRange: cfg.zRange,
+      gridW: cfg.gridW,
+      gridD: cfg.gridD,
+      phase: cfg.phase,
+      speed: cfg.speed,
+      curZ: cfg.zCenter,
+      cooldown: 0,
+      head,
+      lensMat,
+      gridMesh,
+      gridMat,
+      cone,
+      coneMat,
+      light
+    });
+  }
+}
+
+function stopSurvSecGridAlarm() {
+  survSecGridAlarmT = 0;
+  survSecGridAlarmActive = false;
+  stopClip(klaxonAlarmSnd);
+  for (const g of survSecGrids) {
+    g.lensMat.color.setHex(0xffffff);
+    g.lensMat.emissive.setHex(0xdff6ff);
+    g.lensMat.emissiveIntensity = 2.2;
+    g.gridMat.color.setHex(0xf4fbff);
+    g.gridMat.opacity = 0.78;
+    g.coneMat.color.setHex(0xe8f6ff);
+    g.coneMat.opacity = 0.085;
+    g.light.color.setHex(0xeef8ff);
+    g.light.intensity = 0.55;
+  }
+}
+
+function triggerSurvSecGridAlarm(grid, px, pz) {
+  survSecGridAlarmActive = true;
+  survSecGridAlarmT = 8.5;
+  grid.cooldown = 3.2;
+  startKlaxonAlarm();
+  toast('SECURITY GRID TRIPPED — ' + grid.name + ' ALARM!');
+
+  // Immediately draw Xenomorph & Working Joes straight to your location
+  if (survAlien && survAlien.root.visible && survAlienStunT <= 0 && survAlienState !== 'fleeing' && survAlienState !== 'chase') {
+    survAlienState = 'search';
+    survAlienSearchT = 9.0;
+    survAlienSearchX = px;
+    survAlienSearchY = SURV_Y;
+    survAlienSearchZ = pz;
+    survAlienSearchHissed = false;
+  }
+  if (survJoeGroup && survJoeGroup.visible && survJoeState !== 'stunned' && survJoeState !== 'chase') {
+    survJoeState = 'search';
+    survJoeSearchT = 8.5;
+    survJoeSearchX = px;
+    survJoeSearchZ = pz;
+    survJoeSearchLooked = false;
+  }
+  if (survJoe2Group && survJoe2Group.visible && survJoe2State !== 'stunned' && survJoe2State !== 'chase') {
+    survJoe2State = 'search';
+    survJoe2SearchT = 8.5;
+    survJoe2SearchX = px;
+    survJoe2SearchZ = pz;
+    survJoe2SearchLooked = false;
+  }
+}
+
+function updateSurvSecGrids(dt) {
+  if (!survSecGrids.length) return;
+  if (survSecGridAlarmActive) {
+    survSecGridAlarmT -= dt;
+    if (survSecGridAlarmT <= 0) {
+      stopSurvSecGridAlarm();
+    }
+  }
+  const flashOn = survSecGridAlarmActive && (Math.floor(performance.now() / 160) % 2 === 0);
+  const canDetect = survivorActive && state === 'play' && !survInVent && !isPlayerHiddenInSurvLocker();
+  const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
+
+  for (const g of survSecGrids) {
+    if (g.cooldown > 0) g.cooldown -= dt;
+    // Slow down slightly during active alarm while tracking sweep continues
+    g.phase += dt * g.speed * (survSecGridAlarmActive ? 0.55 : 1.0);
+    const targetZ = g.zCenter + Math.sin(g.phase) * g.zRange;
+    g.curZ = targetZ;
+
+    // Move floor grid projection & tilt camera head + volumetric cone toward it
+    g.gridMesh.position.z = targetZ;
+    const dz = targetZ - g.zCenter;
+    const tiltX = Math.atan2(dz, g.dropH);
+    g.head.rotation.x = tiltX;
+    g.cone.rotation.x = -tiltX;
+    const stretch = Math.hypot(g.dropH, dz) / g.dropH;
+    g.cone.scale.set(1, stretch, g.gridD / g.gridW);
+
+    // Visual state: white scan vs flashing red alarm
+    if (survSecGridAlarmActive) {
+      g.lensMat.color.setHex(flashOn ? 0xff2a2a : 0x550000);
+      g.lensMat.emissive.setHex(flashOn ? 0xff1111 : 0x220000);
+      g.lensMat.emissiveIntensity = flashOn ? 3.8 : 0.6;
+      g.gridMat.color.setHex(flashOn ? 0xff2222 : 0xaa1111);
+      g.gridMat.opacity = flashOn ? 0.94 : 0.32;
+      g.coneMat.color.setHex(flashOn ? 0xff2222 : 0x660000);
+      g.coneMat.opacity = flashOn ? 0.20 : 0.04;
+      g.light.color.setHex(0xff1818);
+      g.light.intensity = flashOn ? 3.0 : 0.25;
+    } else {
+      g.lensMat.color.setHex(0xffffff);
+      g.lensMat.emissive.setHex(0xdff6ff);
+      g.lensMat.emissiveIntensity = 2.2;
+      g.gridMat.color.setHex(0xf4fbff);
+      g.gridMat.opacity = 0.72 + Math.sin(performance.now() * 0.004 + g.phase) * 0.08;
+      g.coneMat.color.setHex(0xe8f6ff);
+      g.coneMat.opacity = 0.08;
+      g.light.color.setHex(0xeef8ff);
+      g.light.intensity = 0.55;
+    }
+
+    // Detection check: player steps into the projected light grid on the lower floor
+    if (canDetect && g.cooldown <= 0 && !survInWing(px) && Math.abs(py - EYE - g.yFloor) < 0.85) {
+      const halfW = g.gridW * 0.5 + 0.10;
+      const halfD = g.gridD * 0.5 + 0.10;
+      if (Math.abs(px - g.x) <= halfW && Math.abs(pz - g.curZ) <= halfD) {
+        triggerSurvSecGridAlarm(g, px, pz);
+      }
+    }
+  }
+}
+
 function resetSurvivor() {
+  stopSurvSecGridAlarm();
   survStarted = false;
   survInVent = false;
   survVentId = 0;
@@ -20036,6 +20318,7 @@ function updateSurvivor(dt) {
     if (survSkelGroup) survSkelGroup.visible = true;
   }
   if (survStarted) survTime += dt;
+  updateSurvSecGrids(dt);
   if (survGenDone && Math.abs(player.pos.x - survWingOrigin()) < 1.2 && player.pos.z > 10.6) {
     finishSurvivorWin();
     return;
@@ -21859,6 +22142,7 @@ function finishSurvivorWin() {
   closeSecurityTuner();
   stopClip(ventMoveSnd);
   stopClip(fireBurningSnd);
+  stopSurvSecGridAlarm();
   stopClip(giantFootstepsSnd);
   if (document.exitPointerLock) document.exitPointerLock();
   document.body.classList.remove('playing');
@@ -21894,6 +22178,7 @@ function finishSurvivorDeath(killer = 'alien') {
   closeSecurityTuner();
   stopClip(ventMoveSnd);
   stopClip(fireBurningSnd);
+  stopSurvSecGridAlarm();
   stopClip(giantFootstepsSnd);
   if (killer === 'alien') screech();
   if (document.exitPointerLock) document.exitPointerLock();
