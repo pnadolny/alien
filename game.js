@@ -522,6 +522,9 @@ let tunerCode = [];
 let tunerStep = 0;
 let tunerIdx = 0;
 let tunerTick = 0;
+let tunerTimer = null;
+let tunerSlotEls = [];
+let tunerCellEls = [];
 let survGenProgress = 0;
 let survGenDone = false;
 let survGenLever = null;
@@ -14364,15 +14367,6 @@ function update(dt) {
   const l5PostBoomCutscene = level5Active && l5Step === 'postboom' && l5PostBoomT < 2.8 && !params.has('selftest');
   if (state === 'play' && !fleeing && !scriptedDeath && !tunerOpen && !l4MuthurOpen && !l4RetinaOpen && !l4FhLatchEgg && !l5FlightCutscene && !l5PostBoomCutscene && !lvKaneCamActive && (!victimCamLocked() || (doomedRunWho && doomedRunPhase === 'run')) && brettSceneState !== 'inspect' && (brettSceneState !== 'playing' || (doomedRunWho === 'brett' && doomedRunPhase === 'run')) && ashSceneState !== 'playing' && ashSceneState !== 'sneaking') movePlayer(dt);
   if (l4RetinaOpen && state === 'play') updateRetinaScan(dt);
-  if (tunerOpen && state === 'play') {
-    tunerTick += dt;
-    if (tunerTick >= 0.42) {
-      tunerTick -= 0.42;
-      tunerIdx = (tunerIdx + 1) % TUNER_SYMBOLS.length;
-      blip(420, 0.025, 'triangle', 0.025);
-      renderSecurityTuner();
-    }
-  }
   updateAllGlbAlienMixers(dt);
   if (survivorActive) {
     if (state === 'joeDying') updateJoeDeath(dt);
@@ -19733,21 +19727,49 @@ function interactSurvRadio() {
   }
 }
 
-function renderSecurityTuner() {
+function ensureSecurityTunerDom() {
   const codeEl = document.getElementById('tuner-code');
   const gridEl = document.getElementById('tuner-grid');
-  if (!codeEl || !gridEl) return;
-  codeEl.innerHTML = tunerCode.map((sym, i) => {
-    const cls = i < tunerStep ? 'tuner-slot locked' : (i === tunerStep ? 'tuner-slot active' : 'tuner-slot');
-    return `<div class="${cls}">${sym}</div>`;
-  }).join('');
-  gridEl.innerHTML = TUNER_SYMBOLS.map((sym, i) => {
-    const cls = i === tunerIdx ? 'tuner-cell cursor' : 'tuner-cell';
-    return `<div class="${cls}">${sym}</div>`;
-  }).join('');
+  if (!codeEl || !gridEl) return false;
+  if (tunerSlotEls.length !== 3 || codeEl.children.length !== 3) {
+    codeEl.textContent = '';
+    tunerSlotEls = [];
+    for (let i = 0; i < 3; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'tuner-slot';
+      codeEl.appendChild(slot);
+      tunerSlotEls.push(slot);
+    }
+  }
+  if (tunerCellEls.length !== TUNER_SYMBOLS.length || gridEl.children.length !== TUNER_SYMBOLS.length) {
+    gridEl.textContent = '';
+    tunerCellEls = [];
+    for (let i = 0; i < TUNER_SYMBOLS.length; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'tuner-cell';
+      cell.textContent = TUNER_SYMBOLS[i];
+      gridEl.appendChild(cell);
+      tunerCellEls.push(cell);
+    }
+  }
+  return true;
+}
+
+function renderSecurityTuner(updateSymbols = false) {
+  if (!ensureSecurityTunerDom()) return;
+  for (let i = 0; i < tunerSlotEls.length; i++) {
+    const slot = tunerSlotEls[i];
+    if (updateSymbols && tunerCode[i] !== undefined) slot.textContent = tunerCode[i];
+    slot.classList.toggle('locked', i < tunerStep);
+    slot.classList.toggle('active', i === tunerStep);
+  }
+  for (let i = 0; i < tunerCellEls.length; i++) {
+    tunerCellEls[i].classList.toggle('cursor', i === tunerIdx);
+  }
 }
 
 function openSecurityTuner(target = 'survLockdown') {
+  if (tunerTimer) { clearInterval(tunerTimer); tunerTimer = null; }
   tunerTarget = target;
   tunerOpen = true;
   tunerStep = 0;
@@ -19759,15 +19781,22 @@ function openSecurityTuner(target = 'survLockdown') {
     const pick = Math.floor(Math.random() * pool.length);
     tunerCode.push(pool.splice(pick, 1)[0]);
   }
-  renderSecurityTuner();
+  renderSecurityTuner(true);
   const el = document.getElementById('security-tuner');
   if (el) { el.classList.add('show'); el.setAttribute('aria-hidden', 'false'); }
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   blip(680, 0.08, 'square', 0.06);
+  tunerTimer = setInterval(() => {
+    if (!tunerOpen || state !== 'play') return;
+    tunerIdx = (tunerIdx + 1) % TUNER_SYMBOLS.length;
+    blip(420, 0.025, 'triangle', 0.025);
+    renderSecurityTuner();
+  }, 420);
 }
 
 function closeSecurityTuner() {
   tunerOpen = false;
+  if (tunerTimer) { clearInterval(tunerTimer); tunerTimer = null; }
   const el = document.getElementById('security-tuner');
   if (el) { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true'); }
 }
