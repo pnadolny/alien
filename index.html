@@ -30,7 +30,7 @@
   #vignette {
     background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.62) 100%);
   }
-  #grain { opacity: 0.18; mix-blend-mode: overlay; z-index: 3; }
+  #grain { opacity: 0.05; z-index: 3; }
   #hud {
     position: fixed; top: 22px; left: 26px; z-index: 4; pointer-events: none;
     letter-spacing: 0.16em; font-size: 15px; line-height: 1.55; color: var(--amber);
@@ -241,8 +241,8 @@
   }
   #cryo-log-card {
     position: fixed; inset: 0; z-index: 15; display: none; place-items: center;
-    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.72) 0%, rgba(1, 3, 2, 0.90) 100%);
-    backdrop-filter: blur(2px); cursor: pointer;
+    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.80) 0%, rgba(1, 3, 2, 0.94) 100%);
+    cursor: pointer;
   }
   #cryo-log-card.show { display: grid; }
   .cryo-term, .muthur-crt {
@@ -337,8 +337,7 @@
   #muthur-terminal {
     position: fixed; inset: 0; z-index: 15; display: none;
     align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.76) 0%, rgba(1, 3, 2, 0.92) 100%);
-    backdrop-filter: blur(2px);
+    background: radial-gradient(ellipse at center, rgba(4, 10, 7, 0.84) 0%, rgba(1, 3, 2, 0.95) 100%);
   }
   #muthur-terminal.show { display: flex; }
   .muthur-log {
@@ -453,7 +452,7 @@
   #security-tuner {
     position: fixed; inset: 0; z-index: 15; display: none;
     align-items: center; justify-content: center;
-    background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(2px);
+    background: rgba(0, 0, 0, 0.82);
   }
   #security-tuner.show { display: flex; }
   .tuner-device {
@@ -516,7 +515,7 @@
   #retina-scan {
     position: fixed; inset: 0; z-index: 15; display: none;
     align-items: center; justify-content: center;
-    background: rgba(2, 6, 8, 0.84); backdrop-filter: blur(3px);
+    background: rgba(2, 6, 8, 0.90);
   }
   #retina-scan.show { display: flex; }
   .retina-device {
@@ -591,7 +590,7 @@
   #credits-modal {
     position: fixed; inset: 0; z-index: 60; display: none;
     align-items: center; justify-content: center; padding: 20px;
-    background: rgba(2, 6, 8, 0.82); backdrop-filter: blur(4px);
+    background: rgba(2, 6, 8, 0.88);
   }
   #credits-modal.open { display: flex; }
   .credits-box {
@@ -951,7 +950,7 @@
 <canvas id="motion-tracker" width="156" height="156"></canvas>
 <pre id="test-out"></pre>
 <script src="vendor/three.min.js"></script>
-<script src="game.js?v=alien_glb_331"></script>
+<script src="game.js?v=alien_glb_335"></script>
 <script src="mp.js?v=3"></script>
 <div id="credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
   <div class="credits-box">
