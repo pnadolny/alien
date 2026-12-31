@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pipe Bomb — Alien: Isolation Style Viewer &amp; Blast Sim</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050708;
+      --panel: rgba(11, 14, 15, 0.88);
+      --border: rgba(217, 138, 50, 0.32);
+      --amber: #d98a32;
+      --red: #ff4430;
+      --cyan: #5cb8d6;
+      --text: #ece7dc;
+      --muted: #8f9aa3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      color: var(--text);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hud {
+      position: fixed; top: 18px; left: 18px; z-index: 10;
+      width: 296px; padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--amber);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78), inset 0 0 24px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+    }
+    #hud h1 {
+      font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase;
+      color: #f3ede0; margin-bottom: 3px;
+    }
+    .sub {
+      font-size: 10px; letter-spacing: 0.12em; color: var(--amber);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      padding-bottom: 8px; margin-bottom: 10px;
+    }
+    .group-label {
+      font-size: 10px; letter-spacing: 0.14em; color: var(--muted);
+      text-transform: uppercase; margin: 10px 0 6px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      flex: 1 1 auto; min-width: 72px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid rgba(217, 138, 50, 0.28);
+      padding: 6px 8px; font-family: inherit;
+      font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: rgba(217, 138, 50, 0.18); border-color: var(--amber); }
+    button.active {
+      background: rgba(217, 138, 50, 0.26);
+      border-color: var(--amber);
+      color: #fff6e4;
+      box-shadow: inset 0 0 10px rgba(217, 138, 50, 0.22);
+    }
+    button.danger {
+      border-color: rgba(255, 68, 48, 0.55);
+      color: #ffd6d0;
+    }
+    button.danger:hover {
+      background: rgba(255, 68, 48, 0.28);
+      border-color: var(--red);
+    }
+    button.cool.active {
+      background: rgba(92, 184, 214, 0.22);
+      border-color: var(--cyan);
+      color: #e8f8ff;
+      box-shadow: inset 0 0 10px rgba(92, 184, 214, 0.22);
+    }
+    .spec-box {
+      margin-top: 12px; padding: 8px 10px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 10px; line-height: 1.5; color: #b9c2c9;
+    }
+    .spec-box b { color: var(--amber); font-weight: 600; }
+    .spec-box .title {
+      color: #e7e1d4; letter-spacing: 0.10em;
+      text-transform: uppercase; margin-bottom: 4px;
+      font-size: 9.5px;
+    }
+    .readout {
+      margin-top: 10px; padding-top: 8px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.14);
+      display: flex; justify-content: space-between;
+      font-size: 10.5px; letter-spacing: 0.10em; color: var(--muted);
+    }
+    .readout b { color: var(--amber); }
+    #flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      background: radial-gradient(circle, rgba(255,244,210,0.95) 0%, rgba(255,140,40,0.55) 45%, rgba(255,60,10,0) 80%);
+      opacity: 0;
+    }
+    #hint {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 10; font-size: 10.5px; letter-spacing: 0.12em; color: var(--muted);
+      background: rgba(8, 11, 13, 0.72); border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 5px 14px; border-radius: 999px; backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="flash"></div>
+
+  <div id="hud">
+    <h1>Improvised Pipe Bomb</h1>
+    <div class="sub">SEVASTOPOL MK-I // PROXIMITY CHARGE</div>
+
+    <div class="group-label">Detonation Test</div>
+    <div class="row">
+      <button id="btn-throw" class="danger">Throw &amp; Boom</button>
+      <button id="btn-boom" class="danger">Detonate</button>
+      <button id="btn-reset">Reset</button>
+    </div>
+
+    <div class="group-label">Camera Preset</div>
+    <div class="row" id="view-btns">
+      <button data-view="hero" class="active">Hero</button>
+      <button data-view="detonator">Detonator</button>
+      <button data-view="blast">Blast Zone</button>
+    </div>
+
+    <div class="group-label">Options</div>
+    <div class="row">
+      <button id="btn-armed" class="active">Armed</button>
+      <button id="btn-slow" class="cool">Slow-Mo</button>
+      <button id="btn-loop">Loop</button>
+      <button id="btn-wire">Wire</button>
+    </div>
+
+    <div class="spec-box">
+      <div class="title">How it would behave in alien-hall</div>
+      <div><b>Blast radius:</b> 4.5 m (blocked by <code>survHasClearReach</code> walls)</div>
+      <div><b>Working Joe:</b> 8s <code>stunned</code> + shove + burn smoke</div>
+      <div><b>Xenomorph:</b> triggers <code>fear1</code> retreat flee timer</div>
+      <div><b>Noise lure:</b> pulls nearby AI into <code>search</code> at blast point</div>
+    </div>
+
+    <div class="readout">
+      <span>STATE <b id="stat-state">ARMED</b></span>
+      <span>TRIS <b id="stat-tris">—</b></span>
+    </div>
+  </div>
+
+  <div id="hint">Drag to orbit · Scroll to zoom · Space to Detonate · R to Reset</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050708);
+    scene.fog = new THREE.FogExp2(0x050708, 0.085);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.42;
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.02, 45);
+    camera.position.set(0.55, 0.34, 0.72);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 0.09, 0);
+    controls.update();
+
+    // --- Lights ---
+    const keyLight = new THREE.DirectionalLight(0xffe8c8, 1.8);
+    keyLight.position.set(2.5, 4.2, 2.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 12;
+    keyLight.shadow.camera.left = -3.5;
+    keyLight.shadow.camera.right = 3.5;
+    keyLight.shadow.camera.top = 3.5;
+    keyLight.shadow.camera.bottom = -3.5;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x6ab4d8, 0.85);
+    rimLight.position.set(-2.6, 2.0, -2.5);
+    scene.add(rimLight);
+
+    const hemi = new THREE.HemisphereLight(0x8899aa, 0x161210, 0.45);
+    scene.add(hemi);
+
+    const blastLight = new THREE.PointLight(0xff8822, 0, 14, 1.8);
+    blastLight.position.set(0, 0.28, 0);
+    scene.add(blastLight);
+
+    // --- Procedural Textures ---
+    function makeTex(w, h, draw, srgb = true) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    }
+
+    const pipeTex = makeTex(512, 512, (g, w, h) => {
+      let seed = 197908;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const gr = g.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0, '#444b52');
+      gr.addColorStop(0.5, '#66707a');
+      gr.addColorStop(1, '#393f45');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+
+      // Amber painted warning band in middle
+      g.fillStyle = '#c47926';
+      g.fillRect(0, 210, w, 58);
+      g.fillStyle = '#181a1c';
+      for (let x = -40; x < w + 40; x += 48) {
+        g.beginPath();
+        g.moveTo(x, 268); g.lineTo(x + 20, 268);
+        g.lineTo(x + 42, 210); g.lineTo(x + 22, 210);
+        g.closePath(); g.fill();
+      }
+      // Scuffs, rust patches & brushed grain
+      for (let i = 0; i < 2400; i++) {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.06)';
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 14);
+      }
+      for (let i = 0; i < 36; i++) {
+        const rx = rnd() * w, ry = rnd() * h, rr = 8 + rnd() * 26;
+        const rg = g.createRadialGradient(rx, ry, 0, rx, ry, rr);
+        rg.addColorStop(0, 'rgba(110,54,22,0.45)');
+        rg.addColorStop(1, 'rgba(110,54,22,0)');
+        g.fillStyle = rg;
+        g.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
+      }
+      // Stencil code
+      g.fillStyle = 'rgba(242,235,220,0.78)';
+      g.font = '700 24px ui-monospace, monospace';
+      g.fillText('SEEGSON // NO.04', 44, 155);
+      g.fillText('HIGH EXP', 44, 340);
+    });
+
+    const floorTex = makeTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#15181b';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#252a30';
+      g.lineWidth = 4;
+      for (let y = 0; y <= h; y += 64) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      }
+      for (let x = 0; x <= w; x += 64) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+      }
+      g.fillStyle = '#0d1012';
+      for (let y = 16; y < h; y += 32) {
+        for (let x = 16; x < w; x += 32) {
+          g.fillRect(x, y, 8, 4);
+        }
+      }
+    });
+    floorTex.repeat.set(6, 6);
+
+    const scorchTex = makeTex(256, 256, (g, w, h) => {
+      const rg = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, 124);
+      rg.addColorStop(0, 'rgba(6,5,4,0.96)');
+      rg.addColorStop(0.38, 'rgba(18,12,8,0.86)');
+      rg.addColorStop(0.68, 'rgba(24,18,14,0.42)');
+      rg.addColorStop(1, 'rgba(24,18,14,0)');
+      g.fillStyle = rg;
+      g.fillRect(0, 0, w, h);
+    });
+
+    // --- Floor deck ---
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.35 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const scorchDecal = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false })
+    );
+    scorchDecal.rotation.x = -Math.PI / 2;
+    scorchDecal.position.y = 0.004;
+    scene.add(scorchDecal);
+
+    // Subtle radius ring showing 4.5m in-game blast zone on floor (scaled down to fit viewer nicely)
+    const blastRingRef = new THREE.Mesh(
+      new THREE.RingGeometry(2.22, 2.26, 64),
+      new THREE.MeshBasicMaterial({ color: 0xd98a32, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+    );
+    blastRingRef.rotation.x = -Math.PI / 2;
+    blastRingRef.position.y = 0.003;
+    scene.add(blastRingRef);
+
+    // --- Build Pipe Bomb ---
+    const bombGroup = new THREE.Group();
+    scene.add(bombGroup);
+
+    const mats = {
+      pipe: new THREE.MeshStandardMaterial({ map: pipeTex, metalness: 0.78, roughness: 0.42 }),
+      cap: new THREE.MeshStandardMaterial({ color: 0x3b4148, metalness: 0.84, roughness: 0.34 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x8f9aa3, metalness: 0.90, roughness: 0.22 }),
+      tape: new THREE.MeshStandardMaterial({ color: 0x202320, roughness: 0.86, metalness: 0.08 }),
+      module: new THREE.MeshStandardMaterial({ color: 0x1e2524, roughness: 0.48, metalness: 0.38 }),
+      pcb: new THREE.MeshStandardMaterial({ color: 0x184c32, roughness: 0.52, metalness: 0.25 }),
+      wireRed: new THREE.MeshStandardMaterial({ color: 0xc82a20, roughness: 0.55 }),
+      wireAmb: new THREE.MeshStandardMaterial({ color: 0xd99228, roughness: 0.55 }),
+      led: new THREE.MeshStandardMaterial({
+        color: 0xff2218, emissive: 0xff2218, emissiveIntensity: 2.2, roughness: 0.18
+      }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xb8964e, metalness: 0.85, roughness: 0.28 })
+    };
+
+    const allBombMats = Object.values(mats);
+
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.set(0, 0.072, 0);
+    bodyPivot.rotation.z = Math.PI / 2 - 0.14;
+    bombGroup.add(bodyPivot);
+
+    // Main steel pipe cylinder
+    const pipeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.28, 32), mats.pipe);
+    pipeMesh.castShadow = true;
+    pipeMesh.receiveShadow = true;
+    bodyPivot.add(pipeMesh);
+
+    // Threaded collars near ends
+    for (const sy of [-0.115, 0.115]) {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.022, 24), mats.steel);
+      collar.position.y = sy;
+      collar.castShadow = true;
+      bodyPivot.add(collar);
+    }
+
+    // Heavy hex end caps
+    for (const sy of [-0.148, 0.148]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.044, 6), mats.cap);
+      cap.position.y = sy;
+      cap.castShadow = true;
+      bodyPivot.add(cap);
+      const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.014, 16), mats.steel);
+      lip.position.y = sy + Math.sign(sy) * 0.026;
+      bodyPivot.add(lip);
+    }
+
+    // Tape straps & steel hose clamps securing detonator box
+    for (const sy of [-0.055, 0.055]) {
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.0595, 0.0595, 0.028, 32), mats.tape);
+      strap.position.y = sy;
+      bodyPivot.add(strap);
+      const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.004, 8, 32), mats.steel);
+      clamp.rotation.x = Math.PI / 2;
+      clamp.position.y = sy + 0.016;
+      bodyPivot.add(clamp);
+    }
+
+    // Detonator / proximity module strapped to side (+Z side when resting)
+    const det = new THREE.Group();
+    det.position.set(0.062, 0, 0.026);
+    det.rotation.y = 0.42;
+    bodyPivot.add(det);
+
+    const detBox = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.132, 0.072), mats.module);
+    detBox.castShadow = true;
+    det.add(detBox);
+
+    const pcbPlate = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.088, 0.052), mats.pcb);
+    pcbPlate.position.set(0.020, -0.004, 0);
+    det.add(pcbPlate);
+
+    // Brass screws
+    for (const [sy, sz] of [[-0.056, -0.026], [-0.056, 0.026], [0.056, -0.026], [0.056, 0.026]]) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.008, 8), mats.brass);
+      s.rotation.z = Math.PI / 2;
+      s.position.set(0.021, sy, sz);
+      det.add(s);
+    }
+
+    // Blinking Status LED dome
+    const ledBase = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.012, 14), mats.steel);
+    ledBase.rotation.z = Math.PI / 2;
+    ledBase.position.set(0.024, 0.032, 0);
+    det.add(ledBase);
+
+    const ledDome = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 12), mats.led);
+    ledDome.position.set(0.030, 0.032, 0);
+    det.add(ledDome);
+
+    const ledLight = new THREE.PointLight(0xff2a1c, 0.45, 0.75, 2);
+    ledLight.position.set(0.045, 0.032, 0);
+    det.add(ledLight);
+
+    // Small proximity sensor eye
+    const eyeRing = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.010, 16), mats.brass);
+    eyeRing.rotation.z = Math.PI / 2;
+    eyeRing.position.set(0.023, -0.024, 0);
+    det.add(eyeRing);
+    const eyeLens = new THREE.Mesh(
+      new THREE.SphereGeometry(0.009, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x102832, metalness: 0.9, roughness: 0.08 })
+    );
+    eyeLens.position.set(0.026, -0.024, 0);
+    det.add(eyeLens);
+
+    // Antenna stub
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.004, 0.085, 8), mats.steel);
+    ant.position.set(0.008, 0.105, -0.018);
+    det.add(ant);
+
+    // Curved jumper wires from detonator box into top hex cap
+    function addWire(pts, mat) {
+      const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+      const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.0042, 8, false), mat);
+      m.castShadow = true;
+      bodyPivot.add(m);
+    }
+    addWire([
+      [0.068, 0.058, 0.012],
+      [0.086, 0.105, 0.024],
+      [0.058, 0.158, 0.018],
+      [0.018, 0.172, 0.008]
+    ], mats.wireRed);
+    addWire([
+      [0.058, 0.058, 0.038],
+      [0.072, 0.112, 0.052],
+      [0.044, 0.160, 0.036],
+      [-0.008, 0.172, 0.012]
+    ], mats.wireAmb);
+
+    // --- Explosion VFX Pools ---
+    const shockwave = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.34, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+    );
+    shockwave.rotation.x = -Math.PI / 2;
+    shockwave.position.y = 0.03;
+    scene.add(shockwave);
+
+    const flashCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 20, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff5d6, transparent: true, opacity: 0, depthWrite: false })
+    );
+    scene.add(flashCore);
+
+    const particles = [];
+    const sphereGeo = new THREE.SphereGeometry(1, 10, 8);
+    const shardGeo = new THREE.BoxGeometry(0.035, 0.014, 0.055);
+
+    function spawnBurst(origin) {
+      // Fireball puffs
+      for (let i = 0; i < 24; i++) {
+        const col = i < 8 ? 0xffeb8a : (i < 16 ? 0xff7b1a : 0xc92c10);
+        const m = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false })
+        );
+        m.position.copy(origin);
+        m.position.y += 0.08 + Math.random() * 0.18;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.8 + Math.random() * 2.8;
+        const scale0 = 0.12 + Math.random() * 0.18;
+        m.scale.setScalar(scale0);
+        scene.add(m);
+        particles.push({
+          mesh: m, type: 'fire', age: 0, life: 0.45 + Math.random() * 0.42,
+          vx: Math.cos(ang) * spd, vy: 1.4 + Math.random() * 2.8, vz: Math.sin(ang) * spd,
+          scale0, grow: 2.8 + Math.random() * 1.4
+        });
+      }
+      // Smoke plume
+      for (let i = 0; i < 26; i++) {
+        const shade = Math.random() < 0.5 ? 0x1e2022 : 0x343638;
+        const m = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshBasicMaterial({ color: shade, transparent: true, opacity: 0.72, depthWrite: false })
+        );
+        m.position.copy(origin);
+        m.position.y += 0.16 + Math.random() * 0.25;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.4 + Math.random() * 1.9;
+        const scale0 = 0.18 + Math.random() * 0.22;
+        m.scale.setScalar(scale0);
+        scene.add(m);
+        particles.push({
+          mesh: m, type: 'smoke', age: 0, life: 1.6 + Math.random() * 1.4,
+          vx: Math.cos(ang) * spd, vy: 1.0 + Math.random() * 2.1, vz: Math.sin(ang) * spd,
+          scale0, grow: 3.4 + Math.random() * 1.8
+        });
+      }
+      // Hot sparks & bouncing steel shards
+      for (let i = 0; i < 42; i++) {
+        const isShard = i < 16;
+        const m = new THREE.Mesh(
+          isShard ? shardGeo : sphereGeo,
+          isShard
+            ? new THREE.MeshStandardMaterial({ color: 0x454d54, metalness: 0.85, roughness: 0.3 })
+            : new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffdf7a : 0xff6e1a })
+        );
+        m.position.copy(origin);
+        m.position.y += 0.10;
+        if (!isShard) m.scale.setScalar(0.014 + Math.random() * 0.014);
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 2.8 + Math.random() * 5.8;
+        scene.add(m);
+        particles.push({
+          mesh: m, type: isShard ? 'shard' : 'spark', age: 0, life: isShard ? 2.4 : 0.75 + Math.random() * 0.55,
+          vx: Math.cos(ang) * spd, vy: 2.2 + Math.random() * 4.8, vz: Math.sin(ang) * spd,
+          rotX: (Math.random() - 0.5) * 18, rotY: (Math.random() - 0.5) * 18, rotZ: (Math.random() - 0.5) * 18
+        });
+      }
+    }
+
+    function clearParticles() {
+      for (const p of particles) {
+        scene.remove(p.mesh);
+        if (p.mesh.material) p.mesh.material.dispose();
+      }
+      particles.length = 0;
+    }
+
+    // --- Web Audio Synth ---
+    let ac = null;
+    function getAudio() {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    }
+    function playBeep(freq = 1620, dur = 0.06, vol = 0.08) {
+      try {
+        const ctx = getAudio();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'square';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(vol, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + dur);
+      } catch {}
+    }
+    function playClank(vol = 0.14) {
+      try {
+        const ctx = getAudio();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(420, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.09);
+        g.gain.setValueAtTime(vol, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + 0.12);
+      } catch {}
+    }
+    function playBoom() {
+      try {
+        const ctx = getAudio();
+        const now = ctx.currentTime;
+        // Sub-bass punch
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(110, now);
+        sub.frequency.exponentialRampToValueAtTime(24, now + 0.65);
+        subG.gain.setValueAtTime(0.45, now);
+        subG.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+        sub.connect(subG); subG.connect(ctx.destination);
+        sub.start(now); sub.stop(now + 0.75);
+        // Filtered noise roar
+        const len = Math.floor(ctx.sampleRate * 1.4);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(2200, now);
+        filt.frequency.exponentialRampToValueAtTime(180, now + 1.2);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.38, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+        src.connect(filt); filt.connect(ng); ng.connect(ctx.destination);
+        src.start(now);
+      } catch {}
+    }
+
+    // --- State Machine ---
+    let mode = 'idle'; // 'idle' | 'thrown' | 'detonated'
+    let armed = true;
+    let slowMo = false;
+    let autoLoop = false;
+    let bombVel = new THREE.Vector3();
+    let fuseT = 0;
+    let beepTimer = 0;
+    let blastT = 0;
+    let shake = 0;
+    let loopTimer = 0;
+    let simTime = 0;
+
+    const statState = document.getElementById('stat-state');
+    const flashEl = document.getElementById('flash');
+
+    const VIEWS = {
+      hero:      { pos: [0.55, 0.34, 0.72], target: [0, 0.09, 0] },
+      detonator: { pos: [0.22, 0.20, 0.26], target: [0.02, 0.11, 0.03] },
+      blast:     { pos: [2.6, 1.9, 3.8],    target: [0, 0.45, 0] }
+    };
+    function setView(name) {
+      const v = VIEWS[name];
+      if (!v) return;
+      camera.position.set(...v.pos);
+      controls.target.set(...v.target);
+      controls.update();
+      document.querySelectorAll('#view-btns button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    }
+
+    function resetBomb() {
+      mode = 'idle';
+      clearParticles();
+      bombGroup.visible = true;
+      bombGroup.position.set(0, 0, 0);
+      bombGroup.rotation.set(0, 0, 0);
+      bodyPivot.position.set(0, 0.072, 0);
+      bodyPivot.rotation.set(0, 0, Math.PI / 2 - 0.14);
+      scorchDecal.material.opacity = 0;
+      shockwave.material.opacity = 0;
+      shockwave.scale.setScalar(1);
+      flashCore.material.opacity = 0;
+      flashEl.style.opacity = '0';
+      blastLight.intensity = 0;
+      shake = 0;
+      fuseT = 0;
+      loopTimer = 0;
+      statState.textContent = armed ? 'ARMED' : 'STANDBY';
+    }
+
+    function throwAndDetonate() {
+      resetBomb();
+      setView('blast');
+      mode = 'thrown';
+      armed = true;
+      document.getElementById('btn-armed').classList.add('active');
+      bombGroup.position.set(-1.7, 1.25, 0.85);
+      bombVel.set(2.35, 1.8, -1.15);
+      fuseT = 2.15;
+      beepTimer = 0.05;
+      statState.textContent = 'COUNTDOWN';
+    }
+
+    function detonateNow() {
+      if (mode === 'detonated') resetBomb();
+      mode = 'detonated';
+      blastT = 0;
+      loopTimer = 3.2;
+      const origin = bombGroup.position.clone();
+      bombGroup.visible = false;
+      scorchDecal.position.set(origin.x, 0.004, origin.z);
+      scorchDecal.material.opacity = 0.92;
+      shockwave.position.set(origin.x, 0.03, origin.z);
+      shockwave.scale.setScalar(0.5);
+      shockwave.material.opacity = 0.95;
+      flashCore.position.set(origin.x, origin.y + 0.14, origin.z);
+      flashCore.scale.setScalar(1);
+      flashCore.material.opacity = 1;
+      blastLight.position.set(origin.x, origin.y + 0.35, origin.z);
+      blastLight.intensity = 28;
+      shake = 0.32;
+      flashEl.style.opacity = '0.88';
+      spawnBurst(origin);
+      playBoom();
+      statState.textContent = 'DETONATED';
+    }
+
+    // Count triangles
+    let tris = 0;
+    bombGroup.traverse(o => {
+      if (o.isMesh && o.geometry) {
+        tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+      }
+    });
+    document.getElementById('stat-tris').textContent = Math.round(tris).toLocaleString();
+
+    // --- UI Events ---
+    document.getElementById('btn-throw').addEventListener('click', throwAndDetonate);
+    document.getElementById('btn-boom').addEventListener('click', () => {
+      if (camera.position.length() < 1.8) setView('blast');
+      detonateNow();
+    });
+    document.getElementById('btn-reset').addEventListener('click', resetBomb);
+
+    document.querySelectorAll('#view-btns button').forEach(btn => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    document.getElementById('btn-armed').addEventListener('click', (e) => {
+      armed = !armed;
+      e.target.classList.toggle('active', armed);
+      if (mode === 'idle') statState.textContent = armed ? 'ARMED' : 'STANDBY';
+    });
+    document.getElementById('btn-slow').addEventListener('click', (e) => {
+      slowMo = !slowMo;
+      e.target.classList.toggle('active', slowMo);
+    });
+    document.getElementById('btn-loop').addEventListener('click', (e) => {
+      autoLoop = !autoLoop;
+      e.target.classList.toggle('active', autoLoop);
+      if (autoLoop && mode === 'idle') throwAndDetonate();
+    });
+    document.getElementById('btn-wire').addEventListener('click', (e) => {
+      const on = e.target.classList.toggle('active');
+      for (const m of allBombMats) m.wireframe = on;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); if (camera.position.length() < 1.8) setView('blast'); detonateNow(); }
+      if (e.code === 'KeyR') resetBomb();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- Render Loop ---
+    const clock = new THREE.Clock();
+    const camBaseOffset = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, clock.getDelta());
+      const dt = rawDt * (slowMo ? 0.25 : 1);
+      simTime += dt;
+
+      // LED blink logic
+      if (mode === 'thrown') {
+        fuseT -= dt;
+        const urgency = Math.max(0.08, fuseT / 2.15);
+        const blink = Math.sin(simTime * (10 + (1 - urgency) * 34)) > 0;
+        mats.led.color.setHex(blink ? 0xff3322 : 0x220604);
+        mats.led.emissive.setHex(blink ? 0xff2218 : 0x000000);
+        mats.led.emissiveIntensity = blink ? 3.8 : 0;
+        ledLight.intensity = blink ? 1.4 : 0;
+
+        beepTimer -= dt;
+        if (beepTimer <= 0 && fuseT > 0.02) {
+          playBeep(1520 + (1 - urgency) * 620, 0.05, 0.075);
+          beepTimer = 0.09 + urgency * 0.26;
+        }
+
+        // Physics bounce
+        bombVel.y -= 9.8 * dt;
+        bombGroup.position.addScaledVector(bombVel, dt);
+        bodyPivot.rotation.x += dt * 7.5;
+        bodyPivot.rotation.z += dt * 4.2;
+        if (bombGroup.position.y <= 0) {
+          bombGroup.position.y = 0;
+          if (Math.abs(bombVel.y) > 0.45) playClank(Math.min(0.16, Math.abs(bombVel.y) * 0.05));
+          bombVel.y = -bombVel.y * 0.36;
+          bombVel.x *= 0.62;
+          bombVel.z *= 0.62;
+        }
+        if (fuseT <= 0) detonateNow();
+      } else if (mode === 'idle') {
+        if (armed) {
+          const on = Math.sin(simTime * 5.2) > 0.35;
+          mats.led.color.setHex(on ? 0xff2218 : 0x330806);
+          mats.led.emissive.setHex(on ? 0xff2218 : 0x000000);
+          mats.led.emissiveIntensity = on ? 2.4 : 0;
+          ledLight.intensity = on ? 0.6 : 0;
+        } else {
+          mats.led.color.setHex(0x4a7a32);
+          mats.led.emissive.setHex(0x39c066);
+          mats.led.emissiveIntensity = 0.9;
+          ledLight.intensity = 0.2;
+        }
+      } else if (mode === 'detonated') {
+        blastT += dt;
+        const swGrow = 1 + blastT * 14;
+        shockwave.scale.setScalar(swGrow);
+        shockwave.material.opacity = Math.max(0, 0.92 - blastT * 1.45);
+        flashCore.scale.setScalar(1 + blastT * 5.8);
+        flashCore.material.opacity = Math.max(0, 1 - blastT * 4.5);
+        blastLight.intensity = Math.max(0, 28 * Math.exp(-blastT * 4.8));
+        flashEl.style.opacity = String(Math.max(0, 0.88 * Math.exp(-blastT * 7.5)));
+        if (autoLoop) {
+          loopTimer -= rawDt;
+          if (loopTimer <= 0) throwAndDetonate();
+        }
+      }
+
+      // Particles update
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          scene.remove(p.mesh);
+          if (p.mesh.material) p.mesh.material.dispose();
+          particles.splice(i, 1);
+          continue;
+        }
+        const u = p.age / p.life;
+        if (p.type === 'fire') {
+          p.vy -= 1.2 * dt;
+          p.vx *= (1 - dt * 1.4);
+          p.vz *= (1 - dt * 1.4);
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.scale.setScalar(p.scale0 * (1 + u * p.grow));
+          p.mesh.material.opacity = (1 - u) * (1 - u);
+        } else if (p.type === 'smoke') {
+          p.vx *= (1 - dt * 1.1);
+          p.vz *= (1 - dt * 1.1);
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.scale.setScalar(p.scale0 * (1 + u * p.grow));
+          p.mesh.material.opacity = 0.65 * (1 - u);
+        } else {
+          p.vy -= 9.8 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          if (p.mesh.position.y <= 0.015) {
+            p.mesh.position.y = 0.015;
+            p.vy = -p.vy * 0.42;
+            p.vx *= 0.68;
+            p.vz *= 0.68;
+          }
+          if (p.type === 'shard') {
+            p.mesh.rotation.x += p.rotX * dt;
+            p.mesh.rotation.y += p.rotY * dt;
+            p.mesh.rotation.z += p.rotZ * dt;
+          }
+        }
+      }
+
+      controls.update();
+
+      // Subtle camera shake on detonation
+      if (shake > 0.002) {
+        camBaseOffset.set(
+          (Math.random() - 0.5) * shake,
+          (Math.random() - 0.5) * shake,
+          (Math.random() - 0.5) * shake
+        );
+        camera.position.add(camBaseOffset);
+        renderer.render(scene, camera);
+        camera.position.sub(camBaseOffset);
+        shake *= Math.exp(-rawDt * 5.2);
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
+
+    animate();
+  </script>
+</body>
+</html>

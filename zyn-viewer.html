@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZYN Can — Three.js 3D Study</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0e12; color: #e8ecf0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      pointer-events: none;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+    .hud-tag {
+      font-size: 10px;
+      color: #4aa8ff;
+      margin-bottom: 4px;
+    }
+    .hud-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f4f7fa;
+    }
+    .hud-sub {
+      font-size: 10px;
+      color: #8c96a0;
+      margin-top: 3px;
+    }
+
+    .controls {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 244px;
+      background: rgba(12, 15, 19, 0.86);
+      border: 1px solid rgba(160, 185, 210, 0.22);
+      border-radius: 6px;
+      padding: 12px;
+      backdrop-filter: blur(8px);
+      font-size: 11px;
+    }
+    .controls h2 {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: #a6b4c2;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(160, 185, 210, 0.16);
+      padding-bottom: 6px;
+    }
+    .label {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: #7d8894;
+      text-transform: uppercase;
+      margin: 7px 0 4px;
+    }
+    .row {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    button {
+      flex: 1;
+      background: rgba(26, 31, 38, 0.92);
+      color: #d2d9e0;
+      border: 1px solid rgba(150, 165, 180, 0.26);
+      border-radius: 4px;
+      padding: 6px 6px;
+      font-family: inherit;
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: rgba(42, 50, 60, 0.95);
+      border-color: rgba(200, 215, 230, 0.48);
+    }
+    button.active {
+      background: rgba(74, 168, 255, 0.20);
+      border-color: #4aa8ff;
+      color: #eef7ff;
+    }
+    button.active-amber {
+      background: rgba(224, 156, 70, 0.22);
+      border-color: #e09c46;
+      color: #ffe4c0;
+    }
+    .swatch {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      color: #c2cbd4;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input {
+      accent-color: #4aa8ff;
+      cursor: pointer;
+    }
+    .hint {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      font-size: 10px;
+      color: #6b747e;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+    .status-line {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(160, 185, 210, 0.15);
+      font-size: 10px;
+      color: #93a0ad;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: #4aa8ff;
+      box-shadow: 0 0 8px #4aa8ff;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-tag" id="hudTag">Swedish Match // 15 Pouches</div>
+    <div class="hud-title" id="hudTitle">ZYN — Black Cherry 3 MG</div>
+    <div class="hud-sub">Procedural Three.js Can Study · Openable Lid</div>
+  </div>
+
+  <div class="controls">
+    <h2>Can Viewer</h2>
+
+    <div class="label">Flavor</div>
+    <div class="grid-3" id="flavorBtns">
+      <button data-flavor="blackcherry" class="active"><span class="swatch" style="background:#8f143b"></span>Cherry</button>
+      <button data-flavor="coolmint"><span class="swatch" style="background:#1e80d8"></span>Cool</button>
+      <button data-flavor="wintergreen"><span class="swatch" style="background:#1f9250"></span>Winter</button>
+      <button data-flavor="spearmint"><span class="swatch" style="background:#3db87c"></span>Spear</button>
+      <button data-flavor="peppermint"><span class="swatch" style="background:#26a5c4"></span>Pepper</button>
+      <button data-flavor="coffee"><span class="swatch" style="background:#7a4b2a"></span>Coffee</button>
+      <button data-flavor="citrus"><span class="swatch" style="background:#e5b822"></span>Citrus</button>
+    </div>
+
+    <div class="label">Strength</div>
+    <div class="row">
+      <button id="btn3mg" class="active">3 MG</button>
+      <button id="btn6mg">6 MG</button>
+    </div>
+
+    <div class="label">Lid State</div>
+    <div class="row">
+      <button id="btnClosed" class="active">Closed</button>
+      <button id="btnOpen">Open Can</button>
+    </div>
+
+    <div class="label">Lighting</div>
+    <div class="row">
+      <button id="btnStudio" class="active">Studio</button>
+      <button id="btnAmber">Warm Amber</button>
+    </div>
+
+    <div class="label">Camera</div>
+    <div class="row">
+      <button id="camHero">3/4 Hero</button>
+      <button id="camTop">Top</button>
+      <button id="camInside">Inside</button>
+    </div>
+
+    <label class="toggle">
+      <span>Auto-Rotate</span>
+      <input type="checkbox" id="chkAutoRotate" checked />
+    </label>
+
+    <div class="status-line">
+      <span><span class="dot" id="statusDot"></span><span id="statusText">CLOSED</span></span>
+      <span id="triStat">70mm × 23mm</span>
+    </div>
+  </div>
+
+  <div class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // -------------------------------------------------------------------------
+    // Flavors
+    // -------------------------------------------------------------------------
+    const FLAVORS = {
+      blackcherry: { name: 'BLACK CHERRY', hex: '#8f143b', dark: '#4d081e', light: '#e85d88', rim: 0xc92a5e },
+      coolmint:    { name: 'COOL MINT',    hex: '#1e80d8', dark: '#104e8a', light: '#6ec0ff', rim: 0x4aa8ff },
+      wintergreen: { name: 'WINTERGREEN',  hex: '#1f9250', dark: '#115830', light: '#6fe09c', rim: 0x3ec474 },
+      spearmint:   { name: 'SPEARMINT',    hex: '#3db87c', dark: '#1e734a', light: '#8ef0be', rim: 0x56d898 },
+      peppermint:  { name: 'PEPPERMINT',   hex: '#26a5c4', dark: '#136378', light: '#7ee6ff', rim: 0x42c7e6 },
+      coffee:      { name: 'COFFEE',       hex: '#7a4b2a', dark: '#4a2c17', light: '#c98e63', rim: 0xc28050 },
+      citrus:      { name: 'CITRUS',       hex: '#e5b822', dark: '#9c780c', light: '#ffe678', rim: 0xf2c938 },
+    };
+
+    let currentFlavorKey = 'blackcherry';
+    let currentStrength = 3;
+    let isOpen = false;
+    let openBlend = 0;
+
+    // -------------------------------------------------------------------------
+    // Renderer, Scene, PMREM
+    // -------------------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0e12);
+    scene.fog = new THREE.FogExp2(0x0b0e12, 0.14);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.55;
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.02, 20);
+    camera.position.set(0.88, 0.68, 1.08);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.11, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 4.0;
+    controls.maxPolarAngle = Math.PI * 0.96; // allow inspecting underside
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.85;
+    controls.update();
+
+    // -------------------------------------------------------------------------
+    // Studio Floor Pedestal
+    // -------------------------------------------------------------------------
+    const floorCanvas = document.createElement('canvas');
+    floorCanvas.width = 512; floorCanvas.height = 512;
+    const fg = floorCanvas.getContext('2d');
+    const fGrad = fg.createRadialGradient(256, 256, 20, 256, 256, 256);
+    fGrad.addColorStop(0, '#1e242c');
+    fGrad.addColorStop(0.55, '#13171d');
+    fGrad.addColorStop(1, '#0b0e12');
+    fg.fillStyle = fGrad;
+    fg.fillRect(0, 0, 512, 512);
+    const floorTex = new THREE.CanvasTexture(floorCanvas);
+    floorTex.colorSpace = THREE.SRGBColorSpace;
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(3.5, 64),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.18 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // -------------------------------------------------------------------------
+    // Lighting
+    // -------------------------------------------------------------------------
+    const hemi = new THREE.HemisphereLight(0xc8dcf0, 0x1a1e24, 0.65);
+    scene.add(hemi);
+
+    const keyLight = new THREE.SpotLight(0xffffff, 10.0, 10, Math.PI * 0.32, 0.6, 1.3);
+    keyLight.position.set(1.25, 2.2, 1.45);
+    keyLight.target.position.set(0, 0.10, 0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.radius = 3.0;
+    scene.add(keyLight);
+    scene.add(keyLight.target);
+
+    const rimLight = new THREE.DirectionalLight(FLAVORS.blackcherry.rim, 1.9);
+    rimLight.position.set(-1.6, 1.2, -1.8);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.PointLight(0xdceaff, 1.8, 6.0, 1.8);
+    fillLight.position.set(-1.2, 0.55, 1.15);
+    scene.add(fillLight);
+
+    const underLight = new THREE.PointLight(0xb8c8d8, 0.75, 4.0, 2.0);
+    underLight.position.set(0.3, -0.65, 0.4);
+    scene.add(underLight);
+
+    // -------------------------------------------------------------------------
+    // Reusable Procedural Textures (repainted in-place on flavor/strength change)
+    // -------------------------------------------------------------------------
+    const topCanvas = document.createElement('canvas');
+    topCanvas.width = 1024; topCanvas.height = 1024;
+    const topTex = new THREE.CanvasTexture(topCanvas);
+    topTex.colorSpace = THREE.SRGBColorSpace;
+    topTex.anisotropy = 8;
+
+    const sideCanvas = document.createElement('canvas');
+    sideCanvas.width = 2048; sideCanvas.height = 384;
+    const sideTex = new THREE.CanvasTexture(sideCanvas);
+    sideTex.colorSpace = THREE.SRGBColorSpace;
+    sideTex.anisotropy = 8;
+
+    const bottomCanvas = document.createElement('canvas');
+    bottomCanvas.width = 1024; bottomCanvas.height = 1024;
+    const bottomTex = new THREE.CanvasTexture(bottomCanvas);
+    bottomTex.colorSpace = THREE.SRGBColorSpace;
+    bottomTex.anisotropy = 4;
+
+    const pouchBumpCanvas = document.createElement('canvas');
+    pouchBumpCanvas.width = 256; pouchBumpCanvas.height = 256;
+    const pbg = pouchBumpCanvas.getContext('2d');
+    pbg.fillStyle = '#808080';
+    pbg.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4200; i++) {
+      const v = 100 + Math.floor(Math.random() * 56);
+      pbg.fillStyle = `rgb(${v},${v},${v})`;
+      pbg.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+    }
+    const pouchBumpTex = new THREE.CanvasTexture(pouchBumpCanvas);
+    pouchBumpTex.wrapS = pouchBumpTex.wrapT = THREE.RepeatWrapping;
+
+    function paintTopLabel(flavor, strength) {
+      const g = topCanvas.getContext('2d');
+      const w = 1024, h = 1024, cx = 512, cy = 512;
+
+      // Clean satin-white lid background
+      const bg = g.createRadialGradient(cx - 80, cy - 110, 40, cx, cy, 512);
+      bg.addColorStop(0, '#fcfdfe');
+      bg.addColorStop(0.75, '#f0f2f5');
+      bg.addColorStop(1, '#dde2e8');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+
+      // Bold colored outer ring band
+      g.beginPath();
+      g.arc(cx, cy, 486, 0, Math.PI * 2);
+      g.strokeStyle = flavor.hex;
+      g.lineWidth = 52;
+      g.stroke();
+
+      // Subtle inner metallic-white bevel line
+      g.beginPath();
+      g.arc(cx, cy, 444, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(0,0,0,0.08)';
+      g.lineWidth = 6;
+      g.stroke();
+
+      // Subtle curved color swoosh accents on left & right
+      g.save();
+      g.beginPath();
+      g.arc(cx, cy, 396, -Math.PI * 0.72, -Math.PI * 0.28);
+      g.strokeStyle = flavor.hex;
+      g.lineWidth = 10;
+      g.lineCap = 'round';
+      g.stroke();
+
+      g.beginPath();
+      g.arc(cx, cy, 396, Math.PI * 0.16, Math.PI * 0.32);
+      g.strokeStyle = flavor.light;
+      g.lineWidth = 8;
+      g.stroke();
+      g.restore();
+
+      // Top tagline
+      g.fillStyle = flavor.dark;
+      g.font = '700 26px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('NICOTINE POUCHES', cx, 198);
+
+      // Iconic ZYN wordmark
+      g.save();
+      g.fillStyle = flavor.hex;
+      g.font = '900 230px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('ZYN', cx, 368);
+      g.restore();
+
+      // Thin divider rule
+      g.fillStyle = '#d3dae2';
+      g.fillRect(cx - 180, 480, 360, 4);
+
+      // Flavor name
+      g.fillStyle = '#1d242c';
+      g.font = '800 54px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText(flavor.name, cx, 536);
+
+      // Strength pill
+      const pillW = 190, pillH = 66, pillX = cx - pillW / 2, pillY = 582;
+      g.fillStyle = flavor.hex;
+      g.beginPath();
+      g.roundRect(pillX, pillY, pillW, pillH, 33);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      g.font = '800 36px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText(`${strength} MG`, cx, pillY + pillH / 2 + 2);
+
+      // Subtle micro-copy
+      g.fillStyle = '#5c6670';
+      g.font = '600 22px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText('15 POUCHES  ·  SMOKE-FREE', cx, 678);
+
+      // Clipped black-and-white bottom warning label bar (classic US layout)
+      g.save();
+      g.beginPath();
+      g.arc(cx, cy, 460, 0, Math.PI * 2);
+      g.clip();
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 728, w, 300);
+      g.fillStyle = '#111316';
+      g.fillRect(0, 728, w, 12);
+      g.fillStyle = '#111316';
+      g.font = '800 28px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText('WARNING: This product contains nicotine.', cx, 790);
+      g.fillText('Nicotine is an addictive chemical.', cx, 830);
+      g.restore();
+
+      topTex.needsUpdate = true;
+    }
+
+    function paintSideLabel(flavor, strength) {
+      const g = sideCanvas.getContext('2d');
+      const w = 2048, h = 384;
+
+      // Clean white molded plastic base band
+      g.fillStyle = '#f2f4f7';
+      g.fillRect(0, 0, w, h);
+
+      // Colored accent stripe near the top seam
+      g.fillStyle = flavor.hex;
+      g.fillRect(0, 0, w, 92);
+      g.fillStyle = flavor.dark;
+      g.fillRect(0, 92, w, 12);
+
+      // Crisp repeating brand info on opposite sides
+      for (const x of [512, 1536]) {
+        g.fillStyle = '#ffffff';
+        g.font = '900 48px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(`ZYN   ${flavor.name}   ${strength} MG`, x, 46);
+      }
+
+      // Black-framed side warning panel
+      g.fillStyle = '#ffffff';
+      g.fillRect(88, 134, 848, 214);
+      g.strokeStyle = '#111316';
+      g.lineWidth = 10;
+      g.strokeRect(88, 134, 848, 214);
+      g.fillStyle = '#111316';
+      g.font = '800 32px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.textAlign = 'center';
+      g.fillText('WARNING: This product contains nicotine.', 512, 212);
+      g.fillText('Nicotine is an addictive chemical.', 512, 266);
+
+      // Back side barcode + recycling mark
+      g.fillStyle = '#1d242c';
+      g.font = '700 28px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.textAlign = 'left';
+      g.fillText('15 POUCHES  ·  NET WT 0.21 OZ (6g)', 1110, 182);
+      g.fillStyle = '#5c6670';
+      g.font = '600 22px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText('Dist. by Swedish Match North America LLC', 1110, 224);
+      g.fillText('Richmond, VA 23219  ·  ZYN.com', 1110, 258);
+
+      // Simple crisp barcode
+      const bx0 = 1660, by0 = 148;
+      let bx = bx0;
+      const pattern = [3,2,1,2,4,1,2,1,3,1,2,3,1,1,4,2,1,3,2,1,2,2,3,1,2,1,3,2,1,4];
+      g.fillStyle = '#111316';
+      for (let i = 0; i < pattern.length; i++) {
+        const barW = pattern[i] * 3.5;
+        if (i % 2 === 0) g.fillRect(bx, by0, barW, 136);
+        bx += barW;
+      }
+      g.font = '600 22px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.fillText('0 12345 67890 1', bx0 + (bx - bx0) / 2, by0 + 162);
+
+      // Subtle vertical seam shadow on far edges
+      const sL = g.createLinearGradient(0, 0, 24, 0);
+      sL.addColorStop(0, 'rgba(0,0,0,0.08)');
+      sL.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sL; g.fillRect(0, 0, 24, h);
+
+      sideTex.needsUpdate = true;
+    }
+
+    function paintBottomLabel() {
+      const g = bottomCanvas.getContext('2d');
+      const cx = 512, cy = 512;
+      g.fillStyle = '#eef1f4';
+      g.fillRect(0, 0, 1024, 1024);
+
+      // Subtle concentric molding rings
+      for (const [r, w, a] of [[470, 18, 0.08], [415, 6, 0.12], [320, 4, 0.06], [130, 5, 0.09]]) {
+        g.beginPath();
+        g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(20,28,36,${a})`;
+        g.lineWidth = w;
+        g.stroke();
+      }
+
+      // Molded embossed brand/lot text
+      g.fillStyle = '#5c6670';
+      g.font = '700 32px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('SWEDISH MATCH', cx, 360);
+      g.font = '700 28px ui-monospace, monospace';
+      g.fillText('LOT #ZM-2026-4819', cx, 420);
+      g.fillText('BEST BY: 09 / 2027', cx, 464);
+
+      // Crisp miniature QR-style grid
+      const qx = cx - 64, qy = 528, cell = 16;
+      g.fillStyle = '#222830';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const corner = (r < 2 && c < 2) || (r < 2 && c > 5) || (r > 5 && c < 2);
+          const hash = ((r * 17 + c * 31 + 7) % 5) < 2;
+          if (corner || hash) g.fillRect(qx + c * cell, qy + r * cell, cell - 2, cell - 2);
+        }
+      }
+
+      g.fillStyle = '#7b858f';
+      g.font = '700 24px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText('PP 5 · RECYCLE EMPTY CAN', cx, 718);
+
+      bottomTex.needsUpdate = true;
+    }
+
+    paintBottomLabel();
+
+    // -------------------------------------------------------------------------
+    // Shared Materials
+    // -------------------------------------------------------------------------
+    const whitePlasticMat = new THREE.MeshStandardMaterial({
+      color: 0xf2f4f7,
+      roughness: 0.34,
+      metalness: 0.04,
+    });
+
+    const accentPlasticMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(FLAVORS.blackcherry.hex),
+      roughness: 0.28,
+      metalness: 0.08,
+    });
+
+    const topLabelMat = new THREE.MeshStandardMaterial({
+      map: topTex,
+      roughness: 0.26,
+      metalness: 0.06,
+    });
+
+    const sideLabelMat = new THREE.MeshStandardMaterial({
+      map: sideTex,
+      roughness: 0.34,
+      metalness: 0.04,
+    });
+
+    const bottomMat = new THREE.MeshStandardMaterial({
+      map: bottomTex,
+      roughness: 0.42,
+      metalness: 0.04,
+    });
+
+    const innerWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eaee,
+      roughness: 0.46,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+
+    const pouchMat = new THREE.MeshStandardMaterial({
+      color: 0xfafbf8,
+      bumpMap: pouchBumpTex,
+      bumpScale: 0.0022,
+      roughness: 0.86,
+      metalness: 0.0,
+    });
+
+    // -------------------------------------------------------------------------
+    // ZYN Can 3D Geometry (~0.70m diameter × 0.23m tall)
+    // -------------------------------------------------------------------------
+    const can = new THREE.Group();
+    can.name = 'zynCan';
+    scene.add(can);
+
+    const R = 0.35;          // outer radius
+    const BASE_H = 0.165;    // lower white tub height
+    const LID_H = 0.072;     // colored snap lid height
+
+    // Lower tub outer shell (side texture wraps around cylinder)
+    const tubSide = new THREE.Mesh(
+      new THREE.CylinderGeometry(R, R * 0.985, BASE_H, 72, 1, true),
+      sideLabelMat
+    );
+    tubSide.position.y = BASE_H / 2 + 0.012;
+    tubSide.castShadow = true;
+    tubSide.receiveShadow = true;
+    can.add(tubSide);
+
+    // Bottom chamfer ring (sits flush on y = 0)
+    const bottomBevel = new THREE.Mesh(
+      new THREE.CylinderGeometry(R * 0.985, R * 0.94, 0.014, 72),
+      whitePlasticMat
+    );
+    bottomBevel.position.y = 0.007;
+    bottomBevel.castShadow = true;
+    bottomBevel.receiveShadow = true;
+    can.add(bottomBevel);
+
+    // Printed underside disc
+    const bottomDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(R * 0.935, 72),
+      bottomMat
+    );
+    bottomDisc.rotation.x = Math.PI / 2;
+    bottomDisc.position.y = 0.0005;
+    can.add(bottomDisc);
+
+    // Inner tub cavity floor & wall (visible when opened)
+    const innerR = R - 0.022;
+    const innerFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(innerR, 64),
+      innerWhiteMat
+    );
+    innerFloor.rotation.x = -Math.PI / 2;
+    innerFloor.position.y = 0.032;
+    innerFloor.receiveShadow = true;
+    can.add(innerFloor);
+
+    const innerWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(innerR, innerR, BASE_H - 0.01, 64, 1, true),
+      innerWhiteMat
+    );
+    innerWall.position.y = 0.032 + (BASE_H - 0.01) / 2;
+    can.add(innerWall);
+
+    // Thick upper lip ring (snap-fit ridge)
+    const lipRing = new THREE.Mesh(
+      new THREE.TorusGeometry(R - 0.011, 0.012, 16, 72),
+      whitePlasticMat
+    );
+    lipRing.rotation.x = Math.PI / 2;
+    lipRing.position.y = BASE_H + 0.014;
+    lipRing.receiveShadow = true;
+    can.add(lipRing);
+
+    // Small raised snap-detent nubs along the inner rim (authentic ZYN child-lock feel)
+    const nubGeo = new THREE.BoxGeometry(0.036, 0.012, 0.014);
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * Math.PI * 2 + 0.4;
+      const nub = new THREE.Mesh(nubGeo, whitePlasticMat);
+      nub.position.set(Math.cos(ang) * (R - 0.008), BASE_H + 0.008, Math.sin(ang) * (R - 0.008));
+      nub.rotation.y = -ang + Math.PI / 2;
+      can.add(nub);
+    }
+
+    // -------------------------------------------------------------------------
+    // 15 Realistic Nicotine Pouches inside the tub
+    // -------------------------------------------------------------------------
+    const pouchGroup = new THREE.Group();
+    pouchGroup.name = 'pouches';
+    can.add(pouchGroup);
+
+    const pouchGeo = new THREE.CapsuleGeometry(0.026, 0.088, 6, 12);
+    let seed = 42069;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    for (let i = 0; i < 15; i++) {
+      const layer = i < 10 ? 0 : 1;
+      const idx = layer === 0 ? i : i - 10;
+      const total = layer === 0 ? 10 : 5;
+      const ang = (idx / total) * Math.PI * 2 + (layer === 1 ? 0.35 : 0) + (rnd() - 0.5) * 0.14;
+      const rad = layer === 0 ? 0.215 + (rnd() - 0.5) * 0.025 : 0.105 + (rnd() - 0.5) * 0.03;
+
+      const pouch = new THREE.Mesh(pouchGeo, pouchMat);
+      // Flatten capsule into a soft pillow shape
+      pouch.scale.set(1.0, 1.0, 0.56);
+      pouch.position.set(
+        Math.cos(ang) * rad,
+        0.056 + layer * 0.032 + (rnd() - 0.5) * 0.006,
+        Math.sin(ang) * rad
+      );
+      pouch.rotation.set(Math.PI / 2 + (rnd() - 0.5) * 0.16, 0, -ang + (rnd() - 0.5) * 0.28);
+      pouch.castShadow = true;
+      pouch.receiveShadow = true;
+      pouchGroup.add(pouch);
+    }
+
+    // -------------------------------------------------------------------------
+    // Articulated Snap-On Lid (pivots cleanly at the back edge when opened)
+    // -------------------------------------------------------------------------
+    const lidPivot = new THREE.Group();
+    lidPivot.name = 'lidPivot';
+    lidPivot.position.set(0, BASE_H + 0.012, -R);
+    can.add(lidPivot);
+
+    const lid = new THREE.Group();
+    lid.position.set(0, 0, R);
+    lidPivot.add(lid);
+
+    // Outer colored skirt of lid
+    const lidSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(R + 0.006, R + 0.006, LID_H - 0.014, 72),
+      accentPlasticMat
+    );
+    lidSkirt.position.y = (LID_H - 0.014) / 2;
+    lidSkirt.castShadow = true;
+    lidSkirt.receiveShadow = true;
+    lid.add(lidSkirt);
+
+    // Subtle molded upper bevel
+    const lidBevel = new THREE.Mesh(
+      new THREE.CylinderGeometry(R - 0.008, R + 0.006, 0.016, 72),
+      accentPlasticMat
+    );
+    lidBevel.position.y = LID_H - 0.006;
+    lidBevel.castShadow = true;
+    lid.add(lidBevel);
+
+    // Subtle white inner underside of lid
+    const lidUnderside = new THREE.Mesh(
+      new THREE.CircleGeometry(R - 0.008, 64),
+      innerWhiteMat
+    );
+    lidUnderside.rotation.x = Math.PI / 2;
+    lidUnderside.position.y = 0.004;
+    lid.add(lidUnderside);
+
+    // Subtle inner catch-lid ring under the main lid
+    const catchRing = new THREE.Mesh(
+      new THREE.TorusGeometry(R * 0.72, 0.009, 10, 48),
+      innerWhiteMat
+    );
+    catchRing.rotation.x = Math.PI / 2;
+    catchRing.position.y = 0.001;
+    lid.add(catchRing);
+
+    // Top printed label disc
+    const topDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(R - 0.007, 72),
+      topLabelMat
+    );
+    topDisc.rotation.x = -Math.PI / 2;
+    topDisc.position.y = LID_H + 0.0028;
+    topDisc.receiveShadow = true;
+    lid.add(topDisc);
+
+    // Faint clear-coat glossy rim ring right around the top edge
+    const lidGlossRim = new THREE.Mesh(
+      new THREE.TorusGeometry(R - 0.002, 0.0065, 12, 72),
+      accentPlasticMat
+    );
+    lidGlossRim.rotation.x = Math.PI / 2;
+    lidGlossRim.position.y = LID_H + 0.001;
+    lid.add(lidGlossRim);
+
+    // Count triangles
+    let totalTris = 0;
+    can.traverse((o) => {
+      if (o.isMesh && o.geometry) {
+        const geo = o.geometry;
+        totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+      }
+    });
+    document.getElementById('triStat').textContent = `${Math.round(totalTris).toLocaleString()} TRIS`;
+
+    // -------------------------------------------------------------------------
+    // Apply Flavor / Strength / Mood
+    // -------------------------------------------------------------------------
+    const hudTag = document.getElementById('hudTag');
+    const hudTitle = document.getElementById('hudTitle');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    function applyAppearance() {
+      const f = FLAVORS[currentFlavorKey];
+      paintTopLabel(f, currentStrength);
+      paintSideLabel(f, currentStrength);
+      accentPlasticMat.color.set(f.hex);
+      rimLight.color.setHex(f.rim);
+      hudTag.style.color = f.light;
+      hudTitle.textContent = `ZYN — ${f.name.replace(/\b\w+/g, (w) => w[0] + w.slice(1).toLowerCase())} ${currentStrength} MG`;
+      statusDot.style.background = f.hex;
+      statusDot.style.boxShadow = `0 0 8px ${f.hex}`;
+    }
+
+    applyAppearance();
+
+    // Controls wiring
+    document.querySelectorAll('#flavorBtns button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#flavorBtns button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFlavorKey = btn.dataset.flavor;
+        applyAppearance();
+      });
+    });
+
+    const btn3mg = document.getElementById('btn3mg');
+    const btn6mg = document.getElementById('btn6mg');
+    btn3mg.addEventListener('click', () => {
+      currentStrength = 3;
+      btn3mg.classList.add('active');
+      btn6mg.classList.remove('active');
+      applyAppearance();
+    });
+    btn6mg.addEventListener('click', () => {
+      currentStrength = 6;
+      btn6mg.classList.add('active');
+      btn3mg.classList.remove('active');
+      applyAppearance();
+    });
+
+    const btnClosed = document.getElementById('btnClosed');
+    const btnOpen = document.getElementById('btnOpen');
+    function setOpen(next) {
+      isOpen = next;
+      btnClosed.classList.toggle('active', !isOpen);
+      btnOpen.classList.toggle('active', isOpen);
+      statusText.textContent = isOpen ? 'OPEN (15 POUCHES)' : 'CLOSED';
+    }
+    btnClosed.addEventListener('click', () => setOpen(false));
+    btnOpen.addEventListener('click', () => setOpen(true));
+
+    const btnStudio = document.getElementById('btnStudio');
+    const btnAmber = document.getElementById('btnAmber');
+    function setMood(mood) {
+      const amber = mood === 'amber';
+      btnStudio.className = amber ? '' : 'active';
+      btnAmber.className = amber ? 'active-amber' : '';
+      if (amber) {
+        scene.background.setHex(0x0b0a09);
+        scene.fog.color.setHex(0x0b0a09);
+        hemi.color.setHex(0xa8947a);
+        keyLight.color.setHex(0xffe0b2);
+        fillLight.color.setHex(0xffd1a3);
+      } else {
+        scene.background.setHex(0x0b0e12);
+        scene.fog.color.setHex(0x0b0e12);
+        hemi.color.setHex(0xc8dcf0);
+        keyLight.color.setHex(0xffffff);
+        fillLight.color.setHex(0xdceaff);
+      }
+    }
+    btnStudio.addEventListener('click', () => setMood('studio'));
+    btnAmber.addEventListener('click', () => setMood('amber'));
+
+    function setCamera(pos, target) {
+      camera.position.set(...pos);
+      controls.target.set(...target);
+      controls.update();
+    }
+    document.getElementById('camHero').addEventListener('click', () => setCamera([0.88, 0.68, 1.08], [0, 0.11, 0]));
+    document.getElementById('camTop').addEventListener('click', () => setCamera([0.0, 1.38, 0.18], [0, 0.22, 0]));
+    document.getElementById('camInside').addEventListener('click', () => {
+      setOpen(true);
+      setCamera([0.22, 0.72, 0.68], [0, 0.12, -0.05]);
+    });
+
+    document.getElementById('chkAutoRotate').addEventListener('change', (e) => {
+      controls.autoRotate = e.target.checked;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -------------------------------------------------------------------------
+    // Animation Loop
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const targetOpen = isOpen ? 1 : 0;
+      openBlend += (targetOpen - openBlend) * Math.min(1, dt * 6.5);
+
+      // Pop slightly upward, then hinge cleanly back
+      lidPivot.position.y = BASE_H + 0.012 + Math.sin(openBlend * Math.PI) * 0.035;
+      lidPivot.rotation.x = -openBlend * 1.92;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
