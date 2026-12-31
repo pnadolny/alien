@@ -540,6 +540,7 @@ let survLocker3Open = false;
 let survLocker3Door = null;
 let survLocker4Open = false;
 let survLocker4Door = null;
+let survLockerSuppressAuto = 0;
 const survGlbLockers = [];
 let glbLockerBuffer = null;
 let glbLockerLoading = false;
@@ -19362,6 +19363,7 @@ function resetSurvivor() {
   survLocker2Open = false;
   survLocker3Open = false;
   survLocker4Open = false;
+  survLockerSuppressAuto = 0;
   hasStunBaton = false;
   stunCharges = 0;
   stunCooldown = 0;
@@ -20076,6 +20078,7 @@ function interactSurvLocker(n) {
   else if (n === 3) { survLocker3Open = !survLocker3Open; nowClosed = !survLocker3Open; }
   else { survLocker4Open = !survLocker4Open; nowClosed = !survLocker4Open; }
   if (nowClosed) {
+    survLockerSuppressAuto = 0;
     // Prevent player from getting trapped in the closed locker door dead zone
     const origin = (n === 2 || n === 4) ? survWingOrigin() : SURV_X;
     const dx = player.pos.x - origin;
@@ -20090,6 +20093,9 @@ function interactSurvLocker(n) {
       if (dx >= 15.1 && dx < 15.72) player.pos.x = origin + 15.72;
       else if (dx < 15.1 && dx >= 14.72) player.pos.x = origin + 14.72;
     }
+  } else if (playerInsideSurvLockerId() === n) {
+    // Keep door open while player exits so auto-shut doesn't slam it back
+    survLockerSuppressAuto = n;
   }
   hydraulic();
   playDoorSound();
@@ -20730,6 +20736,14 @@ function updateSurvivor(dt) {
   if (survReadyDoorMesh) survReadyDoorMesh.position.y = SURV_Y + 1.19 + survReadyDoorLift * 2.5;
   survElevDoorOpen += ((survGenDone ? 1 : 0) - survElevDoorOpen) * (1 - Math.exp(-dt * 4));
   if (survElevDoorMesh) survElevDoorMesh.position.y = SURV_Y + 1.2 + survElevDoorOpen * 2.5;
+  // Auto-shut open locker door once the player moves fully inside
+  const curLkId = playerInsideSurvLockerId();
+  if (survLockerSuppressAuto && curLkId !== survLockerSuppressAuto) survLockerSuppressAuto = 0;
+  if (state === 'play' && !survInVent && curLkId && curLkId !== survLockerSuppressAuto && Math.abs(dxL) >= 15.35) {
+    const lkOpen = curLkId === 1 ? survLocker1Open : (curLkId === 2 ? survLocker2Open : (curLkId === 3 ? survLocker3Open : survLocker4Open));
+    const joeEmerging = (survJoe2State === 'locker_emerge' || survJoe2State === 'locker_dormant') && survJoe2LockerId === curLkId;
+    if (lkOpen && !joeEmerging) interactSurvLocker(curLkId);
+  }
   for (const e of survGlbLockers) {
     if (e.ripped && e.xenoAction && e.mixer) {
       e.ripT += dt;
@@ -21503,7 +21517,10 @@ function updateSurvivor(dt) {
     survAlienStepT -= dt;
     if (survAlienStepT <= 0) { survAlienStepT = survAlienState === 'chase' ? 0.38 : 0.58; playGiantFootsteps(aPos); }
   }
-  if (!hidden && sameFloor && distToPlayer < 0.95) {
+  const openLockerGrab = !hidden && sameFloor && playerInsideSurvLockerId() && survInWing(aPos.x) === pWing && Math.abs(aPos.z - player.pos.z) < 1.35 && distToPlayer < 2.35;
+  if (!hidden && sameFloor && (distToPlayer < 0.95 || openLockerGrab)) {
+    survAlien._customAnim = null;
+    survAlien._animCooldown = 0;
     fledUsed = true;
     recaptureMode = true;
     recaptureAlienPos.copy(survAlien.root.position);
@@ -21525,7 +21542,7 @@ function updateSurvivor(dt) {
     document.body.classList.add('dying');
     screech();
     playAlienMix(true);
-    toast('IT CAUGHT YOU');
+    toast(openLockerGrab ? 'IT GOT YOU IN THE OPEN LOCKER!' : 'IT CAUGHT YOU');
   }
 }
 
